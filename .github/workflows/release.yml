@@ -59,13 +59,10 @@ jobs:
         run: |
           set -euo pipefail
           # Keyless: the signature is bound to this workflow run through the OIDC identity below, so there is no
-          # long-lived key to store or leak. The .sig and .pem files are the form every cosign version can verify
-          # and the form Scorecard's Signed-Releases check looks for; passing --bundle as well would switch cosign
-          # to the new bundle format, where it silently drops both files.
-          cosign sign-blob --yes \
-            --output-signature SHA256SUMS.sig \
-            --output-certificate SHA256SUMS.pem \
-            SHA256SUMS
+          # long-lived key to store or leak. cosign 3 always writes the new bundle format, which carries the
+          # signature, the certificate and the transparency-log entry in one file - and which Scorecard's
+          # Signed-Releases check counts (.sigstore.json is in its list of signature suffixes).
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
 
       - name: Verify what was just signed
         working-directory: dist/release
@@ -74,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           cosign verify-blob \
-            --certificate SHA256SUMS.pem --signature SHA256SUMS.sig \
+            --bundle SHA256SUMS.sigstore.json \
             --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             SHA256SUMS
