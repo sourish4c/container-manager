@@ -4,7 +4,7 @@ name: CodeQL
 # Security tab (Code scanning), and a pull request shows new findings as annotations on the changed lines.
 on:
   push:
-    branches: [main]
+    branches: ['**']            # every branch: a commit pushed without a PR is scanned too (branches, not tags)
   pull_request:
   schedule:
     - cron: '17 4 * * 1'        # weekly, so a newly published query rule finds old code
