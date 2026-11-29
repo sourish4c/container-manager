@@ -47,11 +47,13 @@ Every release carries `SHA256SUMS` signed by the release workflow of this reposi
 through GitHub's OIDC identity), plus a build provenance attestation for each asset:
 
 ```bash
-cosign verify-blob --certificate SHA256SUMS.pem --signature SHA256SUMS.sig \
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
   --certificate-identity-regexp "^https://github.com/sourish4c/container-manager/" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
 sha256sum --check SHA256SUMS
 ```
+
+The bundle carries the signature, the signing certificate and the transparency-log entry in one file.
 
 The container image is built by the same workflow run that the tag points at; `container-manager-<version>-image-digests.txt`
 records the digest an image tag resolved to, per platform and on the multi-arch index.
