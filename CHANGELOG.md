@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.2
+
+- The settings section bar now sits flush under the top bar. It was pinned one content padding below it, so a strip
+  of the page showed through above the pills while scrolling, and the side gutters let cards appear beside them.
+  The bar reaches the edges of the scroller and nothing slides under it.
+- The About card takes half the width, like every other card in its grid.
+- The bar's highlight follows the bar's real height, so a wrapped pill row (narrow windows) still marks the right
+  section.
+
 ## 0.25.1
 
 Two fixes found while checking 0.25.0 on a live instance:

@@ -425,7 +425,7 @@ export function SettingsPage() {
         </Section>
 
         <Section id="about" title="About" sub="This build, the instance it runs on, and where the project lives.">
-          <div className="sec-grid one"><AboutCard /></div>
+          <div className="sec-grid"><div className="sec-col"><AboutCard /></div></div>
         </Section>
       </div>
     </>
@@ -450,10 +450,13 @@ function SectionNav({ items }: { items: readonly (readonly [string, string])[] }
     // at once, and the observer only reports the ones that changed.
     const pick = () => {
       const top = scroller.getBoundingClientRect().top;
+      // The line sits just under the bar, whose height changes when the pills wrap.
+      const bar = scroller.querySelector('.sec-nav') as HTMLElement | null;
+      const line = (bar?.getBoundingClientRect().height ?? 52) + 24;
       let current = items[0][0];
       for (const [id] of items) {
         const el = document.getElementById(`s-${id}`);
-        if (el && el.getBoundingClientRect().top - top <= 90) current = id;
+        if (el && el.getBoundingClientRect().top - top <= line) current = id;
       }
       setActive(current);
     };

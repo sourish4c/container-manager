@@ -216,7 +216,9 @@ td.r, th.r { text-align: right; }
 }
 
 /* ---------- settings sections (mirrors the app) ---------- */
-.sec-nav{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;padding:10px 0 12px;margin:-10px 0 4px;background:var(--bg);box-shadow:0 1px 0 var(--border)}
+.content:has(> .sec-nav){padding-top:0}
+.content:has(> .sec-nav) > .page-head{margin-top:20px}
+.sec-nav{position:sticky;top:0;z-index:6;display:flex;gap:8px;flex-wrap:wrap;padding:10px 0 12px;margin:0 0 4px;background:var(--bg);box-shadow:0 1px 0 var(--border)}
 .sec-nav a{font-size:12.5px;color:var(--muted);text-decoration:none;white-space:nowrap;padding:5px 11px;border:1px solid var(--border);border-radius:999px;background:var(--surface)}
 .sec-nav a.on{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
 .sec{margin-top:20px}
@@ -688,12 +690,12 @@ function pageSettings() {
       <button class="btn" data-action="noop" style="align-self:flex-end">Verify and save</button></div></div></div></div></section>
 
   <section class="sec" id="s-about"><div class="sec-head"><h2>About</h2><p>This build, the instance it runs on, and where the project lives.</p></div>
-  <div class="sec-grid one"><div class="card"><div class="card-h"><div class="spacer"></div><span class="badge green">on the latest release</span></div><div class="card-b">
-    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.25.0</span></dd>
+  <div class="sec-grid"><div class="sec-col"><div class="card"><div class="card-h"><div class="spacer"></div><span class="badge green">on the latest release</span></div><div class="card-b">
+    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.25.2</span></dd>
       <dt>Build</dt><dd><span class="mono">demo</span> <span class="sub">2026-11-29</span></dd>
-      <dt>Latest</dt><dd><span class="mono">v0.25.0</span> <span class="sub">checked 3 h ago</span></dd></dl>
+      <dt>Latest</dt><dd><span class="mono">v0.25.2</span> <span class="sub">checked 3 h ago</span></dd></dl>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-action="noop">${ic('restart', 14)}Check now</button>
-      <button class="btn" data-action="noop">What changed in 0.25.0</button><button class="btn" data-action="noop">All releases</button></div>
+      <button class="btn" data-action="noop">What changed in 0.25.2</button><button class="btn" data-action="noop">All releases</button></div>
     <div class="about-sec">Project</div>
     <div class="about-links">${link('Repository', 'GitHub')}${link('Website', 'Project site')}${link('Documentation', 'Guides and runbook')}${link('Container image', 'ghcr.io/sourish4c/container-manager')}${link('Security policy', 'How to report')}</div>
     <div class="about-sec">This instance</div>
@@ -701,7 +703,7 @@ function pageSettings() {
       <dt>Running since</dt><dd>3 d 4 h</dd>
       <dt>Data</dt><dd><span class="mono">/data</span> <span class="sub">9.8 MB database, 7 daily copies</span></dd>
       <dt>Public URL</dt><dd><span class="mono">http://demo.local:3100</span></dd>
-      <dt>Polling</dt><dd>every 20 s <span class="sub">· UTC</span></dd></dl></div></div></div></section>`;
+      <dt>Polling</dt><dd>every 20 s <span class="sub">· UTC</span></dd></dl></div></div></div></div></section>`;
 }
 /* ---------- networks, ports, clusters, workloads, audit ---------- */
 function pageNetworks() {

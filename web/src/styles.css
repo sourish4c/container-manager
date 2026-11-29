@@ -413,9 +413,13 @@ a.list-item.attn { text-decoration: none; color: inherit; }
 
 /* ---- settings sections: a sticky section bar, then one block per group ---- */
 .settings-sections { display: block; }
+/* The bar sits flush under the top bar, so nothing can show in a strip above it while the page scrolls: the
+   settings page gives up its top padding for exactly that, and the bar keeps it back while stuck. */
+.content:has(> .sec-nav) { padding-top: 0; }
+.content:has(> .sec-nav) > .page-head { margin-top: 20px; }
 .sec-nav {
-  position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap;
-  padding: 10px 0 12px; margin: -10px 0 4px;
+  position: sticky; top: 0; z-index: 6; display: flex; gap: 8px; flex-wrap: wrap;
+  padding: 10px 0 12px; margin: 0 0 4px;
   background: var(--bg); box-shadow: 0 1px 0 var(--border);
 }
 .sec-nav a {
@@ -424,7 +428,7 @@ a.list-item.attn { text-decoration: none; color: inherit; }
 }
 .sec-nav a:hover { color: var(--text); border-color: var(--border-strong); text-decoration: none; }
 .sec-nav a.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-.sec { margin-top: 20px; scroll-margin-top: 64px; }
+.sec { margin-top: 20px; scroll-margin-top: 60px; }
 .sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
 .sec-head h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
 .sec-head p { margin: 0; font-size: 12.5px; color: var(--faint); }
@@ -435,6 +439,7 @@ a.list-item.attn { text-decoration: none; color: inherit; }
 @media (max-width: 900px) {
   .sec-grid { grid-template-columns: minmax(0, 1fr); }
   .sec-nav { overflow-x: auto; padding-bottom: 10px; }
+  .sec-nav a { flex: 0 0 auto; }
 }
 
 /* ---- the About card ---- */
