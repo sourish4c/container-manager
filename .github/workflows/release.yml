@@ -15,10 +15,9 @@ on:
         description: 'An existing version tag, e.g. v0.25.2'
         required: true
 
-permissions:
-  contents: write         # create the release and upload assets
-  id-token: write         # keyless signing through the workflow's OIDC identity
-  attestations: write     # provenance
+# Nothing is granted to the workflow as a whole: the job below asks for the two writes it needs. OpenSSF
+# Scorecard's Token-Permissions check fails a repository whose workflow-level permissions include a write.
+permissions: read-all
 
 concurrency:
   group: release-${{ github.event.inputs.tag || github.ref_name }}
@@ -27,6 +26,10 @@ concurrency:
 jobs:
   assets:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write         # create the release and upload assets
+      id-token: write         # keyless signing through the workflow's OIDC identity
+      attestations: write     # provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
