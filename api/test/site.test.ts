@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 // breaks it: "./style.css" resolves, "/style.css" does not. These are the only rules the static page has.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PAGES = ['index.html', 'api.html'].map(f => ({ file: f, html: readFileSync(join(root, 'site', f), 'utf8') }));
+const SITE = join(root, 'site');
+const SITE_URL = 'https://sourish4c.github.io/container-manager';
+const staticFile = (name: string) => readFileSync(join(SITE, name), 'utf8');
 const html = PAGES.map(p => p.html).join('\n');
 const refs = [...html.matchAll(/(?:href|src)="([^"]+)"/g)].map(m => m[1]);
 
@@ -28,6 +31,44 @@ describe('project page', () => {
 
   it('carries none of the private host names the public tree must not contain', () => {
     expect(html).not.toMatch(/casaos|alexi|claw-vm|bedatos|192\.168\.1\.|188\.40\./i);
+  });
+
+  it('lists exactly the published pages in the sitemap, under the Pages URL', () => {
+    const locs = [...staticFile('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+    expect(locs.length).toBe(3);
+    expect(locs.filter(l => !l.startsWith(`${SITE_URL}/`))).toEqual([]);
+    for (const loc of locs) {
+      const path = loc.slice(SITE_URL.length + 1);
+      const file = path === '' ? 'index.html' : path === 'demo/' ? '../demo/index.html' : path;
+      expect(existsSync(join(SITE, file))).toBe(true);
+    }
+  });
+
+  it('points robots.txt at the sitemap and lets the AI crawlers in', () => {
+    const robots = staticFile('robots.txt');
+    expect(robots).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`);
+    for (const bot of ['GPTBot', 'ClaudeBot', 'PerplexityBot']) expect(robots).toContain(`User-agent: ${bot}`);
+  });
+
+  it('ships an llms.txt that links the runbook, the demo and the API', () => {
+    const llms = staticFile('llms.txt');
+    expect(llms.startsWith('# Container Manager')).toBe(true);
+    for (const link of ['DEPLOY.md', '/demo/', 'api.html', 'releases']) expect(llms).toContain(link);
+    // A version number here would go stale at every release; the README and /api/version carry the truth.
+    expect(llms).not.toMatch(/\bv?\d+\.\d+\.\d+\b/);
+  });
+
+  it('carries a parseable SoftwareApplication record and a 1200x630 share card', () => {
+    const jsonLd = PAGES.find(p => p.file === 'index.html')!.html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    expect(jsonLd).not.toBeNull();
+    const data = JSON.parse(jsonLd![1]);
+    expect(data['@type']).toBe('SoftwareApplication');
+    expect(data.license).toContain('MIT');
+    expect(data.codeRepository).toBe('https://github.com/sourish4c/container-manager');
+    for (const page of PAGES) {
+      expect(page.html).toContain(`content="${SITE_URL}/og.png"`);
+      expect(page.html).toContain('<meta property="og:image:width" content="1200">');
+    }
   });
 
   it('documents every endpoint in docs/api.md on the API page', () => {
