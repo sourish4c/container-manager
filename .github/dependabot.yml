@@ -58,3 +58,8 @@ updates:
     open-pull-requests-limit: 2
     commit-message:
       prefix: "chore(docker)"
+    ignore:
+      # A new Node major is a runtime decision, not a patch: ci.yml pins the version the tests run on, and
+      # better-sqlite3 is native. Patch and digest updates still arrive.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
