@@ -93,6 +93,19 @@ grep for its old anchor.
 - **Audit and tokens:** an admin action logs an audit event with the actor and a category; an endpoint
   that runs commands or writes files is session-only (see `SESSION_ONLY_RULES` in `api/src/tokens.ts`).
 
+## Releases
+
+Releases are cut by the maintainer. The long form is in the repository's release notes; the parts a
+contributor needs: a release raises `version` in both `package.json` files and both lockfiles, adds a
+`CHANGELOG.md` section, and is tagged `vX.Y.Z`, which is what builds and publishes the image.
+
+```bash
+scripts/release-checksums.sh vX.Y.Z          # source archive, image digests, SHA256SUMS
+```
+
+The script reads the image digests from ghcr, so it runs after the tag's CI job is green; attach the three
+files to the release so a download can be verified.
+
 ## Commits and pull requests
 
 - One logical change per commit. Subject in the imperative with a scope prefix: `feat(api)`,
