@@ -30,3 +30,9 @@ What is not, and what you should do:
 To report a vulnerability, please open a private security advisory on the repository instead of a public issue.
 
 Related: [SECURITY.md](../SECURITY.md) for the policy and how to report a problem, [Password and sessions](access.md#password-and-sessions).
+
+## Exposing it
+
+Put a TLS proxy in front and set `CM_COOKIE_SECURE=true` and `CM_TRUST_PROXY=true`. The proxy has to forward
+the websocket `Upgrade` headers for the terminals and leave the Server-Sent Events endpoint unbuffered;
+[docs/reverse-proxy.md](reverse-proxy.md) has the working configuration for Caddy, nginx and Traefik.

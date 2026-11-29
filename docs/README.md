@@ -17,6 +17,7 @@ follow when something needs attention.
 | [Ports, networks and lists](map.md) | The port map and conflict detection, Docker networks, paging and table columns |
 | [HTTP API](api.md) | Every endpoint, what it takes and what it returns |
 | [Security model](security.md) | What the app can reach, what it stores and where, how to expose it safely |
+| [Reverse proxy](reverse-proxy.md) | Caddy, nginx and Traefik examples, the two `CM_*` variables, and the four things a proxy breaks |
 
 Two more documents sit at the repository root: [CONTRIBUTING.md](../CONTRIBUTING.md) for setting up a
 development copy, and [SECURITY.md](../SECURITY.md) for the support policy and how to report a
