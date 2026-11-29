@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']        # the image job publishes from a version tag, so a tag push has to run the workflow
   pull_request:
   workflow_dispatch:
 
