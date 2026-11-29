@@ -59,11 +59,12 @@ jobs:
         run: |
           set -euo pipefail
           # Keyless: the signature is bound to this workflow run through the OIDC identity below, so there is no
-          # long-lived key to store or leak.
+          # long-lived key to store or leak. The .sig and .pem files are the form every cosign version can verify
+          # and the form Scorecard's Signed-Releases check looks for; passing --bundle as well would switch cosign
+          # to the new bundle format, where it silently drops both files.
           cosign sign-blob --yes \
             --output-signature SHA256SUMS.sig \
             --output-certificate SHA256SUMS.pem \
-            --bundle SHA256SUMS.sigstore.json \
             SHA256SUMS
 
       - name: Verify what was just signed
