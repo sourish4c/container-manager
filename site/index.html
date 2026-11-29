@@ -155,21 +155,21 @@
 
   <section id="install" class="wrap band">
     <h2>Install</h2>
-    <p class="band-lede">Docker and Docker Compose on the machine that will run the app. Nothing is installed on the hosts it manages; it only needs SSH to them.</p>
+    <p class="band-lede">Docker and Docker Compose on the machine that will run the app. Nothing is installed on the hosts it manages; it only needs SSH to them. The published image is multi-arch, so most installs need no build.</p>
     <div class="install">
       <div class="steps">
         <ol>
           <li>
             <h3>Clone and create the secrets</h3>
-<pre><code>git clone https://github.com/sourish4c/container-manager.git
-cd container-manager
-scripts/init-secrets.sh</code></pre>
+<pre><code>mkdir container-manager &amp;&amp; cd container-manager
+curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/docker-compose.ghcr.yml
+curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/scripts/init-secrets.sh
+bash init-secrets.sh</code></pre>
           </li>
           <li>
             <h3>Build and start</h3>
-<pre><code>docker compose up -d --build</code></pre>
-            <p class="faint small" style="margin:12px 0 6px">Or, once you trust the published image, skip the build:</p>
-<pre><code>docker pull ghcr.io/sourish4c/container-manager:latest</code></pre>
+<pre><code>docker compose -f docker-compose.ghcr.yml up -d</code></pre>
+            <p class="faint small" style="margin:12px 0 6px">Pin a release with <code>CM_TAG=0.24.1</code>. To build from source instead, clone the repository and run <code>docker compose up -d --build</code>.</p>
           </li>
           <li>
             <h3>Open it and add a host</h3>

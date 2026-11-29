@@ -1,0 +1,51 @@
+# Pull-and-run stack for the published image: nothing is built here.
+#   mkdir container-manager && cd container-manager
+#   curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/docker-compose.ghcr.yml
+#   curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/scripts/init-secrets.sh
+#   bash init-secrets.sh
+#   docker compose -f docker-compose.ghcr.yml up -d
+# Building from source uses docker-compose.yml instead; the two must keep the same hardening,
+# which api/test/compose.test.ts enforces.
+services:
+  container-manager:
+    image: ghcr.io/sourish4c/container-manager:${CM_TAG:-latest}   # pin a release with CM_TAG=0.24.1
+    container_name: container-manager
+    restart: unless-stopped
+    ports:
+      - "3100:3100"   # bind to 127.0.0.1:3100 if you put a reverse proxy in front
+    environment:
+      CM_ENCRYPTION_KEY_FILE: /run/secrets/cm_encryption_key
+      CM_SESSION_SECRET_FILE: /run/secrets/cm_session_secret
+      CM_ADMIN_PASSWORD_FILE: /run/secrets/cm_admin_password
+      CM_SSH_KEY_FILE: /run/secrets/cm_ssh_key
+      CM_SSH_PUB_FILE: /run/secrets/cm_ssh_key_pub
+      CM_POLL_INTERVAL_SEC: "20"
+      CM_PUBLIC_URL: ${CM_PUBLIC_URL:-}
+      CM_UPDATE_URL: ${CM_UPDATE_URL:-}
+      TZ: ${TZ:-UTC}
+    secrets:
+      - cm_encryption_key
+      - cm_session_secret
+      - cm_admin_password
+      - cm_ssh_key
+      - cm_ssh_key_pub
+    volumes:
+      - ./data:/data
+    mem_limit: 384m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+secrets:
+  cm_encryption_key: { file: ./secrets/encryption_key }
+  cm_session_secret: { file: ./secrets/session_secret }
+  cm_admin_password: { file: ./secrets/admin_password }
+  cm_ssh_key: { file: ./secrets/id_ed25519 }
+  cm_ssh_key_pub: { file: ./secrets/id_ed25519.pub }
