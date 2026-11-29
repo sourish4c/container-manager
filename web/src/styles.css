@@ -410,3 +410,39 @@ a.list-item.attn { text-decoration: none; color: inherit; }
   .pager-numbers { display: none; }
   .pager-compact-label { display: inline-block; }
 }
+
+/* ---- settings sections: a sticky section bar, then one block per group ---- */
+.settings-sections { display: block; }
+.sec-nav {
+  position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap;
+  padding: 10px 0 12px; margin: -10px 0 4px;
+  background: var(--bg); box-shadow: 0 1px 0 var(--border);
+}
+.sec-nav a {
+  font-size: 12.5px; color: var(--muted); text-decoration: none; white-space: nowrap;
+  padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+}
+.sec-nav a:hover { color: var(--text); border-color: var(--border-strong); text-decoration: none; }
+.sec-nav a.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.sec { margin-top: 20px; scroll-margin-top: 64px; }
+.sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.sec-head h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
+.sec-head p { margin: 0; font-size: 12.5px; color: var(--faint); }
+.sec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.sec-grid.one { grid-template-columns: minmax(0, 1fr); }
+.sec-grid > * { min-width: 0; }
+.sec-col { display: grid; gap: 14px; }
+@media (max-width: 900px) {
+  .sec-grid { grid-template-columns: minmax(0, 1fr); }
+  .sec-nav { overflow-x: auto; padding-bottom: 10px; }
+}
+
+/* ---- the About card ---- */
+.about-sec { margin: 18px 0 6px; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.about-links { display: grid; }
+.about-l { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.about-l:last-child { border-bottom: 0; }
+.about-l a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); text-decoration: none; }
+.about-l a:hover { color: var(--accent); text-decoration: none; }
+.about-l .ic { color: var(--faint); }
+@media (max-width: 640px) { .about-l { flex-direction: column; gap: 2px; } }

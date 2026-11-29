@@ -214,6 +214,25 @@ td.r, th.r { text-align: right; }
   .search { display: none; }
   .two { grid-template-columns: 1fr !important; }
 }
+
+/* ---------- settings sections (mirrors the app) ---------- */
+.sec-nav{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;padding:10px 0 12px;margin:-10px 0 4px;background:var(--bg);box-shadow:0 1px 0 var(--border)}
+.sec-nav a{font-size:12.5px;color:var(--muted);text-decoration:none;white-space:nowrap;padding:5px 11px;border:1px solid var(--border);border-radius:999px;background:var(--surface)}
+.sec-nav a.on{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.sec{margin-top:20px}
+.sec-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.sec-head h2{margin:0;font-size:15px}
+.sec-head p{margin:0;font-size:12.5px;color:var(--faint)}
+.sec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.sec-grid.one{grid-template-columns:minmax(0,1fr)}
+.sec-col{display:grid;gap:14px}
+.about-sec{margin:18px 0 6px;font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.about-links{display:grid}
+.about-l{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px}
+.about-l:last-child{border-bottom:0}
+.about-l a{display:inline-flex;align-items:center;gap:6px;color:var(--text);text-decoration:none}
+@media (max-width:900px){.sec-grid{grid-template-columns:minmax(0,1fr)}}
+
 </style>
 </head>
 <body>
@@ -234,6 +253,7 @@ td.r, th.r { text-align: right; }
 <script>
 /* ---------- icons ---------- */
 const P = {
+  external: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
@@ -606,31 +626,82 @@ function sw(id, label, desc, on) {
 }
 function pageSettings() {
   const r = state.cfg.rules;
-  return `<div class="page-head"><div><h1>Settings</h1><p>Slack delivery and alert thresholds.</p></div></div>
-  <div class="grid" style="max-width:760px">
+  const nav = (on) => ['alerts', 'access', 'data', 'registry', 'about'].map((id, i) =>
+    `<a href="#/settings" data-action="sec" data-id="s-${id}" class="${on === id ? 'on' : ''}">${['Alerts and notifications', 'Access', 'Data', 'Private registry', 'About'][i]}</a>`).join('');
+  const link = (label, value) => `<div class="about-l"><span class="faint">${label}</span><a href="#" data-action="noop"><span class="mono">${value}</span>${ic('external', 11)}</a></div>`;
+  return `<div class="page-head"><div><h1>Settings</h1><p>Alerts, access to the API, your data, private registries, and this build.</p></div></div>
+  <nav class="sec-nav" aria-label="Settings sections">${nav('alerts')}</nav>
+
+  <section class="sec" id="s-alerts"><div class="sec-head"><h2>Alerts and notifications</h2><p>What gets sent, where it goes, and how quickly.</p></div>
+  <div class="sec-grid">
     <div class="card"><div class="card-h">${ic('slack', 16)}<h2>Slack</h2><div class="spacer"></div><span class="badge green">connected</span></div><div class="card-b">
       <div class="field"><label for="wh">Incoming webhook URL</label><div class="row"><input id="wh" class="input mono" type="password" value="https://hooks.slack.com/services/T0000/B0000/xxxxxxxxxxxx" autocomplete="off"><button class="btn" data-action="slack-test">Send test</button></div>
       <span class="sub">Stored as a Docker secret. Never sent back to the browser after saving.</span></div>
       <div class="row"><label class="switch"><input type="checkbox" id="slack-on" ${state.cfg.slack ? 'checked' : ''}><i></i></label><span>Send alerts to Slack</span></div></div></div>
+    <div class="card"><div class="card-h"><h2>Webhooks</h2><div class="spacer"></div><span class="badge plain">1 of 2</span><button class="btn sm" data-action="noop">Add webhook</button></div><div class="card-b">
+      <div class="sub">Send the same alerts to another endpoint: a monitoring platform, a chat channel or your own service.</div></div></div>
     <div class="card"><div class="card-h"><h2>Alert types</h2></div>
       ${sw('stopped', 'Container stopped', 'Stopped or killed outside a UI action.', r.stopped)}
       ${sw('restarted', 'Container restarted', 'Restart event or restart count increase.', r.restarted)}
       ${sw('loop', 'Restart loop', 'Repeated restarts inside the window below.', r.loop)}
-      ${sw('stack', 'Stack down or degraded', 'Some or all services of a compose project stopped.', r.stack)}
+      ${sw('stack', 'Stack down or degraded', 'Some or all services of a compose project stop.', r.stack)}
       ${sw('health', 'Unhealthy healthcheck', 'Container healthcheck turns unhealthy.', r.health)}
       ${sw('host', 'Host unreachable', 'SSH polling fails repeatedly.', r.host)}
       ${sw('recovered', 'Recovery messages', 'Post a follow-up when an incident resolves.', r.recovered)}</div>
-    <div class="card"><div class="card-h"><h2>Thresholds</h2></div><div class="card-b">
-      <div class="row" style="margin-bottom:12px;flex-wrap:wrap">Restart loop after <input class="input num" id="loopN" value="${state.cfg.loopN}" inputmode="numeric" aria-label="Restarts"> restarts within <input class="input num" id="loopMin" value="${state.cfg.loopMin}" inputmode="numeric" aria-label="Minutes"> minutes</div>
-      <div class="row" style="flex-wrap:wrap">Remind about open incidents every <input class="input num" id="remind" value="${state.cfg.remind}" inputmode="numeric" aria-label="Reminder minutes"> minutes</div></div></div>
-    <div class="card"><div class="card-h"><h2>Slack message preview</h2></div><div class="card-b">
-      <div style="border-left:4px solid var(--red);padding:4px 12px">
-        <div class="name">Restart loop: immich-ml</div>
-        <div class="sub">Host <b>media-01</b> &middot; Stack <b>immich</b> &middot; 14 restarts in 10 min &middot; exit 137 (OOM)</div>
-        <div class="log mono" style="margin-top:8px;max-height:none">immich-ml | MemoryError: unable to allocate 1.2 GiB\nimmich-ml | Killed</div>
-        <div class="sub" style="margin-top:6px">Open in Container Manager</div></div></div></div>
-    <div class="sticky-save"><button class="btn primary" data-action="save-settings">Save changes</button></div>
-  </div>`;
+    <div class="sec-col">
+      <div class="card"><div class="card-h"><h2>Thresholds</h2></div><div class="card-b">
+        <div class="row" style="margin-bottom:12px;flex-wrap:wrap">Restart loop after <input class="input num" id="loopN" value="${state.cfg.loopN}" inputmode="numeric" aria-label="Restarts"> restarts within <input class="input num" id="loopMin" value="${state.cfg.loopMin}" inputmode="numeric" aria-label="Minutes"> minutes</div>
+        <div class="row" style="flex-wrap:wrap">Remind about open incidents every <input class="input num" id="remind" value="${state.cfg.remind}" inputmode="numeric" aria-label="Reminder minutes"> minutes</div></div></div>
+      <div class="card"><div class="card-h"><h2>Image update digest</h2></div><div class="card-b">
+        <div class="row"><label class="switch"><input type="checkbox" aria-label="Daily update digest"><i></i></label><span>Post a daily Slack summary of available image updates</span></div></div></div>
+    </div>
+  </div>
+  <div class="sticky-save"><button class="btn primary" data-action="save-settings">Save changes</button></div></section>
+
+  <section class="sec" id="s-access"><div class="sec-head"><h2>Access</h2><p>The admin password and the tokens scripts use.</p></div>
+  <div class="sec-grid">
+    <div class="card"><div class="card-h"><h2>Password</h2><div class="spacer"></div><span class="badge green">changed 18 d ago</span></div><div class="card-b">
+      <div class="field"><label for="pw1">Current password</label><input id="pw1" class="input" type="password"></div>
+      <div class="field"><label for="pw2">New password</label><input id="pw2" class="input" type="password"><span class="sub">At least 12 characters. Changing it signs out every other browser.</span></div>
+      <div class="row"><button class="btn primary" data-action="noop">Update password</button><button class="btn" data-action="noop">Sign out other sessions</button></div></div></div>
+    <div class="card"><div class="card-h"><h2>API tokens</h2><div class="spacer"></div><button class="btn" data-action="noop">Create token</button></div>
+      <table class="tbl"><thead><tr><th>Name</th><th>Scope</th><th>Prefix</th><th>Expires</th></tr></thead><tbody>
+        <tr><td>review-write</td><td><span class="badge amber">write</span></td><td class="mono">cmt_M-GT0pr3…</td><td>11/6/2026</td></tr>
+        <tr><td>review-read</td><td><span class="badge plain">read</span></td><td class="mono">cmt_HdWmj3fk…</td><td>11/6/2026</td></tr>
+      </tbody></table></div>
+  </div></section>
+
+  <section class="sec" id="s-data"><div class="sec-head"><h2>Data</h2><p>Copies of the database, and how to get one back.</p></div>
+  <div class="sec-grid one"><div class="card"><div class="card-h"><h2>Backup and restore</h2><div class="spacer"></div><button class="btn" data-action="noop">Download a backup</button></div>
+    <table class="tbl"><thead><tr><th>File</th><th>Size</th><th>Created</th><th></th></tr></thead><tbody>
+      <tr><td class="mono">cm-2026-11-29.sqlite</td><td>10 MB</td><td>2 h ago</td><td><button class="btn sm" data-action="noop">Download</button></td></tr>
+      <tr><td class="mono">cm-2026-11-28.sqlite</td><td>10 MB</td><td>1 d ago</td><td><button class="btn sm" data-action="noop">Download</button></td></tr>
+      <tr><td class="mono">cm-2026-11-27.sqlite</td><td>10 MB</td><td>2 d ago</td><td><button class="btn sm" data-action="noop">Download</button></td></tr>
+    </tbody></table></div></div></section>
+
+  <section class="sec" id="s-registry"><div class="sec-head"><h2>Private registry</h2><p>Credentials for private images. They are used by the update checks only - pulls on your hosts use each host's own docker login.</p></div>
+  <div class="sec-grid one"><div class="card"><div class="card-b">
+    <div class="field"><span class="sub">Used only for image update checks, so private images stop showing as unknown. Stored encrypted.</span></div>
+    <div class="row" style="flex-wrap:wrap;gap:12px"><div class="field" style="flex:1 1 220px"><label for="reg">Registry</label><input id="reg" class="input mono" value="ghcr.io"></div>
+      <div class="field" style="flex:1 1 200px"><label for="regu">Username</label><input id="regu" class="input"></div>
+      <div class="field" style="flex:1 1 240px"><label for="regp">Password or token</label><input id="regp" class="input" type="password"></div>
+      <button class="btn" data-action="noop" style="align-self:flex-end">Verify and save</button></div></div></div></div></section>
+
+  <section class="sec" id="s-about"><div class="sec-head"><h2>About</h2><p>This build, the instance it runs on, and where the project lives.</p></div>
+  <div class="sec-grid one"><div class="card"><div class="card-h"><div class="spacer"></div><span class="badge green">on the latest release</span></div><div class="card-b">
+    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.25.0</span></dd>
+      <dt>Build</dt><dd><span class="mono">demo</span> <span class="sub">2026-11-29</span></dd>
+      <dt>Latest</dt><dd><span class="mono">v0.25.0</span> <span class="sub">checked 3 h ago</span></dd></dl>
+    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-action="noop">${ic('restart', 14)}Check now</button>
+      <button class="btn" data-action="noop">What changed in 0.25.0</button><button class="btn" data-action="noop">All releases</button></div>
+    <div class="about-sec">Project</div>
+    <div class="about-links">${link('Repository', 'GitHub')}${link('Website', 'Project site')}${link('Documentation', 'Guides and runbook')}${link('Container image', 'ghcr.io/sourish4c/container-manager')}${link('Security policy', 'How to report')}</div>
+    <div class="about-sec">This instance</div>
+    <dl class="kv" style="margin:0"><dt>Node</dt><dd><span class="mono">v22.11.0</span></dd>
+      <dt>Running since</dt><dd>3 d 4 h</dd>
+      <dt>Data</dt><dd><span class="mono">/data</span> <span class="sub">9.8 MB database, 7 daily copies</span></dd>
+      <dt>Public URL</dt><dd><span class="mono">http://demo.local:3100</span></dd>
+      <dt>Polling</dt><dd>every 20 s <span class="sub">· UTC</span></dd></dl></div></div></div></section>`;
 }
 /* ---------- networks, ports, clusters, workloads, audit ---------- */
 function pageNetworks() {
@@ -1186,6 +1257,8 @@ document.addEventListener('click', e => {
   const a = el.dataset.action, id = el.dataset.id;
   if (a === 'theme') { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; try { localStorage.setItem('cm-theme', n); } catch (_) {} render(); }
   else if (a === 'goto') location.hash = el.dataset.href;
+  else if (a === 'noop') { toast('Not in the demo'); }
+  else if (a === 'sec') { const t = document.getElementById(el.dataset.id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   else if (a === 'open-c') { state.panel = id; state.ptab = 'overview'; renderPanel(); }
   else if (a === 'close-panel') closePanel();
   else if (a === 'close-modal') closeModal();

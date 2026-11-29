@@ -413,6 +413,10 @@ export function HelpApiPage() {
                     <td>Build version, commit and update status; <code>POST /api/version/check</code> checks now</td>
                   </tr>
                   <tr>
+                    <td className="mono">/api/about</td>
+                    <td>The About card: build, project links and facts about this instance (Node, uptime, data directory, database size, poll interval)</td>
+                  </tr>
+                  <tr>
                     <td><span className="badge green">GET / PUT</span></td>
                     <td className="mono">/api/settings</td>
                     <td>Alert thresholds, rules, Slack and digest settings (write is session-only); <code>POST /api/settings/slack-test</code> sends a test</td>

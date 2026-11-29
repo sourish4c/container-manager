@@ -20,6 +20,7 @@ services:
       CM_SSH_PUB_FILE: /run/secrets/cm_ssh_key_pub
       CM_POLL_INTERVAL_SEC: "20"
       CM_PUBLIC_URL: ${CM_PUBLIC_URL:-}
+      CM_PROJECT_URL: ${CM_PROJECT_URL:-}   # the project site, shown as "Website" in Settings > About
       CM_UPDATE_URL: ${CM_UPDATE_URL:-}
       TZ: ${TZ:-UTC}
     secrets:

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.25.0
+
+Settings, reorganised, and an About card that says where the project lives.
+
+- **Settings is grouped by what you came to do**: *Alerts and notifications* (Slack, webhooks, alert types,
+  thresholds, the daily digest), *Access* (password, API tokens), *Data* (backup and restore), *Private
+  registry* (the credentials the update checks use) and *About*. A sticky section bar follows the scroll and
+  each section carries a one-line description. Save changes now sits at the end of the alerts section it
+  applies to.
+- **About** shows the build and update status as before, then the project links - repository, website,
+  documentation, container image and security policy - and a short block about this instance: Node version,
+  uptime, data directory with the database size and daily copies, the configured public URL, the poll
+  interval and the timezone. That is what a bug report needs, without a round trip.
+- **`GET /api/about`** is the endpoint behind it: the build, the project links and the instance facts.
+- **`CM_PROJECT_URL`** adds the project's website to those links. The repository, releases, image and
+  security links need no configuration: they are derived from the URL in `CM_UPDATE_URL`.
+- The Alert types list and the thresholds now share a row, with alert types at half width, so the alerting
+  section fits on one screen.
+
 ## 0.24.1
 
 Dependency maintenance, including the security work the advisories asked for. No application behaviour

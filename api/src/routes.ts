@@ -30,7 +30,7 @@ import { availability, crashes } from './overview.js';
 import { normalizeTags, parseTags } from './tags.js';
 import { redactEnv, SAFE_NAME_RE, sq, viaOf } from './util.js';
 import { type RefState, type UpdateState, type Updates, workloadUpdateState } from './updates.js';
-import { buildInfo, UpdateCheck } from './version.js';
+import { buildInfo, projectLinks, UpdateCheck } from './version.js';
 import { registerAuthGate } from './auth-gate.js';
 import { createToken, listTokens, revokeToken } from './tokens.js';
 import { toCsv, type Category } from './audit.js';
@@ -114,6 +114,29 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   });
   app.get('/api/version', async () => ({ build, ...updateCheck.status() }));
   app.post('/api/version/check', async () => { await updateCheck.refresh(true); return { build, ...updateCheck.status() }; });
+
+  // Everything the About card shows: the same build facts as /api/version, the project links derived from the
+  // update feed, and a few facts about this instance that make a bug report useful. Read-only and authenticated
+  // like the rest of the API.
+  app.get('/api/about', async () => {
+    const dbFile = path.join(config.dataDir, 'cm.sqlite');
+    let dbBytes = 0;
+    try { dbBytes = fs.statSync(dbFile).size; } catch { /* first start: the file does not exist yet */ }
+    return {
+      build,
+      links: projectLinks(config.updateUrl ?? '', config.projectUrl),
+      runtime: {
+        node: process.version,
+        uptimeSec: Math.round(process.uptime()),
+        dataDir: config.dataDir,
+        dbBytes,
+        backups: listBackups(config.dataDir).length,
+        publicUrl: config.publicUrl || null,
+        pollIntervalSec: config.pollIntervalSec,
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      },
+    };
+  });
   app.post('/api/login', async (req, reply) => {
     if (loginBlocked(ip(req))) {
       // not logged: a blocked client could otherwise fill the event log
