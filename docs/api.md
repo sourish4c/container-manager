@@ -1,0 +1,57 @@
+# HTTP API reference
+
+Every endpoint, what it takes and what it returns. The UI is a client of this API, so anything the interface does a script can do too.
+
+[Back to the README](../README.md)
+
+## HTTP API
+
+The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/login` (`{"password": "..."}`), then send the session cookie and an `x-cm-csrf: 1` header on non-GET requests.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health`, `GET /api/session`, `POST /api/login`, `POST /api/logout` | Health (open, no login), session state, and the cookie-session login and logout |
+| `GET /api/state` | Hosts, containers (with update status), stacks, open incident count |
+| `POST /api/hosts/test`, `POST /api/hosts`, `PUT /api/hosts/:id`, `DELETE /api/hosts/:id` | Test, add, edit and remove hosts |
+| `POST /api/hosts/onboard`, `GET /api/hosts/onboard/:jobId` | Install Docker on a new host (job with live log) or write `~/add-host.sh` |
+| `POST /api/onboard/:hostId`, `POST /api/hosts/:id/refresh`, `GET /api/ssh/publickey` | Callback the generated setup script uses (`x-onboard-token`), poll a host now, and the shared SSH public key shown by the Add-host dialog |
+| `GET /api/overview`, `GET /api/history/fleet?range=` | Dashboard extras: crash counts and uptime, fleet CPU and memory trend |
+| `GET /api/kube`, `GET /api/kube/:host`, `POST /api/kube/:host/workloads/:ns/:kind/:name/action`, `DELETE /api/kube/:host/pods/:ns/:pod`, `GET /api/kube/:host/pods/:ns/:pod/logs` | Cluster snapshot, restart or scale a workload, delete a pod, pod logs |
+| `GET/PUT /api/stacks/:host/:name/compose` | Read and edit (`validate`, `save`, `redeploy`) a stack's compose files; add `"async": true` to a redeploy to get `202 {jobId}` and follow it in the progress window |
+| `POST /api/hosts/:id/reset-key`, `GET /api/hosts/:id/history` | Reset the pinned SSH key, host load and memory history |
+| `GET/POST /api/mutes`, `DELETE /api/mutes/:id` | Mutes and maintenance windows |
+| `GET/PUT /api/registries`, `DELETE /api/registries/:registry` | Registry credentials for update checks |
+| `POST /api/updates/check`, `POST /api/updates/digest` | Run an update check (`{hostId}` optional, one host only); send the daily digest now (session-only) |
+| `POST /api/containers/:id/action` | `start`, `stop`, `restart`, `update` (add `"async": true` to `update` to get `202 {jobId}` and follow it) |
+| `POST /api/stacks/:host/:name/action` | `start`, `stop`, `restart`, `update` (also accepts `"async": true`; add `"recreate": true` to force-recreate the services whose image changed) |
+| `GET /api/kube/:host/gc`, `POST /api/kube/:host/gc` | The same for a cluster: scan (failed pods, finished jobs, old ReplicaSets, node images) and remove picked `{kind, id}` items as a job |
+| `GET /api/hosts/:id/gc`, `POST /api/hosts/:id/gc` | Scan a Docker host for junk (`?refresh=1` skips the 5-minute cache) and remove picked `{kind, id}` items as a job |
+| `GET /api/jobs/:id` | Progress of an async update: steps, output lines, result or error (kept for one hour) |
+| `GET /api/containers/:id/volumes`, `/volumes/backups`, `POST /api/containers/:id/volumes/backup`, `GET`/`DELETE /api/containers/:id/volumes/backups/:file` | List mounts, list archives on the host, back up one of the container's mounts as a job (`{volume, pause}`), download or delete an archive |
+| `GET /api/containers/:id/terminal` | WebSocket shell (`?cols=&rows=&shell=`) |
+| `GET /api/hosts/:id/terminal` | WebSocket shell on the host itself (`?cols=&rows=`), SSH hosts only |
+| `POST /api/hosts/:id/stacks`, `/stacks/validate`, `/stacks/ports` | Create a new compose stack as a job, dry-run its file over SSH, or check its ports without SSH (the dialog calls this while you type) |
+| `POST /api/compose/fetch` | Fetch a compose file from an `http(s)` URL or a GitHub blob link |
+| `POST /api/hosts/:id/containers`, `/containers/check` | Create a single container as a job (one-service compose project), or check its name, image, ports and folder writability first |
+| `POST /api/hosts/:id/images`, `/images/check` | Build an image from a Dockerfile (clone or pull the code, then `docker build`, optionally run it), or check git, the directory and folder writability first |
+| `GET/POST /api/notes`, `GET/PUT/DELETE /api/notes/:id` | Notes (`?scope=&targetId=&q=`) |
+| `GET /api/stacks/:host/:name/compose/history`, `/history/:versionId` | Saved compose versions |
+| `GET /api/containers/:id/logs`, `/logs/stream`, `/history?range=&step=`, `/inspect` | Logs, live logs (SSE), 7-day CPU and memory, redacted config |
+| `GET /api/incidents`, `POST /api/incidents/:id/resolve` | Incidents |
+| `GET /api/events` | Event log (`limit`, `hostId`, `tag`, `audit=1`, `category` (comma list), `actor`, `from` and `to` (epoch ms), `q`, `before` (event id, for paging)) |
+| `GET /api/events/export.csv` | CSV export with the same filters (up to 50,000 rows) |
+| `GET /api/audit/actors` | List distinct actors in the audit log |
+| `GET /api/networks` | Docker networks per host with flags, subnets and attached containers (`hostId`, `tag`) |
+| `GET /api/ports` | Port bindings and conflicts per Docker host (`hostId`, `tag`) |
+| `GET /api/ports/free` | Suggest free host ports (`hostId` required, `from`, `proto`, `count`) |
+| `GET /api/tokens`, `POST /api/tokens`, `DELETE /api/tokens/:id` | API tokens management (session-only) |
+| `GET/POST /api/webhooks`, `PUT`/`DELETE /api/webhooks/:id`, `POST /api/webhooks/:id/test` | Extra notification endpoints: list, create (max 2), edit, remove, send a test payload (session-only) |
+| `GET/PUT /api/settings`, `POST /api/settings/slack-test` | Alert settings and Slack webhook (the GET also reports whether the password is generated or set, and when it changed) |
+| `POST /api/auth/password`, `DELETE /api/auth/sessions` | Change the admin password (`{"current": "...", "next": "..."}`, signs out the other sessions) and sign out other sessions (session-only) |
+| `GET /api/backup`, `GET /api/backups`, `GET /api/backups/:name`, `POST /api/restore` | Download a backup, list and download the daily copies, restore an uploaded database (raw bytes, `application/octet-stream`) |
+| `GET /api/version`, `POST /api/version/check` | Build info and update status |
+| `GET /api/stream` | Server-Sent Events that tell the UI to refresh |
+
+The API is not versioned and may change between releases.
+
+Related: [API tokens](access.md#api-tokens), [Security model](security.md).

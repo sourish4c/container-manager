@@ -1,0 +1,32 @@
+# Security model
+
+What the app can reach, what it stores and where, what is in place today, and how to expose it without handing out root.
+
+[Back to the README](../README.md)
+
+Container Manager holds SSH access to hosts where the SSH user is in the `docker` group, which is effectively root on those hosts. Treat the app, its admin password and the machine it runs on accordingly.
+
+What is in place:
+
+- Single admin password, stored as a salted scrypt hash in the database and compared in constant time; login and password changes are rate limited (5 failures per 15 minutes per IP).
+- Session cookie is `HttpOnly` and `SameSite=Strict`, with a custom CSRF header required on every state-changing request. Sessions are database rows holding only a SHA-256 of the cookie secret: logging out or changing the password revokes them for real, and the idle-free 7-day expiry removes expired rows as it goes.
+- Webhook URLs and headers are AES-256-GCM encrypted, never returned by the API, and delivery cannot be aimed at cloud metadata addresses (link-local `169.254.0.0/16` is refused, redirects are not followed).
+- Scoped API tokens (`cmt_...`) with SHA-256 storage at rest, constant-time verification, per-IP rate limiting on failed token authentication, and session-only gating for administrative operations.
+- Audit trail for administrative actions retained for 180 days with actor tracking and formula-injection-safe CSV export.
+- Host SSH keys are pinned on first connect (trust on first use); a changed key is rejected, the host page explains why, and you can reset the pin from the UI once you know the change is legitimate.
+- Secrets are read from files, host passwords and the webhook are AES-256-GCM encrypted at rest, and nothing secret is returned by the API.
+- The container runs as a non-root user with a read-only root filesystem, all capabilities dropped, `no-new-privileges` and a memory limit.
+- Shell arguments built from container data are single-quote escaped, and container IDs are validated before use.
+- Creating a stack writes files and starts containers, and fetching a compose URL makes the server an HTTP client. Both are session-cookie only, and the fetch refuses `file:`/`ftp:`, credentials in the URL, link-local and metadata addresses, re-checks every redirect and caps the answer at 256 KB.
+- The host shell and the container terminal are session-cookie only (`SameSite=Strict`) and cannot be reached with an API token; opening and closing them is audited, and keystrokes or output are never logged. A host shell runs as the SSH user, which is root-equivalent through the `docker` group: give the app the smallest SSH account that can still do its job.
+
+What is not, and what you should do:
+
+- **No TLS.** Serve it over HTTPS through a reverse proxy (Caddy, Traefik, nginx) and set `CM_COOKIE_SECURE=true` and `CM_TRUST_PROXY=true`. Do not expose it directly to the internet.
+- **One shared SSH key without a passphrase**, needed for unattended logins. Authorize it for a dedicated, docker-only user on each host, and consider restricting it in `authorized_keys` with `from="<app-ip>"`.
+- **No 2FA and a single user.** Put it behind your SSO or VPN if you need more.
+- Back up `data/` (SQLite) together with `secrets/` (see *Backup and restore*), and keep `secrets/` out of version control. The provided `.gitignore` already excludes both.
+
+To report a vulnerability, please open a private security advisory on the repository instead of a public issue.
+
+Related: [SECURITY.md](../SECURITY.md) for the policy and how to report a problem, [Password and sessions](access.md#password-and-sessions).

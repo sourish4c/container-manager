@@ -36,8 +36,43 @@ cd ../web && npx tsc --noEmit && npm run build
 
 The `vite build` chunk-size warning is expected; do not silence it by changing code.
 
+## Repository layout
+
+```text
+api/    Fastify + TypeScript backend (better-sqlite3, ssh2), unit tests with Vitest
+web/    React + Vite + TypeScript frontend (TanStack Query, React Router)
+demo/   Static HTML mockup of the UI with sample data, no backend needed
+site/   The project page published to GitHub Pages (plain HTML and CSS, no build step)
+scripts/init-secrets.sh   Generates the secrets used by docker-compose.yml
+scripts/build-pages.sh    Assembles the Pages artifact: the page, the screenshots and the demo
+scripts/deploy-remote.sh  Maintainer helper: rsync, build and restart on a remote host
+```
+
+## Backend modules
+
+Layout of the backend: `ssh.ts` (connections), `auth-gate.ts` and `tokens.ts` (login and API-token gate), `password.ts` and `sessions.ts` (admin credentials and database-backed sessions), `audit.ts` (audit categories, event migration, CSV), `ports.ts` (port map and conflicts), `networks.ts` (network discovery), `gc.ts` and `kube-gc.ts` (clean-up for hosts and clusters), `jobs.ts` (progress for long actions), `backup.ts` (database backup and restore), `version.ts` (build info and update check), `terminal.ts` (web terminal helpers), `volumes.ts` (volume backup), `notes.ts` and `compose-history.ts` (notes and compose versions), `overview.ts` (dashboard queries), `kube.ts` (Kubernetes transports, parsing and alert rules), `compose.ts` and `stackargs.ts` (compose editor and its arguments), `onboard.ts` (host setup and install jobs), `tags.ts` (tag rules), `docker.ts` (CLI and event parsing), `poller.ts` (polling and event watchers), `monitor.ts` (incident reconciliation and Slack), `actions.ts` and `runargs.ts` (start/stop/update and recreate), `registry.ts` and `updates.ts` (update checks and registry credentials), `digest.ts` (daily update digest), `webhooks.ts` and `delivery-queue.ts` (notification webhooks and the bounded outbound queue), `mutes.ts` (maintenance windows), `history.ts` (CPU and memory history), `routes.ts` (HTTP API).
+
+## Documentation
+
+The README is the front page: what the project is, how to install it and how it is configured. The detail
+lives in `docs/`, one guide per task (`docs/hosts.md`, `docs/updates.md`, `docs/kubernetes.md`, ...) and the
+index in `docs/README.md`. When a change alters behaviour:
+
+- update the guide that owns it and add a line to `docs/README.md` if it is a new guide,
+- keep the feature bullet in the README true, and link it to the guide rather than repeating detail,
+- update `docs/api.md` when an endpoint is added, removed or changed,
+- update `DEPLOY.md` when the install, upgrade or troubleshooting path changes.
+
+Anchors matter: the README, `DEPLOY.md` and the project page link into these guides. If a heading moves,
+grep for its old anchor.
+
 ## The rules that matter
 
+- **Dependency upgrades** arrive as Dependabot pull requests (see `.github/dependabot.yml`): weekly for
+  `api` and `web` grouped by minor and patch, monthly for Actions. An upgrade is welcome once CI is green
+  and the four local commands pass; a native module (`better-sqlite3`) or a major framework bump also needs
+  one manual run against a real host before it merges. Dependabot does not add a *new* dependency - the
+  rule below still holds.
 - **No new dependencies.** `node:crypto`, SQL and hand-written code cover what the app needs. A pull
   request that adds one will be asked to remove it.
 - **One concern per file.** A new backend file is added to the layout list in `README.md`.
