@@ -138,7 +138,8 @@ audit trail. The full detail for each of these is one click away in [Documentati
   and credential changes refused ([API tokens](docs/access.md#api-tokens)).
 - **Audit log** with actor, category, host, date range, free-text search and CSV export
   ([audit view](docs/access.md#audit-view)).
-- Full **HTTP API** - the UI is a client of it ([API reference](docs/api.md)).
+- Full **HTTP API** - the UI is a client of it ([API reference](docs/api.md), and an
+  [OpenAPI 3.1 description](openapi.yaml) for clients and agents).
 
 **Interface**
 
@@ -167,7 +168,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
 | [Access and audit](docs/access.md) | Terminals, API tokens, password and sessions, the audit log |
 | [Backups](docs/data.md) | Volume archives, database backup and restore |
 | [Ports, networks and lists](docs/map.md) | Port map and conflicts, Docker networks, paging and table columns |
-| [HTTP API](docs/api.md) | Every endpoint, with its parameters |
+| [HTTP API](docs/api.md) | Every endpoint, with its parameters; the machine-readable [openapi.yaml](openapi.yaml) has all 95 operations |
 | [Security model](docs/security.md) | What the app can reach, what is stored where, how to expose it safely |
 | [Reverse proxy](docs/reverse-proxy.md) | Caddy, nginx and Traefik examples, and the settings a proxy needs |
 
