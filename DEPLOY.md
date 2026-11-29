@@ -47,7 +47,7 @@ bash init-secrets.sh                      # creates secrets/: encryption key, se
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-Pin a release with `CM_TAG=0.24.1` in front of that last command. `docker compose -f docker-compose.ghcr.yml pull`
+Pin a release with `CM_TAG=<version>` in front of that last command. `docker compose -f docker-compose.ghcr.yml pull`
 re-fetches the image without touching the data directory.
 
 ### B. Build from source

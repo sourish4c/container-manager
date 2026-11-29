@@ -7,7 +7,7 @@ services:
       args:
         CM_COMMIT: ${CM_COMMIT:-dev}        # deploy.sh sets these from git; for a manual build:
         CM_BUILD_DATE: ${CM_BUILD_DATE:-}   # export CM_COMMIT=$(git rev-parse --short HEAD) CM_BUILD_DATE=$(git log -1 --format=%cs)
-    image: localhost/container-manager:${CM_TAG:-latest}
+    image: localhost/container-manager:${CM_TAG:-latest}   # pin a release with CM_TAG=<version>
     container_name: container-manager
     restart: unless-stopped
     ports:
