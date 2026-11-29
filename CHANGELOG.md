@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.24.1
+
+Dependency maintenance, including the security work the advisories asked for. No application behaviour
+changed.
+
+- `@fastify/static` 10.1.8 to **11.0.0**, which clears the three moderate advisories in the publishing
+  audit (`glob`/`minimatch` denial of service and path bypass). v11 stops serving dotfiles by default; the
+  app never served any, and a container run confirmed the UI, the fingerprinted assets and their immutable
+  cache headers behave as before.
+- `better-sqlite3` 13.0.3 to 13.2.0, `@fastify/websocket` 11.3.6 to 11.3.7, `@types/node` 26.6.6 to
+  26.6.11 - checked by building the image and starting it against a fresh `data/` directory, because a
+  native module mismatch only appears there, never in CI.
+- `vite` 8.3.5 to 8.4.0, `@tanstack/react-query` 5.105 to 5.108, `react-router-dom` 7.18.5 to 7.18.7,
+  `@vitejs/plugin-react` 6.2 to 6.3, `@types/react` 19.3.3.
+- CI actions: `checkout` and `setup-node` to v7, `setup-qemu` and `setup-buildx` to v4, `metadata` to v6,
+  `login` to v4, `build-push` to v7.
+- `.github/dependabot.yml` keeps this flowing: weekly npm per package grouped by minor and patch, monthly
+  Actions, and major bumps of the native `better-sqlite3` left out on purpose.
+
 ## 0.24.0
 
 The first public release. The project is on GitHub at
