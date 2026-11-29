@@ -6,7 +6,7 @@ import { HostFilter, useHostFilter } from './filters';
 import { usePanel } from './hooks';
 import { PAGE_SIZES, PageSize, rangeLabel, sliceFor } from './paging';
 import { Pager, useListSize, useLocalPage } from './paging-ui';
-import { ago, Icon, isoDay } from './ui';
+import { ago, CopyValue, Icon, isoDay } from './ui';
 
 import type { HostNetworkData, NetContainer, NetworkRow, NetworksResponse } from './types';
 function Flags({ n }: { n: NetworkRow }) {
@@ -79,8 +79,8 @@ function HostNetworksCard({ h, ft, size, resetKey, panel }: {
                 </td>
                 <td>{n.driver}</td>
                 <td>{n.scope}</td>
-                <td className="mono">{n.subnet}</td>
-                <td className="mono">{n.gateway}</td>
+                <td className="mono">{n.subnet}{n.subnet && n.subnet !== '-' ? <CopyValue value={n.subnet} label={`Copy the subnet of ${n.name}`} /> : null}</td>
+                <td className="mono">{n.gateway}{n.gateway && n.gateway !== '-' ? <CopyValue value={n.gateway} label={`Copy the gateway of ${n.name}`} /> : null}</td>
                 <td>{n.containers.length === 0 ? (n.unused ? <span className="badge amber">unused</span> : <span className="faint">-</span>) : (
                   <span className="vbadges">
                     {n.containers.slice(0, 2).map(c => (
