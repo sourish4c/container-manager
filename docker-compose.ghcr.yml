@@ -8,7 +8,7 @@
 # which api/test/compose.test.ts enforces.
 services:
   container-manager:
-    image: ghcr.io/sourish4c/container-manager:${CM_TAG:-latest}   # pin a release with CM_TAG=0.24.1
+    image: ghcr.io/sourish4c/container-manager:${CM_TAG:-latest}   # pin a release with CM_TAG=<version>
     container_name: container-manager
     restart: unless-stopped
     ports:
