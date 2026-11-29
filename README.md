@@ -299,6 +299,7 @@ All settings are environment variables. Any secret can also be supplied as a fil
 | `CM_COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `CM_TRUST_PROXY` | `false` | Set `true` behind a reverse proxy so client IPs are real (login rate limiting) |
 | `CM_PUBLIC_URL` | none | Base URL used for links in Slack messages |
+| `CM_PROJECT_URL` | none | The project's own website, shown as *Website* in **Settings > About**. The repository, releases, image and security links are derived from `CM_UPDATE_URL` |
 | `CM_UPDATE_URL` | none | Feed for the footer's "Update available" dot, checked by the server every 6 h and by the UI every 30 min. GitHub: `https://api.github.com/repos/OWNER/REPO/releases/latest`. Gitea: `http://HOST:3000/api/v1/repos/OWNER/REPO/tags`. The app version is `version` in `api/package.json`; bump it, add a `CHANGELOG.md` entry and push a matching `vX.Y.Z` tag to release. The footer re-checks every 30 minutes, and **Settings > About** has a *Check now* button and links to the release and the changelog |
 | `TZ` | `UTC` | Time zone of the container. The daily update digest is sent at this zone's local hour |
 | `LOG_LEVEL` | `info` | Fastify/pino log level |

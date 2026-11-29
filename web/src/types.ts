@@ -67,6 +67,19 @@ export interface VersionInfo {
   enabled: boolean; checkedAt: number | null; latest: string | null;
   updateAvailable: boolean; releaseUrl: string | null; changelogUrl: string | null;
 }
+export interface ProjectLinks {
+  repo: string; site: string | null; docs: string; api: string | null; image: string | null;
+  releases: string; changelog: string; issues: string | null; discussions: string | null;
+  license: string | null; security: string | null;
+}
+export interface AboutInfo {
+  build: VersionInfo['build'];
+  links: ProjectLinks | null;
+  runtime: {
+    node: string; uptimeSec: number; dataDir: string; dbBytes: number; backups: number;
+    publicUrl: string | null; pollIntervalSec: number; tz: string;
+  };
+}
 export interface BackupList { keep: number; files: { name: string; size: number; mtime: number }[] }
 export interface ApiTokenItem {
   id: string; name: string; prefix: string; scope: 'read' | 'write'; createdAt: number; lastUsedAt: number | null;

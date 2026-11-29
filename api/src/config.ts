@@ -20,6 +20,7 @@ export const config = {
   cookieSecure: process.env.CM_COOKIE_SECURE === 'true',
   pollIntervalSec: Number(process.env.CM_POLL_INTERVAL_SEC ?? 20),
   publicUrl: process.env.CM_PUBLIC_URL ?? '',
+  projectUrl: process.env.CM_PROJECT_URL ?? '',
   updateUrl: process.env.CM_UPDATE_URL ?? '',
 };
 

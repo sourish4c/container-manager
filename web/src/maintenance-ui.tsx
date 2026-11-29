@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, apiUpload, healthOk } from './api';
 import { useSettings } from './hooks';
-import { ago, copyText, fmtBytes, Icon, Modal, useConfirm, useToast } from './ui';
+import { ago, CopyValue, copyText, fmtBytes, Icon, Modal, useConfirm, useToast } from './ui';
 
-import type { ApiTokenItem, BackupList, OkResult, PasswordChangeResult, SessionsResult, TokenCreated, VersionInfo } from './types';
+import type { AboutInfo, ApiTokenItem, BackupList, OkResult, PasswordChangeResult, SessionsResult, TokenCreated, VersionInfo } from './types';
 /* ---------- version and updates ---------- */
 /** Re-checked every 30 minutes and when the tab regains focus, so the footer never keeps a stale "Update available". */
 export const useVersion = () => useQuery({
@@ -12,29 +12,72 @@ export const useVersion = () => useQuery({
   staleTime: 5 * 60_000, refetchInterval: 30 * 60_000, refetchOnWindowFocus: true,
 });
 
+/** Facts about this instance, for the About card. Separate from /api/version so the footer's poll stays small. */
+const useAbout = () => useQuery({ queryKey: ['about'], queryFn: () => api<AboutInfo>('/api/about'), staleTime: 5 * 60_000 });
+
+/** "3 d 4 h", "5 h 12 m", "4 m" - short enough for a definition list. */
+function uptime(sec: number): string {
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  if (d) return `${d} d ${h} h`;
+  if (h) return `${h} h ${m} m`;
+  return `${m} m`;
+}
+
 export function AboutCard() {
-  const q = useVersion(); const qc = useQueryClient(); const toast = useToast();
+  const q = useVersion(); const about = useAbout(); const qc = useQueryClient(); const toast = useToast();
   const check = useMutation({
     mutationFn: () => api<VersionInfo>('/api/version/check', { method: 'POST' }),
     onSuccess: v => { qc.setQueryData(['version'], v); toast(v.updateAvailable ? `Update available: ${v.latest}` : 'You are on the latest version'); },
     onError: (e: Error) => toast(e.message),
   });
-  const v = q.data;
+  const v = q.data; const a = about.data; const l = a?.links ?? null; const r = a?.runtime;
+  const link = (label: string, href: string | null | undefined, value: string) => (href
+    ? <div className="about-l"><span className="faint">{label}</span>
+        <a href={href} target="_blank" rel="noreferrer" title={value}><span className="mono">{value}</span><Icon n="external" s={11} /></a>
+      </div>
+    : null);
   return (
-    <div className="card"><div className="card-h"><h2>About</h2>{v?.updateAvailable && <><div className="spacer" /><span className="badge green">update available</span></>}</div><div className="card-b">
+    <div className="card"><div className="card-h"><h2>About</h2><div className="spacer" />
+      {v?.updateAvailable ? <span className="badge amber">update available</span> : v?.enabled ? <span className="badge green">on the latest release</span> : null}
+    </div><div className="card-b">
       {!v ? <span className="muted">Loading...</span> : <>
         <dl className="kv" style={{ margin: 0 }}>
-        <dt>Version</dt><dd><span className="mono">v{v.build.version}</span></dd>
-        <dt>Build</dt><dd><span className="mono">{v.build.commit}{v.build.date ? `, ${v.build.date}` : ''}</span></dd>
-        <dt>Latest</dt><dd><span className="mono">{v.enabled ? (v.latest ?? 'unknown') : 'update check not configured'}</span></dd>
-        {v.enabled && <><dt>Last checked</dt><dd>{v.checkedAt ? ago(v.checkedAt) : 'not yet'}</dd></>}
+          <dt>Version</dt><dd><span className="mono">v{v.build.version}</span><CopyValue value={`v${v.build.version}`} label="Copy the version" /></dd>
+          <dt>Build</dt><dd><span className="mono">{v.build.commit}</span>{v.build.date ? <span className="sub"> {v.build.date}</span> : null}<CopyValue value={v.build.commit} label="Copy the commit" /></dd>
+          <dt>Latest</dt><dd>{v.enabled
+            ? <><span className="mono">{v.latest ?? 'unknown'}</span>{v.checkedAt ? <span className="sub"> checked {ago(v.checkedAt)}</span> : null}</>
+            : <span className="sub">update check not configured</span>}</dd>
         </dl>
         <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
           <button className="btn" disabled={!v.enabled || check.isPending} onClick={() => check.mutate()}><Icon n="restart" s={14} />{check.isPending ? 'Checking...' : 'Check now'}</button>
           {v.updateAvailable && v.releaseUrl && <a className="btn primary" href={v.releaseUrl} target="_blank" rel="noreferrer">View {v.latest}</a>}
-          {v.changelogUrl && <a className="btn" href={v.changelogUrl} target="_blank" rel="noreferrer">Changelog</a>}
+          {v.changelogUrl && <a className="btn" href={v.changelogUrl} target="_blank" rel="noreferrer">What changed in {v.latest?.replace(/^v/, '') ?? 'the latest release'}</a>}
+          {l && <a className="btn" href={l.releases} target="_blank" rel="noreferrer">All releases</a>}
         </div>
         {!v.enabled && <div className="sub" style={{ marginTop: 8 }}>Set CM_UPDATE_URL to a GitHub releases or Gitea tags API URL to enable the update dot in the footer.</div>}
+
+        {l && <>
+          <div className="about-sec">Project</div>
+          <div className="about-links">
+            {link('Repository', l.repo, 'GitHub')}
+            {link('Website', l.site, 'Project site')}
+            {link('Documentation', l.docs, 'Guides and runbook')}
+            {link('API reference', l.api, 'Reference')}
+            {link('Container image', l.image?.startsWith('ghcr.io') ? `https://github.com/${l.repo.replace('https://github.com/', '')}/pkgs/container/${l.repo.split('/').pop()}` : null, l.image ?? '')}
+            {link('Security policy', l.security, 'How to report')}
+          </div>
+        </>}
+
+        {r && <>
+          <div className="about-sec">This instance</div>
+          <dl className="kv" style={{ margin: 0 }}>
+            <dt>Node</dt><dd><span className="mono">{r.node}</span></dd>
+            <dt>Running since</dt><dd>{uptime(r.uptimeSec)}</dd>
+            <dt>Data</dt><dd><span className="mono">{r.dataDir}</span><span className="sub"> {fmtBytes(r.dbBytes)} database, {r.backups} daily {r.backups === 1 ? 'copy' : 'copies'}</span></dd>
+            <dt>Public URL</dt><dd>{r.publicUrl ? <span className="mono">{r.publicUrl}</span> : <span className="sub">not set (CM_PUBLIC_URL)</span>}</dd>
+            <dt>Polling</dt><dd>every {r.pollIntervalSec} s<span className="sub"> · {r.tz}</span></dd>
+          </dl>
+        </>}
       </>}
     </div></div>
   );

@@ -50,6 +50,7 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `POST /api/auth/password`, `DELETE /api/auth/sessions` | Change the admin password (`{"current": "...", "next": "..."}`, signs out the other sessions) and sign out other sessions (session-only) |
 | `GET /api/backup`, `GET /api/backups`, `GET /api/backups/:name`, `POST /api/restore` | Download a backup, list and download the daily copies, restore an uploaded database (raw bytes, `application/octet-stream`) |
 | `GET /api/version`, `POST /api/version/check` | Build info and update status |
+| `GET /api/about` | The About card: build, the project links derived from `CM_UPDATE_URL` and `CM_PROJECT_URL`, and facts about this instance (Node version, uptime, data directory, database size, backup count, poll interval, timezone) |
 | `GET /api/stream` | Server-Sent Events that tell the UI to refresh |
 
 The API is not versioned and may change between releases.

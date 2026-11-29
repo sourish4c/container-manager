@@ -52,6 +52,46 @@ export function repoLinks(feed: string): { tagUrl: (tag: string) => string; chan
   return null;
 }
 
+/** The project's own web presence, when the update feed is a GitHub or Gitea repository. */
+export interface ProjectLinks {
+  repo: string; site: string | null; docs: string; api: string | null; image: string | null;
+  releases: string; changelog: string; issues: string | null; discussions: string | null;
+  license: string | null; security: string | null;
+}
+
+/**
+ * Derives the project links from the update feed, so the About card needs no configuration for them.
+ * `homepage` is CM_PROJECT_URL: nothing in the feed knows where the project site lives. A GitHub feed gives the
+ * full set; a Gitea feed gives what Gitea has (no discussions, no ghcr image).
+ */
+export function projectLinks(feed: string, homepage = ''): ProjectLinks | null {
+  const site = homepage && /^https:\/\/[^\s]+$/.test(homepage) ? homepage : null;
+  try {
+    const u = new URL(feed);
+    let m = /^\/repos\/([^/]+)\/([^/]+)\//.exec(u.pathname);
+    if (u.hostname === 'api.github.com' && m) {
+      const owner = m[1], name = m[2];
+      const base = `https://github.com/${owner}/${name}`;
+      return {
+        repo: base, site, docs: `${base}/tree/main/docs`, api: site ? `${site.replace(/\/+$/, '')}/api.html` : null,
+        image: `ghcr.io/${owner}/${name}`, releases: `${base}/releases`, changelog: `${base}/blob/main/CHANGELOG.md`,
+        issues: `${base}/issues`, discussions: `${base}/discussions`, license: `${base}/blob/main/LICENSE`,
+        security: `${base}/blob/main/SECURITY.md`,
+      };
+    }
+    m = /^\/api\/v1\/repos\/([^/]+)\/([^/]+)\//.exec(u.pathname);
+    if (m) {
+      const base = `${u.origin}/${m[1]}/${m[2]}`;
+      return {
+        repo: base, site, docs: `${base}/src/branch/main/docs`, api: site ? `${site.replace(/\/+$/, '')}/api.html` : null,
+        image: null, releases: `${base}/tags`, changelog: `${base}/src/branch/main/CHANGELOG.md`,
+        issues: `${base}/issues`, discussions: null, license: `${base}/src/branch/main/LICENSE`, security: `${base}/src/branch/main/SECURITY.md`,
+      };
+    }
+  } catch { /* not a URL */ }
+  return null;
+}
+
 export class UpdateCheck {
   private latest: { tag: string; url?: string } | null = null;
   private checkedAt = 0;

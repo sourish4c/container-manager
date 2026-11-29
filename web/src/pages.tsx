@@ -378,41 +378,97 @@ export function SettingsPage() {
   const num = (k: 'loopN' | 'loopMin' | 'remindMin' | 'diskPct') => (e: { target: { value: string } }) => setDraft({ ...draft, [k]: e.target.value as unknown as number });
   return (
     <>
-      <div className="page-head"><div><h1>Settings</h1><p>Slack delivery and alert thresholds.</p></div></div>
-      <div className="grid settings-grid">
-        <div className="grid">
-        <div className="card"><div className="card-h"><h2>Slack</h2><div className="spacer" />{draft.slackConfigured ? <span className="badge green">configured</span> : <span className="badge gray">not configured</span>}</div><div className="card-b">
-          <div className="field"><label htmlFor="wh">Incoming webhook URL</label>
-            <div className="row"><input id="wh" className="input mono" type="password" autoComplete="off" placeholder={draft.webhookHint ?? 'https://hooks.slack.com/services/...'} value={hook} onChange={e => setHook(e.target.value)} />
-              <button className="btn" disabled={test.isPending || !draft.slackConfigured} onClick={() => test.mutate()}>Send test</button></div>
-            <span className="sub">Stored encrypted on the server. Never shown again after saving. Leave blank to keep the current one.</span></div>
-          <div className="row"><label className="switch"><input type="checkbox" checked={draft.slackEnabled} onChange={e => setDraft({ ...draft, slackEnabled: e.target.checked })} /><i /></label><span>Send alerts to Slack</span></div></div></div>
-        <WebhooksCard />
-        <div className="card"><div className="card-h"><h2>Image update digest</h2></div><div className="card-b">
-          <div className="row" style={{ marginBottom: 10 }}><label className="switch"><input type="checkbox" aria-label="Daily update digest" checked={draft.digest.enabled} onChange={e => setDraft({ ...draft, digest: { ...draft.digest, enabled: e.target.checked } })} /><i /></label><span>Post a daily Slack summary of available image updates</span></div>
-          <div className="row" style={{ flexWrap: 'wrap' }}>Send at <select className="input" style={{ width: 90 }} aria-label="Digest hour" value={draft.digest.hour} onChange={e => setDraft({ ...draft, digest: { ...draft.digest, hour: Number(e.target.value) } })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select> server time ({draft.timezone})
-            <div className="spacer" /><button className="btn" disabled={digestNow.isPending || !draft.slackConfigured} onClick={() => digestNow.mutate()}>Send now</button></div>
-          <div className="sub" style={{ marginTop: 8 }}>Nothing is posted on days when no updates are available. Save changes to apply the schedule.</div></div></div>
-        <div className="card"><div className="card-h"><h2>Thresholds</h2></div><div className="card-b">
-          <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>Restart loop after <input className="input num" aria-label="Restarts" inputMode="numeric" value={draft.loopN} onChange={num('loopN')} /> crashes within <input className="input num" aria-label="Minutes" inputMode="numeric" value={draft.loopMin} onChange={num('loopMin')} /> minutes</div>
-          <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>Alert when a host disk is <input className="input num" aria-label="Disk percent" inputMode="numeric" value={draft.diskPct} onChange={num('diskPct')} /> % full or more (50-99)</div>
-          <div className="row" style={{ flexWrap: 'wrap' }}>Remind about open incidents every <input className="input num" aria-label="Reminder minutes" inputMode="numeric" value={draft.remindMin} onChange={num('remindMin')} /> minutes (0 = never)</div></div></div>
-        </div>
-        <div className="grid">
-        <div className="card"><div className="card-h"><h2>Alert types</h2></div><div className="sub" style={{ padding: '12px 14px 0' }}>These switches are the master list for every channel: Slack and each webhook only receives the types that are on here, whatever its own filter says.</div>
-          {ALERT_TYPES.map(([k, label, desc]) => (
-            <div key={k} className="setting"><div className="grow"><div className="name">{label}</div><div className="sub">{desc}</div></div>
-              <label className="switch"><input type="checkbox" aria-label={label} checked={draft.rules[k]} onChange={e => setDraft({ ...draft, rules: { ...draft.rules, [k]: e.target.checked } })} /><i /></label></div>))}</div>
-        </div>
-        <div className="span2"><RegistryCard /></div>
-        <div className="grid">
-          <PasswordCard />
-          <ApiTokensCard />
-          <AboutCard />
-        </div>
-        <BackupCard />
-        <div className="sticky-save span2"><button className="btn primary" disabled={save.isPending} onClick={() => save.mutate()}>Save changes</button></div>
+      <div className="page-head"><div><h1>Settings</h1><p>Alerts, access to the API, your data, private registries, and this build.</p></div></div>
+      <SectionNav items={SECTIONS} />
+      <div className="settings-sections">
+        <Section id="alerts" title="Alerts and notifications" sub="What gets sent, where it goes, and how quickly.">
+          <div className="sec-grid">
+            <div className="card"><div className="card-h"><h2>Slack</h2><div className="spacer" />{draft.slackConfigured ? <span className="badge green">configured</span> : <span className="badge gray">not configured</span>}</div><div className="card-b">
+              <div className="field"><label htmlFor="wh">Incoming webhook URL</label>
+                <div className="row"><input id="wh" className="input mono" type="password" autoComplete="off" placeholder={draft.webhookHint ?? 'https://hooks.slack.com/services/...'} value={hook} onChange={e => setHook(e.target.value)} />
+                  <button className="btn" disabled={test.isPending || !draft.slackConfigured} onClick={() => test.mutate()}>Send test</button></div>
+                <span className="sub">Stored encrypted on the server. Never shown again after saving. Leave blank to keep the current one.</span></div>
+              <div className="row"><label className="switch"><input type="checkbox" checked={draft.slackEnabled} onChange={e => setDraft({ ...draft, slackEnabled: e.target.checked })} /><i /></label><span>Send alerts to Slack</span></div></div></div>
+            <WebhooksCard />
+            <div className="card"><div className="card-h"><h2>Alert types</h2></div><div className="sub" style={{ padding: '12px 14px 0' }}>These switches are the master list for every channel: Slack and each webhook only receives the types that are on here, whatever its own filter says.</div>
+              {ALERT_TYPES.map(([k, label, desc]) => (
+                <div key={k} className="setting"><div className="grow"><div className="name">{label}</div><div className="sub">{desc}</div></div>
+                  <label className="switch"><input type="checkbox" aria-label={label} checked={draft.rules[k]} onChange={e => setDraft({ ...draft, rules: { ...draft.rules, [k]: e.target.checked } })} /><i /></label></div>))}</div>
+            <div className="sec-col">
+              <div className="card"><div className="card-h"><h2>Thresholds</h2></div><div className="card-b">
+                <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>Restart loop after <input className="input num" aria-label="Restarts" inputMode="numeric" value={draft.loopN} onChange={num('loopN')} /> crashes within <input className="input num" aria-label="Minutes" inputMode="numeric" value={draft.loopMin} onChange={num('loopMin')} /> minutes</div>
+                <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>Alert when a host disk is <input className="input num" aria-label="Disk percent" inputMode="numeric" value={draft.diskPct} onChange={num('diskPct')} /> % full or more (50-99)</div>
+                <div className="row" style={{ flexWrap: 'wrap' }}>Remind about open incidents every <input className="input num" aria-label="Reminder minutes" inputMode="numeric" value={draft.remindMin} onChange={num('remindMin')} /> minutes (0 = never)</div></div></div>
+              <div className="card"><div className="card-h"><h2>Image update digest</h2></div><div className="card-b">
+                <div className="row" style={{ marginBottom: 10 }}><label className="switch"><input type="checkbox" aria-label="Daily update digest" checked={draft.digest.enabled} onChange={e => setDraft({ ...draft, digest: { ...draft.digest, enabled: e.target.checked } })} /><i /></label><span>Post a daily Slack summary of available image updates</span></div>
+                <div className="row" style={{ flexWrap: 'wrap' }}>Send at <select className="input" style={{ width: 90 }} aria-label="Digest hour" value={draft.digest.hour} onChange={e => setDraft({ ...draft, digest: { ...draft.digest, hour: Number(e.target.value) } })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select> server time ({draft.timezone})
+                  <div className="spacer" /><button className="btn" disabled={digestNow.isPending || !draft.slackConfigured} onClick={() => digestNow.mutate()}>Send now</button></div>
+                <div className="sub" style={{ marginTop: 8 }}>Nothing is posted on days when no updates are available. Save changes to apply the schedule.</div></div></div>
+            </div>
+          </div>
+          <div className="sticky-save"><button className="btn primary" disabled={save.isPending} onClick={() => save.mutate()}>Save changes</button></div>
+        </Section>
+
+        <Section id="access" title="Access" sub="The admin password and the tokens scripts use.">
+          <div className="sec-grid">
+            <PasswordCard />
+            <ApiTokensCard />
+          </div>
+        </Section>
+
+        <Section id="data" title="Data" sub="Copies of the database, and how to get one back.">
+          <div className="sec-grid one"><BackupCard /></div>
+        </Section>
+
+        <Section id="registry" title="Private registry" sub="Credentials for private images. They are used by the update checks only - pulls on your hosts use each host's own docker login.">
+          <div className="sec-grid one"><RegistryCard /></div>
+        </Section>
+
+        <Section id="about" title="About" sub="This build, the instance it runs on, and where the project lives.">
+          <div className="sec-grid one"><AboutCard /></div>
+        </Section>
       </div>
     </>
+  );
+}
+
+const SECTIONS = [
+  ['alerts', 'Alerts and notifications'],
+  ['access', 'Access'],
+  ['data', 'Data'],
+  ['registry', 'Private registry'],
+  ['about', 'About'],
+] as const;
+
+/** The section bar: anchors that scroll, and the section in view is marked. */
+function SectionNav({ items }: { items: readonly (readonly [string, string])[] }) {
+  const [active, setActive] = useState(items[0][0]);
+  useEffect(() => {
+    const scroller = document.querySelector('.content');
+    const targets = items.map(([id]) => document.getElementById(`s-${id}`)).filter((e): e is HTMLElement => !!e);
+    if (!scroller || !targets.length) return;
+    const io = new IntersectionObserver(entries => {
+      const visible = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (visible) setActive(visible.target.id.replace(/^s-/, ''));
+    }, { root: scroller, rootMargin: '0px 0px -70% 0px', threshold: 0 });
+    targets.forEach(t => io.observe(t));
+    return () => io.disconnect();
+  }, [items]);
+  return (
+    <nav className="sec-nav" aria-label="Settings sections">
+      {items.map(([id, label]) => (
+        <a key={id} href={`#s-${id}`} className={active === id ? 'on' : undefined} aria-current={active === id ? 'true' : undefined}
+          onClick={e => { e.preventDefault(); document.getElementById(`s-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>{label}</a>
+      ))}
+    </nav>
+  );
+}
+
+function Section({ id, title, sub, children }: { id: string; title: string; sub: string; children: React.ReactNode }) {
+  return (
+    <section className="sec" id={`s-${id}`} aria-labelledby={`h-${id}`}>
+      <div className="sec-head"><h2 id={`h-${id}`}>{title}</h2><p>{sub}</p></div>
+      {children}
+    </section>
   );
 }
