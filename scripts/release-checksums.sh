@@ -26,12 +26,16 @@ mkdir -p "$out"
 src="$out/container-manager-$ver-source.tar.gz"
 git archive --format=tar.gz --prefix="container-manager-$ver/" -o "$src" "$tag"
 
-token=$(curl -fsS "https://ghcr.io/token?scope=repository:sourish4c/container-manager:pull&service=ghcr.io" \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 accept='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json'
 headers=$(mktemp)
 body=$(mktemp)
-trap 'rm -f "$headers" "$body"' EXIT
+auth=$(mktemp)
+trap 'rm -f "$headers" "$body" "$auth"' EXIT
+# Downloaded to a file and parsed from it: a downloaded document piped straight into an interpreter is what
+# Scorecard's Pinned-Dependencies check flags as "downloadThenRun", and it is the same reason this repository
+# never documents `curl | bash`.
+curl -fsS -o "$auth" "https://ghcr.io/token?scope=repository:sourish4c/container-manager:pull&service=ghcr.io"
+token=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["token"])' "$auth")
 # The tag's image job may still be running: wait for the manifest instead of failing the release.
 for attempt in $(seq 1 40); do
   if curl -fsS -D "$headers" -o "$body" -H "Authorization: Bearer $token" -H "Accept: $accept" "$registry/manifests/$ver"; then

@@ -11,6 +11,7 @@ on:
     - cron: '43 5 * * 1'        # weekly
   push:
     branches: [main]
+  workflow_dispatch:            # re-grade after a release is signed, without waiting for Monday
 
 permissions: read-all
 
