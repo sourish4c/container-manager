@@ -16,26 +16,26 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `POST /api/hosts/onboard`, `GET /api/hosts/onboard/:jobId` | Install Docker on a new host (job with live log) or write `~/add-host.sh` |
 | `POST /api/onboard/:hostId`, `POST /api/hosts/:id/refresh`, `GET /api/ssh/publickey` | Callback the generated setup script uses (`x-onboard-token`), poll a host now, and the shared SSH public key shown by the Add-host dialog |
 | `GET /api/overview`, `GET /api/history/fleet?range=` | Dashboard extras: crash counts and uptime, fleet CPU and memory trend |
-| `GET /api/kube`, `GET /api/kube/:host`, `POST /api/kube/:host/workloads/:ns/:kind/:name/action`, `DELETE /api/kube/:host/pods/:ns/:pod`, `GET /api/kube/:host/pods/:ns/:pod/logs` | Cluster snapshot, restart or scale a workload, delete a pod, pod logs |
-| `GET/PUT /api/stacks/:host/:name/compose` | Read and edit (`validate`, `save`, `redeploy`) a stack's compose files; add `"async": true` to a redeploy to get `202 {jobId}` and follow it in the progress window |
+| `GET /api/kube`, `GET /api/kube/:hostId`, `POST /api/kube/:hostId/workloads/:ns/:kind/:name/action`, `DELETE /api/kube/:hostId/pods/:ns/:pod`, `GET /api/kube/:hostId/pods/:ns/:pod/logs` | Cluster snapshot, restart or scale a workload, delete a pod, pod logs |
+| `GET/PUT /api/stacks/:hostId/:name/compose` | Read and edit (`validate`, `save`, `redeploy`) a stack's compose files; add `"async": true` to a redeploy to get `202 {jobId}` and follow it in the progress window |
 | `POST /api/hosts/:id/reset-key`, `GET /api/hosts/:id/history` | Reset the pinned SSH key, host load and memory history |
 | `GET/POST /api/mutes`, `DELETE /api/mutes/:id` | Mutes and maintenance windows |
 | `GET/PUT /api/registries`, `DELETE /api/registries/:registry` | Registry credentials for update checks |
 | `POST /api/updates/check`, `POST /api/updates/digest` | Run an update check (`{hostId}` optional, one host only); send the daily digest now (session-only) |
 | `POST /api/containers/:id/action` | `start`, `stop`, `restart`, `update` (add `"async": true` to `update` to get `202 {jobId}` and follow it) |
-| `POST /api/stacks/:host/:name/action` | `start`, `stop`, `restart`, `update` (also accepts `"async": true`; add `"recreate": true` to force-recreate the services whose image changed) |
-| `GET /api/kube/:host/gc`, `POST /api/kube/:host/gc` | The same for a cluster: scan (failed pods, finished jobs, old ReplicaSets, node images) and remove picked `{kind, id}` items as a job |
+| `POST /api/stacks/:hostId/:name/action` | `start`, `stop`, `restart`, `update` (also accepts `"async": true`; add `"recreate": true` to force-recreate the services whose image changed) |
+| `GET /api/kube/:hostId/gc`, `POST /api/kube/:hostId/gc` | The same for a cluster: scan (failed pods, finished jobs, old ReplicaSets, node images) and remove picked `{kind, id}` items as a job |
 | `GET /api/hosts/:id/gc`, `POST /api/hosts/:id/gc` | Scan a Docker host for junk (`?refresh=1` skips the 5-minute cache) and remove picked `{kind, id}` items as a job |
 | `GET /api/jobs/:id` | Progress of an async update: steps, output lines, result or error (kept for one hour) |
 | `GET /api/containers/:id/volumes`, `/volumes/backups`, `POST /api/containers/:id/volumes/backup`, `GET`/`DELETE /api/containers/:id/volumes/backups/:file` | List mounts, list archives on the host, back up one of the container's mounts as a job (`{volume, pause}`), download or delete an archive |
 | `GET /api/containers/:id/terminal` | WebSocket shell (`?cols=&rows=&shell=`) |
 | `GET /api/hosts/:id/terminal` | WebSocket shell on the host itself (`?cols=&rows=`), SSH hosts only |
-| `POST /api/hosts/:id/stacks`, `/stacks/validate`, `/stacks/ports` | Create a new compose stack as a job, dry-run its file over SSH, or check its ports without SSH (the dialog calls this while you type) |
+| `POST /api/hosts/:hostId/stacks`, `/stacks/validate`, `/stacks/ports` | Create a new compose stack as a job, dry-run its file over SSH, or check its ports without SSH (the dialog calls this while you type) |
 | `POST /api/compose/fetch` | Fetch a compose file from an `http(s)` URL or a GitHub blob link |
-| `POST /api/hosts/:id/containers`, `/containers/check` | Create a single container as a job (one-service compose project), or check its name, image, ports and folder writability first |
-| `POST /api/hosts/:id/images`, `/images/check` | Build an image from a Dockerfile (clone or pull the code, then `docker build`, optionally run it), or check git, the directory and folder writability first |
+| `POST /api/hosts/:hostId/containers`, `/containers/check` | Create a single container as a job (one-service compose project), or check its name, image, ports and folder writability first |
+| `POST /api/hosts/:hostId/images`, `/images/check` | Build an image from a Dockerfile (clone or pull the code, then `docker build`, optionally run it), or check git, the directory and folder writability first |
 | `GET/POST /api/notes`, `GET/PUT/DELETE /api/notes/:id` | Notes (`?scope=&targetId=&q=`) |
-| `GET /api/stacks/:host/:name/compose/history`, `/history/:versionId` | Saved compose versions |
+| `GET /api/stacks/:hostId/:name/compose/history`, `/history/:versionId` | Saved compose versions |
 | `GET /api/containers/:id/logs`, `/logs/stream`, `/history?range=&step=`, `/inspect` | Logs, live logs (SSE), 7-day CPU and memory, redacted config |
 | `GET /api/incidents`, `POST /api/incidents/:id/resolve` | Incidents |
 | `GET /api/events` | Event log (`limit`, `hostId`, `tag`, `audit=1`, `category` (comma list), `actor`, `from` and `to` (epoch ms), `q`, `before` (event id, for paging)) |
@@ -52,6 +52,10 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `GET /api/version`, `POST /api/version/check` | Build info and update status |
 | `GET /api/about` | The About card: build, the project links derived from `CM_UPDATE_URL` and `CM_PROJECT_URL`, and facts about this instance (Node version, uptime, data directory, database size, backup count, poll interval, timezone) |
 | `GET /api/stream` | Server-Sent Events that tell the UI to refresh |
+
+An OpenAPI 3.1 description of every endpoint below is in [openapi.yaml](../openapi.yaml), generated by
+`node scripts/openapi.mjs` from a table that a test compares with `api/src/routes.ts` — a new route without an
+entry fails the suite. `node scripts/openapi.mjs --check` says whether the committed file is current.
 
 The API is not versioned and may change between releases.
 
