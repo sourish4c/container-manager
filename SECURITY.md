@@ -40,3 +40,18 @@ coordinated disclosure date will be agreed with you before anything is published
   key, or access to the host's filesystem.
 - Findings that only apply to a deployment deliberately exposed to the internet without TLS.
 - Denial of service by an authenticated administrator (the app runs commands on your behalf by design).
+
+## Verifying a release
+
+Every release carries `SHA256SUMS` signed by the release workflow of this repository (keyless, bound to the run
+through GitHub's OIDC identity), plus a build provenance attestation for each asset:
+
+```bash
+cosign verify-blob --certificate SHA256SUMS.pem --signature SHA256SUMS.sig \
+  --certificate-identity-regexp "^https://github.com/sourish4c/container-manager/" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check SHA256SUMS
+```
+
+The container image is built by the same workflow run that the tag points at; `container-manager-<version>-image-digests.txt`
+records the digest an image tag resolved to, per platform and on the multi-arch index.

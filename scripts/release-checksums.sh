@@ -4,9 +4,11 @@
 #   scripts/release-checksums.sh v0.24.1 [outdir]
 #
 # Attach them afterwards with:
-#   gh release upload v0.24.1 <outdir>/* --clobber
+#   gh release upload vX.Y.Z <outdir>/* --clobber
 #
-# The image digests come from the registry, so run this AFTER the CI image job for that tag is green.
+# The release workflow (.github/workflows/release.yml) runs this on a tag, signs SHA256SUMS and publishes the
+# release; run it by hand only to reproduce assets for a tag. The image digests come from the registry, and the
+# tag's image job runs at the same time, so the fetch below waits for it.
 # A multi-arch image is an index: its digest is not the digest of either platform, so both are recorded.
 set -euo pipefail
 
@@ -30,7 +32,15 @@ accept='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribu
 headers=$(mktemp)
 body=$(mktemp)
 trap 'rm -f "$headers" "$body"' EXIT
-curl -fsS -D "$headers" -o "$body" -H "Authorization: Bearer $token" -H "Accept: $accept" "$registry/manifests/$ver"
+# The tag's image job may still be running: wait for the manifest instead of failing the release.
+for attempt in $(seq 1 40); do
+  if curl -fsS -D "$headers" -o "$body" -H "Authorization: Bearer $token" -H "Accept: $accept" "$registry/manifests/$ver"; then
+    break
+  fi
+  [ "$attempt" = 40 ] && { echo "$image:$ver is not in the registry after 10 minutes" >&2; exit 1; }
+  echo "waiting for $image:$ver ($attempt/40)" >&2
+  sleep 15
+done
 
 index_digest=$(tr -d '\r' < "$headers" | awk 'tolower($1)=="docker-content-digest:" {print $2}')
 [ -n "$index_digest" ] || { echo "the registry returned no digest for $image:$ver" >&2; exit 1; }
