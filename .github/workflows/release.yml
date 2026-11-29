@@ -65,11 +65,13 @@ jobs:
 
       - name: Verify what was just signed
         working-directory: dist/release
+        # The identity is this workflow at the ref that triggered it: refs/tags/vX.Y.Z on a tag, refs/heads/main when
+        # an older release is re-signed by hand.
         run: |
           set -euo pipefail
           cosign verify-blob \
             --certificate SHA256SUMS.pem --signature SHA256SUMS.sig \
-            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/${{ steps.tag.outputs.tag }}" \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             SHA256SUMS
 
