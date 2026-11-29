@@ -2,7 +2,7 @@
 
 <p>
 <a href="https://github.com/sourish4c/container-manager/actions/workflows/ci.yml"><img src="https://github.com/sourish4c/container-manager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-<a href="https://github.com/sourish4c/container-manager/releases"><img src="https://img.shields.io/github/v/tag/sourish4c/container-manager?label=release" alt="Latest release"></a>
+<a href="https://github.com/sourish4c/container-manager/releases"><img src="https://img.shields.io/github/v/release/sourish4c/container-manager?label=release" alt="Latest release"></a>
 <img src="https://img.shields.io/badge/node-%E2%89%A522-informational" alt="Node.js 22 or newer">
 <a href="LICENSE"><img src="https://img.shields.io/github/license/sourish4c/container-manager" alt="MIT licence"></a>
 <a href="https://securityscorecards.dev/viewer/?uri=github.com/sourish4c/container-manager"><img src="https://api.securityscorecards.dev/projects/github.com/sourish4c/container-manager/badge" alt="OpenSSF Scorecard"></a>
@@ -234,7 +234,7 @@ docker compose -f docker-compose.ghcr.yml up -d
 # 3. Open http://localhost:3100 and sign in with the password in secrets/admin_password
 ```
 
-Pin a release with `CM_TAG=0.24.1 docker compose -f docker-compose.ghcr.yml up -d`. The container runs as
+Pin a release with `CM_TAG=<version> docker compose -f docker-compose.ghcr.yml up -d`. The container runs as
 uid 1000: if your user has a different uid, make `secrets/*` readable and `data/` writable by uid 1000
 (`sudo chown -R 1000:1000 data` and `sudo chown 1000:1000 secrets/*`).
 
