@@ -5,6 +5,7 @@
 <a href="https://github.com/sourish4c/container-manager/releases"><img src="https://img.shields.io/github/v/tag/sourish4c/container-manager?label=release" alt="Latest release"></a>
 <img src="https://img.shields.io/badge/node-%E2%89%A522-informational" alt="Node.js 22 or newer">
 <a href="LICENSE"><img src="https://img.shields.io/github/license/sourish4c/container-manager" alt="MIT licence"></a>
+<a href="https://securityscorecards.dev/viewer/?uri=github.com/sourish4c/container-manager"><img src="https://api.securityscorecards.dev/projects/github.com/sourish4c/container-manager/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
 **Container Manager is a self-hosted dashboard for Docker hosts and Kubernetes clusters.** It connects

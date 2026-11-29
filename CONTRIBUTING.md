@@ -38,6 +38,11 @@ cd ../web && npx tsc --noEmit && npm run build
 
 The `vite build` chunk-size warning is expected; do not silence it by changing code.
 
+CI runs those four checks, plus two scanners that need no local command: **CodeQL** (JavaScript/TypeScript, on
+every pull request, with findings annotated on the changed lines) and the **OpenSSF Scorecard** (weekly, on the
+default branch). A pull request that introduces a CodeQL finding is expected to clear it or explain why it is
+a false positive.
+
 ## Repository layout
 
 ```text
