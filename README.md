@@ -168,6 +168,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
 | [Ports, networks and lists](docs/map.md) | Port map and conflicts, Docker networks, paging and table columns |
 | [HTTP API](docs/api.md) | Every endpoint, with its parameters |
 | [Security model](docs/security.md) | What the app can reach, what is stored where, how to expose it safely |
+| [Reverse proxy](docs/reverse-proxy.md) | Caddy, nginx and Traefik examples, and the settings a proxy needs |
 
 Contributors start at [CONTRIBUTING.md](CONTRIBUTING.md); the policy for reporting a vulnerability is in
 [SECURITY.md](SECURITY.md).
@@ -302,6 +303,10 @@ All settings are environment variables. Any secret can also be supplied as a fil
 | `LOG_LEVEL` | `info` | Fastify/pino log level |
 
 Alert thresholds (restart-loop count and window, reminder interval) and per-rule on/off switches are set in the UI and stored in the database.
+
+Behind a reverse proxy, set `CM_COOKIE_SECURE=true` and `CM_TRUST_PROXY=true`; [docs/reverse-proxy.md](docs/reverse-proxy.md)
+has working Caddy, nginx and Traefik examples and the four things a proxy has to get right (websockets, the
+event stream, long requests and the client address).
 
 The admin password lives in the settings table once it has been set from the UI. `secrets/admin_password`
 is the bootstrap for a database that has no hash yet; `/run/secrets/*` is read-only in the container, so
