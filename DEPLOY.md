@@ -1,0 +1,253 @@
+# Deploying Container Manager
+
+A step-by-step runbook for installing Container Manager on a Docker host, whether you are a person at a
+terminal or an AI agent following instructions. Every step has the command, the answer to expect and a
+stop condition. The reference documentation is in the [README](README.md); the guides are in
+[`docs/`](docs/).
+
+- **What is deployed:** one container serving the web UI and its JSON API on port `3100`, with a SQLite
+  database in a volume mounted at `/data` and secrets in `secrets/`.
+- **What is needed:** Docker Engine 24+ with the Compose v2 plugin, 1 vCPU, 1 GB RAM, 2 GB disk, port 3100
+  free, outbound HTTPS.
+- **Time:** about 5 minutes on a machine that can build a 277 MB image, less if you pull the published one.
+- **Nothing is installed on the hosts it manages.** They only need SSH.
+
+## 1. Preconditions
+
+Run these first and stop if any answer is not what is shown.
+
+```bash
+docker --version                  # Docker version 24.0.0 or newer
+docker compose version            # Docker Compose version v2.20.0 or newer
+ss -ltn | grep -q ':3100 ' && echo "PORT BUSY" || echo "port 3100 free"
+awk '/MemTotal/ {print $2/1024 " MB"}' /proc/meminfo    # 900 MB or more
+grep -q '^docker:' /etc/group && echo "docker group present"
+```
+
+Also check **outbound HTTPS** (needed for image pulls and update checks):
+
+```bash
+curl -fsS -o /dev/null -w '%{http_code}\n' https://ghcr.io/v2/     # 401 is success here, it means reachable
+```
+
+Stop and report if the Docker version is older than 24, if port 3100 is in use, or if `docker compose`
+is not installed. Do not install packages unless you were asked to.
+
+## 2. Install
+
+Choose **A** (build from source, the supported path) or **B** (published image).
+
+### A. Build from source
+
+```bash
+git clone https://github.com/sourish4c/container-manager.git
+cd container-manager
+git log -1 --format='%h %cs'                 # the commit and date go into the footer
+scripts/init-secrets.sh                      # creates secrets/: encryption key, session secret, admin password, SSH keypair
+docker compose up -d --build                 # first build takes 2-4 minutes
+```
+
+### B. Published image
+
+```bash
+git clone https://github.com/sourish4c/container-manager.git
+cd container-manager
+scripts/init-secrets.sh
+docker pull ghcr.io/sourish4c/container-manager:latest
+# set the image in docker-compose.yml to ghcr.io/sourish4c/container-manager:latest, drop the "build:" block,
+# then:
+docker compose up -d
+```
+
+`scripts/init-secrets.sh` is safe to re-run: it keeps existing files. It writes `secrets/encryption_key`,
+`secrets/session_secret`, `secrets/admin_password` and `secrets/id_ed25519` (`0600`).
+
+## 3. Wait for it to be healthy
+
+```bash
+for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3100/api/health && break; sleep 2; done
+# {"ok":true}
+docker compose ps            # State: running, Health: healthy
+```
+
+`/api/health` is open and answers `{"ok":true}`. `/api/state` must answer **401** without a session - that
+is the check that authentication is on, not a failure:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3100/api/state      # 401
+```
+
+Stop if the container is restarting, or if `/api/health` never answers: read `docker compose logs --tail 50`
+and go to [Troubleshooting](#troubleshooting).
+
+## 4. Sign in and add the first host
+
+The admin password is in `secrets/admin_password`. **Do not print it into a transcript, a log or a report**;
+read it into a variable and use it.
+
+In a browser: open `http://<server>:3100`, sign in, then **Hosts -> Add host**, and paste the public key
+from `secrets/id_ed25519.pub` into `~/.ssh/authorized_keys` on each machine you want to manage.
+
+Without a browser, the same thing through the API:
+
+```bash
+BASE=http://127.0.0.1:3100
+PW=$(cat secrets/admin_password)
+
+# sign in (the session is the cookie, CSRF is a fixed header)
+curl -s -c /tmp/cm.jar -H 'content-type: application/json' -H 'x-cm-csrf: 1' \
+     -d "{\"password\":\"$PW\"}" "$BASE/api/login"
+
+# what the app can see right now
+curl -s -b /tmp/cm.jar "$BASE/api/state" | head -c 400
+
+# add a host: authMethod is "sharedKey" (the app's keypair) or "password" (with "password": "..." for one connection)
+curl -s -b /tmp/cm.jar -H 'content-type: application/json' -H 'x-cm-csrf: 1' \
+     -d '{"name":"host-01","address":"10.0.0.11","sshPort":22,"sshUser":"ubuntu","authMethod":"sharedKey"}' \
+     "$BASE/api/hosts"
+
+# poll it immediately instead of waiting for the interval
+curl -s -b /tmp/cm.jar -X POST -H 'x-cm-csrf: 1' "$BASE/api/hosts/<hostId>/refresh" >/dev/null
+curl -s -b /tmp/cm.jar "$BASE/api/state" | grep -o '"containers":\[[^]]*' | head -c 300
+
+# keep /tmp/cm.jar for the verification below, then delete it: the session cookie is a credential
+```
+
+The SSH public key to install on the target host:
+
+```bash
+cat secrets/id_ed25519.pub              # append it to ~/.ssh/authorized_keys on the host
+```
+
+## 5. Verification (report all of these)
+
+| Check | Command | Expected |
+|---|---|---|
+| Health | `curl -s $BASE/api/health` | `{"ok":true}` |
+| Auth is on | `curl -s -o /dev/null -w '%{http_code}' $BASE/api/state` | `401` |
+| Version | `curl -s -b /tmp/cm.jar $BASE/api/version` | `build.version` equals `version` in `api/package.json`, `build.commit` matches the deployed code |
+| Container | `docker compose ps` | `running`, `healthy` |
+| Host polled | `/api/state` | the new host is `online` with its containers (about 20 s) |
+| Persistence | `docker compose restart`, then `curl -s -b /tmp/cm.jar $BASE/api/state` | the host is still there |
+
+`/api/version` needs the session cookie; `/api/health` does not. Delete the cookie file when the checks are
+done: `rm -f /tmp/cm.jar`.
+
+Close the report with: the version, the commit (`CM_COMMIT` in the footer or `/api/version`), the host
+that was added, and anything you could not verify.
+
+## 6. Put it behind a proxy (optional but recommended)
+
+The app has no TLS of its own. For anything beyond a trusted LAN, terminate TLS in Caddy, nginx or Traefik
+and set two variables in `docker-compose.yml`:
+
+```yaml
+      CM_COOKIE_SECURE: "true"
+      CM_TRUST_PROXY: "true"
+```
+
+Caddy example:
+
+```caddyfile
+cm.example.com {
+    reverse_proxy 127.0.0.1:3100
+}
+```
+
+Binding `127.0.0.1:3100` instead of `0.0.0.0` in `docker-compose.yml` keeps the port off the network.
+
+## 7. Upgrade
+
+Back up **both** `data/` and `secrets/` first: without `secrets/` the encrypted host credentials in the
+database cannot be decrypted.
+
+```bash
+docker run --rm -v "$PWD/data:/data" -v "$PWD/backups:/backups" alpine \
+  tar czf /backups/container-manager-$(date +%F).tar.gz -C /data .
+tar czf secrets-$(date +%F).tar.gz secrets/            # keep this off the server too
+
+git pull --ff-only
+docker compose up -d --build
+curl -s http://127.0.0.1:3100/api/health               # {"ok":true}
+```
+
+A database created by an older release is migrated automatically on start; the migration is idempotent.
+Check the footer: the version must match the release you pulled.
+
+## 8. Roll back
+
+```bash
+git fetch --tags
+git switch --detach v0.24.0        # the version you want to return to
+docker compose up -d --build
+```
+
+The database is not downgraded automatically: if the newer release migrated it, restore the backup taken
+in step 7 before starting the older image.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Container restarts, log says `CM_ENCRYPTION_KEY_FILE` missing | `secrets/` not generated or not mounted | run `scripts/init-secrets.sh`, then `docker compose up -d` |
+| `permission denied` reading `secrets/*` | the container runs as uid 1000 | `chown 1000:1000 secrets/*` |
+| `bind: address already in use` | something else holds 3100 | change the host port in `docker-compose.yml` |
+| Host shows `unreachable` after adding | key not installed, wrong user, firewall | `ssh -i secrets/id_ed25519 <user>@<address> docker ps` from the app machine |
+| Host shows `unreachable` although SSH works | user is not in the `docker` group | `sudo usermod -aG docker <user>` and reconnect |
+| Kubernetes cluster not detected | no `kubectl`/`k3s` for the SSH user | give the user passwordless sudo, or add the cluster by kubeconfig |
+| Update checks show `unknown` | registry rate limit or private image | add registry credentials in **Settings**, or wait; the reason is shown in the UI |
+| Login loop after a deploy | `CM_COOKIE_SECURE=true` without HTTPS | set it back to `false` or reach the app over TLS |
+| Disk filling up | logs and backups | the app prunes what it can; back up `data/backups` and remove old archives |
+
+## Hard rules
+
+Whatever runs this guide - a person or an agent - must respect these:
+
+1. **Never print a secret.** `secrets/admin_password`, `secrets/encryption_key`, `secrets/session_secret`,
+   `secrets/id_ed25519`, API tokens and webhook URLs stay out of logs, transcripts, issue reports and
+   screenshots. Read them into variables.
+2. **Never run `docker compose down -v`**, and never delete `data/` or `secrets/`: that is the database and
+   the keys to it.
+3. **Never prune on a managed host.** Container Manager protects what is in use, and the clean-up actions
+   in its UI are the supported way to reclaim space. `docker system prune -a` on someone's host is not.
+4. **Never expose port 3100 to the internet** without a TLS proxy and `CM_COOKIE_SECURE=true`.
+5. **Stop and report** when a precondition fails or a verification does not match. Do not improvise a
+   different architecture (Kubernetes deployment, external database, host networking) unless you were
+   asked for it.
+
+## Deploying to a remote host
+
+The repository ships `scripts/deploy-remote.sh` for the maintainer's own flow: it rsyncs the working tree
+to a Docker host, generates `secrets/` there on first run, builds the image on that host and restarts the
+stack.
+
+```bash
+CM_DEPLOY_HOST=my-docker-host CM_DEPLOY_DIR=/opt/container-manager scripts/deploy-remote.sh
+CM_DEPLOY_HOST=my-docker-host scripts/deploy-remote.sh logs
+```
+
+That host has no `.git`, so what it builds is exactly the working tree at deploy time; deploy from a
+clean, up-to-date `main`.
+
+## For AI agents
+
+Machine-readable orientation, so an agent does not have to infer it:
+
+```text
+repository:     https://github.com/sourish4c/container-manager
+image:          ghcr.io/sourish4c/container-manager:{latest, <version>, <major.minor>}   (linux/amd64, linux/arm64)
+port:           3100/http
+health:         GET /api/health                 -> {"ok":true}                     (no auth)
+auth:           GET /api/state                  -> 401 without a session           (check that it is on)
+login:          POST /api/login                 {"password": "<secrets/admin_password>"}  -> session cookie
+csrf:           every non-GET needs the header   x-cm-csrf: 1
+state:          GET /api/state                  hosts, containers, stacks, incidents
+version:        GET /api/version                build.version, build.commit, build.date
+secrets:        secrets/{encryption_key,session_secret,admin_password,id_ed25519,id_ed25519.pub}
+data:           ./data  (SQLite, backups)   - back up together with ./secrets
+compose:        docker-compose.yml at the repository root
+commands:       scripts/init-secrets.sh  then  docker compose up -d --build
+```
+
+Definition of done for an agent: the five verification rows in section 5 pass, the version is reported, and
+the report names the host that was added and anything left unverified.
