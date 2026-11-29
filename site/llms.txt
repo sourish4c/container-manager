@@ -1,0 +1,38 @@
+# Container Manager
+
+> Self-hosted web app that manages Docker hosts and Kubernetes clusters over SSH. It discovers
+> containers, Compose stacks and workloads, checks image updates against the registry, applies them,
+> alerts through Slack and webhooks, backs up volumes and its own database, and keeps an audit log.
+> One container and one SQLite file; nothing is installed on the managed hosts. MIT licence.
+
+Container Manager is built for homelabs and small teams. The API is Fastify and TypeScript, the UI is
+React, and it ships as one image for linux/amd64 and linux/arm64. It is managed through one admin
+password; API tokens (read or write) serve scripts.
+
+## Start here
+
+- [README](https://github.com/sourish4c/container-manager#readme): what it does, configuration, limitations
+- [DEPLOY.md](https://github.com/sourish4c/container-manager/blob/main/DEPLOY.md): install runbook with
+  expected output, stop conditions, upgrade, rollback and troubleshooting, written for people and agents
+- [Live demo](https://sourish4c.github.io/container-manager/demo/): the real UI on synthetic data, no backend
+- [REST API reference](https://sourish4c.github.io/container-manager/api.html): endpoints, authentication, curl examples
+
+## Guides
+
+- [Hosts](https://github.com/sourish4c/container-manager/blob/main/docs/hosts.md)
+- [Stacks and containers](https://github.com/sourish4c/container-manager/blob/main/docs/containers-and-stacks.md)
+- [Image updates](https://github.com/sourish4c/container-manager/blob/main/docs/updates.md)
+- [Kubernetes](https://github.com/sourish4c/container-manager/blob/main/docs/kubernetes.md)
+- [Alerts and webhooks](https://github.com/sourish4c/container-manager/blob/main/docs/alerts.md)
+- [Terminals, tokens, sessions, audit](https://github.com/sourish4c/container-manager/blob/main/docs/access.md)
+- [Backups](https://github.com/sourish4c/container-manager/blob/main/docs/data.md)
+- [Ports, networks, list views](https://github.com/sourish4c/container-manager/blob/main/docs/map.md)
+- [Security model](https://github.com/sourish4c/container-manager/blob/main/docs/security.md)
+
+## Project
+
+- [Changelog](https://github.com/sourish4c/container-manager/blob/main/CHANGELOG.md)
+- [Releases](https://github.com/sourish4c/container-manager/releases)
+- [Security policy](https://github.com/sourish4c/container-manager/blob/main/SECURITY.md)
+- [Contributing](https://github.com/sourish4c/container-manager/blob/main/CONTRIBUTING.md)
+- [Container image](https://github.com/sourish4c/container-manager/pkgs/container/container-manager)

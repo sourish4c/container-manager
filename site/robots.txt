@@ -1,2 +1,14 @@
 User-agent: *
 Allow: /
+
+# AI assistants and search crawlers are welcome to read and cite the project.
+User-agent: GPTBot
+Allow: /
+User-agent: ClaudeBot
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://sourish4c.github.io/container-manager/sitemap.xml
