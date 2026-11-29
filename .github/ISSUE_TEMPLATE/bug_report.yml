@@ -1,0 +1,56 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Remove every secret, host name and address from logs before pasting them.
+        For a security problem, do not open an issue: see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The footer, or `/api/version` -> `build.version` and `build.commit`.
+      placeholder: 0.24.0 (a4c0df9)
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How it runs
+      options:
+        - docker compose up -d --build from the repository
+        - The published image from ghcr.io
+        - Locally with npm run dev (api + web)
+        - Other (explain below)
+    validations:
+      required: true
+  - type: input
+    id: hosts
+    attributes:
+      label: What it manages
+      description: Host OS and Docker version, or the Kubernetes distribution and version.
+      placeholder: Ubuntu 24.04, Docker 27.3 / k3s v1.31
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The steps you took, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `docker compose logs`, with secrets, host names and addresses redacted.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed passwords, tokens, host names and IP addresses from this report.
+          required: true
+        - label: I searched the existing issues for the same problem.
+          required: true

@@ -1,0 +1,153 @@
+export interface Host {
+  id: string; name: string; address: string; sshPort: number; sshUser: string; authMethod: string; status: 'online' | 'offline' | 'error' | 'unknown';
+  orchestrator: 'docker' | 'swarm' | 'kubernetes'; dockerVersion: string | null; compose: string | null; lastPolledAt: number | null; lastError: string | null;
+  cpu: number | null; mem: number | null; containerCount: number; runningCount: number; hostKey: string | null; onboarding: { command: string } | null; tags: string[]; connType: 'ssh' | 'kubeconfig'; createdAt: number;
+  disk: { pct: number; used: number; total: number; mount: string } | null;
+  dockerDf: { images: number; imagesReclaimable: number; containers: number; volumes: number; volumesReclaimable: number; buildCache: number; buildCacheReclaimable: number } | null;
+}
+export interface Container {
+  id: string; hostId: string; hostName: string; name: string; image: string; state: string; statusText: string; health: string | null; exitCode: number;
+  oomKilled: boolean; restartCount: number; restartPolicy: string; ports: string[]; volumes: string[]; networks: string[]; stack: string | null; service: string | null;
+  cpu: number; memBytes: number; memLimit: number; startedAt: string; manualStop: boolean; trackedRunning: boolean;
+  updateState: UpdateState | null; updateCheckedAt: number | null; updateError: string | null; localDigest: string | null; remoteDigest: string | null;
+}
+export type UpdateState = 'up-to-date' | 'update-available' | 'recreate-needed' | 'pinned' | 'local' | 'unknown';
+export const hasUpdate = (c: { updateState: UpdateState | null }) => c.updateState === 'update-available' || c.updateState === 'recreate-needed';
+export interface Stack { key: string; hostId: string; hostName: string; name: string; containerIds: string[]; running: number; total: number; status: 'healthy' | 'degraded' | 'down' }
+export interface AppState { hosts: Host[]; containers: Container[]; stacks: Stack[]; openIncidents: number; intervalSec: number; updatesCheckedAt: number | null; updatesChecking: boolean }
+export interface Incident {
+  muted: boolean;
+  id: number; severity: 'critical' | 'warning' | 'info'; type: string; target: string; hostId: string | null; hostName: string | null; stack: string | null;
+  summary: string; state: 'open' | 'resolved'; openedAt: number; resolvedAt: number | null; resolvedBy: string | null; notified: boolean;
+}
+export interface EventRow { id: number; ts: number; hostId: string | null; hostName: string | null; type: string; target: string; message: string; actor?: string | null; category?: string | null }
+export interface Rules { kube: boolean; stopped: boolean; restarted: boolean; loop: boolean; stack: boolean; health: boolean; host: boolean; recovered: boolean; disk: boolean }
+export interface Settings { digest: { enabled: boolean; hour: number }; timezone: string; slackConfigured: boolean; webhookHint: string | null; slackEnabled: boolean; rules: Rules; loopN: number; loopMin: number; remindMin: number; diskPct: number; password: { source: 'generated' | 'settings'; changedAt: number | null } }
+export interface OnboardPlan { action: 'none' | 'install' | 'start' | 'group' | 'compose'; privilege: 'root' | 'sudo' | 'none'; os: string; user: string; home: string; blocker: string | null; steps: string[]; canAutoInstall: boolean; canPrepareScript: boolean; script: string | null }
+export interface TestResult { ok: boolean; steps: { name: string; ok: boolean; detail?: string }[]; onboarding?: OnboardPlan | null }
+export interface ComposeFile { path: string; content: string; hash: string; size: number; writable: boolean }
+export interface NoteItem {
+  id: string;
+  scope: string;
+  targetId: string | null;
+  title: string;
+  content: string;
+  tags: string[];
+  pinned: boolean;
+  createdAt: number;
+  updatedAt: number;
+  /** The stack, workload, container or host the note points at is no longer in the last snapshot. */
+  orphaned?: boolean;
+}
+export interface KubeNode { name: string; ready: boolean; reason: string; roles: string[]; version: string; pressure: string[] }
+export interface KubeContainer { name: string; image: string; ready: boolean; restarts: number; state: string; reason: string }
+export interface KubePod { ns: string; name: string; ownerKind: string | null; owner: string | null; node: string; phase: string; ready: number; total: number; restarts: number; reason: string; containers: KubeContainer[]; created: number; cpu: number; mem: number }
+export interface KubeWorkload {
+  ns: string; kind: 'Deployment' | 'StatefulSet' | 'DaemonSet'; name: string; desired: number; ready: number; updated: number; available: number;
+  images: string[]; created: number; status: 'healthy' | 'degraded' | 'down' | 'scaled-down';
+  /** Worst state among the images in the pod template; null until the images have been checked. */
+  updateState: UpdateState | null; updateCheckedAt: number | null; updateError: string | null;
+}
+export interface KubeData { nodes: KubeNode[]; workloads: KubeWorkload[]; pods: KubePod[] }
+export interface MuteRow { id: number; scope: 'host' | 'stack' | 'container'; hostId: string; hostName?: string; target: string | null; reason: string; startsAt: number; endsAt: number; createdAt: number }
+export interface RegistryRow { registry: string; username: string; updatedAt: number }
+export interface Point { t: number; cpu: number; mem: number }
+export interface OverviewExtras {
+  crashes: { hostId: string; hostName: string; name: string; count: number; lastAt: number }[];
+  availability: { hostId: string; hostName: string; windowMs: number; downMs: number; incidents: number; pct: number | null }[];
+}
+
+export type GcGroup = 'dangling-image' | 'build-cache' | 'stopped-container' | 'unused-image' | 'unused-volume' | 'failed-pod' | 'finished-job' | 'old-replicaset' | 'node-dangling-image' | 'node-unused-image';
+export interface GcItem { kind: 'image' | 'container' | 'volume' | 'cache' | 'pod' | 'job' | 'replicaset'; id: string; name: string; group: GcGroup; risk: 'low' | 'medium' | 'high'; preselected: boolean; size: number | null; createdAt: number | null; reason: string; refs?: string[]; detail?: string; anonymous?: boolean }
+export interface GcScan { hostId: string; scannedAt: number; items: GcItem[]; minContainerAgeDays: number; totals: Record<GcGroup, { count: number; size: number }>; disk: { pct: number; used: number; total: number; mount: string } | null; notes: string[] }
+
+/* ---- feature response shapes ---- */
+export interface VersionInfo {
+  build: { version: string; commit: string; date: string };
+  enabled: boolean; checkedAt: number | null; latest: string | null;
+  updateAvailable: boolean; releaseUrl: string | null; changelogUrl: string | null;
+}
+export interface BackupList { keep: number; files: { name: string; size: number; mtime: number }[] }
+export interface ApiTokenItem {
+  id: string; name: string; prefix: string; scope: 'read' | 'write'; createdAt: number; lastUsedAt: number | null;
+  expiresAt: number | null; revokedAt: number | null; status: 'active' | 'expired' | 'revoked';
+}
+export interface JobState { status: 'running' | 'done' | 'failed'; lines: string[]; error: string | null; hostId: string | null }
+export interface NetContainer { id: string; name: string; stack: string | null; state: string }
+export interface NetworkRow {
+  id: string; name: string; driver: string; scope: string; created: string | null; subnet: string; gateway: string;
+  internal: boolean; attachable: boolean; ingress: boolean; ipv6: boolean; composeProject: string | null;
+  isDefault: boolean; unused: boolean; containers: NetContainer[]; scannedAt: number;
+}
+export interface HostNetworkData { hostId: string; hostName: string; networks: NetworkRow[] }
+export interface NetworksResponse { hosts: HostNetworkData[]; networkCount: number; unusedCount: number }
+export interface PortContainer { id: string; name: string; stack: string | null; state: string }
+export interface PortEntry { proto: 'tcp' | 'udp' | 'sctp'; hostPort: number; hostIp: string; container: PortContainer; containerPort: number; active: boolean }
+export interface Conflict { hostId: string; proto: 'tcp' | 'udp' | 'sctp'; hostPort: number; kind: 'will-fail-to-start' | 'latent' | 'duplicate-active'; containers: PortContainer[]; explanation: string }
+export interface HostPortData { hostId: string; hostName: string; ports: PortEntry[]; conflicts: Conflict[] }
+export interface PortsResponse { hosts: HostPortData[]; conflictCount: number }
+export interface FreePortsResponse { ports: number[]; note: string }
+export interface VolumeItem { name: string; source: string; destination: string; rw: boolean; type: 'volume' | 'bind' }
+export type WebhookFormat = 'custom' | 'slack' | 'discord' | 'ntfy' | 'gotify';
+export interface WebhookItem {
+  id: string; name: string; urlHint: string; format: WebhookFormat; template: string; rules: string[]; digest: boolean; enabled: boolean;
+  createdAt: number; lastSentAt: number | null; lastStatus: number | null; lastError: string | null; headerNames: string[];
+  failCount: number; pausedUntil: number | null;
+}
+export interface WebhooksResponse { max: number; formats: WebhookFormat[]; defaultTemplate: string; items: WebhookItem[] }
+export type ClusterData = KubeData & { hostId: string };
+export interface ClusterList { clusters: ClusterData[] }
+export interface KubeAll { clusters: ClusterData[] }
+
+/* ---- small result shapes, one per endpoint response ---- */
+export interface SessionInfo { authenticated: boolean }
+export interface ActionMessage { message: string }
+export interface OkResult { ok: boolean }
+export interface JobStarted { jobId: string }
+export interface HostCreated { id: string }
+export interface PublicKey { publicKey: string | null }
+export interface ContainerInspect { env: string[]; cmd: string[]; entrypoint: string[]; workingDir: string; user: string }
+export interface UpdateCheckSummary { checked: number; updates: number; recreate: number; unknown: number }
+export interface DigestResult { sent: boolean; count: number }
+export interface KubeLogs { text: string }
+export interface ComposeRead { files: ComposeFile[]; workingDir: string }
+export interface ComposeVersion { content: string; file_path: string }
+export interface ComposeSaveResult { message: string; redeployed: boolean }
+export interface OnboardStatus { status: JobState['status']; lines: string[]; next: number; error: string | null; hostId: string | null }
+export interface OnboardPrepared { path: string; command: string }
+export interface VolumeBackupStart { ok: boolean; jobId: string }
+export interface TokenCreated extends ApiTokenItem { token: string }
+export interface PasswordChangeResult { ok: boolean; changedAt: number; revoked: number }
+export interface SessionsResult { revoked: number }
+
+export interface StackPortState {
+  port: number;
+  endPort: number;
+  proto: 'tcp' | 'udp' | 'sctp';
+  status: 'free' | 'latent' | 'conflict';
+  heldBy: string | null;
+  replaceable: boolean;
+  start: number;
+  end: number;
+}
+export interface StackPorts { ports: StackPortState[]; freePorts: number[]; error: string | null }
+export interface StackValidate extends StackPorts { ok: boolean; output: string }
+export interface ComposeFetch { text: string; resolvedUrl: string }
+
+export interface ContainerCheck {
+  nameTaken: boolean;
+  imagePresent: boolean | null;
+  ports: StackPortState[];
+  freePorts: number[];
+  output: string;
+}
+
+export interface ContainerCheckWithFolders extends ContainerCheck { folders: { path: string; writable: boolean }[] }
+export interface BuildCheck {
+  git: boolean;
+  dirExists: boolean;
+  isRepo: boolean;
+  writable: boolean;
+  hasDockerfile: boolean;
+  folders: { path: string; writable: boolean }[];
+}

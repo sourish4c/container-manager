@@ -1,0 +1,300 @@
+# Changelog
+
+## 0.24.0
+
+The first public release. The project is on GitHub at
+[sourish4c/container-manager](https://github.com/sourish4c/container-manager), with the product page and
+the demo published from it.
+
+- **Project page**: `site/` is a hand-written page (no build step, no dependency) with the feature tour,
+  screenshots, install steps and the honest deployment notes, published to GitHub Pages by
+  `.github/workflows/pages.yml`. The demo in `demo/` is published next to it at `/demo/`, and the
+  screenshots in `docs/` were retaken from the demo, so the tables now show the host address.
+- **Public repository scaffolding**: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and
+  pull-request templates, and the CI workflow (types, tests, build, then the image).
+- **Image publishing**: on a `v*` tag the CI builds `linux/amd64` and `linux/arm64` and pushes
+  `ghcr.io/sourish4c/container-manager:{version, major.minor, latest}`. Pull requests build amd64 and
+  never push. A Docker Hub mirror runs only when its two repository variables/secrets exist.
+- `deploy.sh` moved to `scripts/deploy-remote.sh` (a maintainer helper; normal installs use
+  `docker compose up -d --build`), `site/` is excluded from the deploy and from the image, and a test
+  guards the page against absolute URLs and against the private host names.
+
+## 0.23.1
+
+- Fixes found by the first live workload update. Pinning the new digest on a template that already carried one wrote `repo:tag@sha256:old@sha256:new`, which the kubelet rejects as `InvalidImageName`; the existing digest is replaced now.
+- The rollout was called finished while the previous pod was still serving: the readiness count was satisfied by the old pod and nothing checked that the extra pod had gone. A rollout now counts as finished only when the total replica count is back to the desired one and nothing is unavailable, and the job re-checks the image afterwards - a workload still behind at that point fails the job with that sentence instead of reporting success.
+
+## 0.23.0
+
+- Kubernetes: a workload with a newer image now has an **Update** button that applies it. It restarts the pods when the node re-pulls the tag anyway (`:latest`, or pull policy `Always`) and otherwise pins the new digest in the pod template (`repo:tag@sha256:…`), which is the only way a cached tag is actually fetched. The job waits for the rollout, re-polls the cluster, re-runs the image check and only then clears the badge; a timeout or a rollout that keeps the old digest is reported, not hidden.
+- A reference of the form `repo:tag@sha256:…` now follows its tag in the update check instead of counting as pinned, so a workload updated this way keeps reporting later updates. `repo@sha256:…` (no tag) is still pinned.
+
+## 0.22.2
+
+- Workloads: the **Updates** filter no longer lists pods without a controller underneath the matching workloads; it shows only the workloads whose images are behind.
+
+## 0.22.1
+
+- Workloads: the **Updates** filter opens the namespace cards, so the workloads with a newer image are visible instead of hidden behind a collapsed header.
+- Cluster image checks say "image not found on any node" instead of "image not found on host" when no node holds the image (a workload scaled to 0, for example).
+
+## 0.22.0
+
+- Kubernetes: image update checks for workloads. The images in each Deployment, StatefulSet and DaemonSet pod template are compared with the registry, using the digest the nodes have stored for the tag, so no new access to the nodes is needed. A workload is marked **update available** when any of its images is behind; the Workloads page gains an **Updates** filter and the Overview's *Image updates* card now lists workloads as well as containers, linking to the workload. Nothing is rolled out automatically.
+
+## 0.21.9
+
+- Copy buttons work on the addresses this app is usually opened on. `navigator.clipboard` only exists in a secure context, so over plain http (a LAN address, which is how the app is reached) every copy failed with "Copy failed, select the value manually". A hidden-textarea fallback handles it, and the older copy buttons (public key, compose file, API token, Help snippets, port chips) use the same helper.
+
+## 0.21.8
+
+- Stacks: a card's header now carries the host's address next to the name, like the member table below it.
+- Every address in the UI has a copy button: the container tables, stack card headers, the Hosts and Clusters lists, the host page and the container panel. It copies the value, confirms in a toast, is reachable by keyboard and never opens the row or card it sits in.
+
+## 0.21.7
+
+- Stacks: the card header keeps its single "host · n/m services running" line. The header only aligns to the table columns on windows wide enough for that line (1470 px with the sidebar open, 1340 px collapsed, raised from 1438/1308 by the wider Host column); below it, it stays a plain flex row.
+
+## 0.21.6
+
+- Containers and Stacks: the Host column is wide enough for the address to stay on one line (a 15-character address fits, and a longer one wraps at its separators instead of mid-number). The stack card header's column alignment breakpoints move with it.
+
+## 0.21.5
+
+- Containers and Stacks: the Host column shows the host's address in smaller type under its name, so the address for a quick SSH is on screen instead of one page away. The host page's grouped table is unchanged.
+
+## 0.21.4
+
+- Overview: an update row now opens the page that can actually apply it. A container that belongs to a compose project opens the Stacks page with that stack focused (and the host filtered); a container without a compose project opens the Containers page filtered to its updates. The link under the list and the *N updates available* link on the *Containers running* card follow the same rule.
+
+## 0.21.3
+
+- Cosmetic: in a build-and-run job the step "Starting the container from the new image" now sits where it happens, before "Creating the host folders", instead of being appended at the end of the list.
+
+## 0.21.2
+
+- Fixed **build and run**: the run part of a Dockerfile build was validated before the freshly built tag was filled in, so the request was rejected with "An image is required" and the dialog stayed open. The tag is now used as the image and the pull policy is `never`, since the image was just built locally.
+- Tests: 390 in 25 files (was 389).
+
+## 0.21.1
+
+- **Build an image from a Dockerfile** in the New container dialog: pick a build directory anywhere on the host, then either clone a Git repository into it (branch/tag, optional subfolder, `git pull --ff-only` when it already is a checkout) or use an **existing folder** that holds the code. The Dockerfile is the folder's own or one you paste/upload, written as `Dockerfile.container-manager` so the repository's file is never overwritten. Build args are supported, and "run the new image when the build finishes" starts it through the same path as *From an image*.
+- The **Check** button now also reports what only the host knows: `git` present, the directory state, a Dockerfile in the folder, and **whether the SSH user can create each folder** - `/srv` is root-owned on many systems, which used to surface only when the job failed at the mkdir step.
+- Building executes arbitrary `RUN` steps on the host, so it is session-only, audited (`image <tag> built by <actor> from <dir>`), and build-arg values are masked in the job log.
+- New session-only endpoints `POST /api/hosts/:id/images` and `/images/check`.
+- Tests: 389 in 25 files (was 382).
+
+## 0.21.0
+
+- **New container** on the Containers page: create a single container from an image with a name, ports, restart policy, an existing network or host networking, a command override and **image pull policy** (only if missing / always / never).
+- **Host folders (mounts)** per container - host folder, container path, `ro` - with "create the folders if they do not exist (mode 700)", so data, config and logs live where you choose. `/`, `/proc`, `/sys`, `/dev`, the Docker socket and the app's own data directory are refused.
+- The container is created as a **one-service compose project named after it**, so it appears in Stacks and stays editable, updatable and recreatable; a bare `docker run` container could not be managed afterwards. The dialog still shows the equivalent `docker run` as a preview.
+- Environment values are masked in the job log and never written to the audit log; the audit entry records the container name, the image and the mounts. The ports panel is the same one the stack dialog uses, with conflict warnings and a one-click replacement.
+- New session-only endpoints `POST /api/hosts/:id/containers` and `/containers/check`. Building an image from a Dockerfile follows in 0.21.1.
+- Tests: 382 in 25 files (was 373).
+
+## 0.20.0
+
+- **Deploy a new compose stack.** **New stack** on the Stacks page writes a `docker-compose.yml` (and optional `.env`) under `~/container-manager-stacks/<name>/` on a Docker host and starts it with `docker compose -p <name> up -d` as a job with the real output. The file is validated with `docker compose config -q` before anything starts; a file that does not validate leaves no directory behind, and a stack that validates but does not start keeps its files so you can fix and retry.
+- **Bring your own file**: upload a `.yml` from the browser, paste a URL (GitHub `blob` links are rewritten to the raw file; `http` and `https` both work, `file:`/`ftp:` and link-local addresses are refused), or type it. The server fetches the URL; the URL and the content are never logged.
+- **Ports panel** in the dialog: every published port is checked against the host's containers (free, reserved by a stopped container, or held by a running one, the same meanings as the Ports page), six free ports are suggested, and a conflicting port has a **Use <port>** button that rewrites only that number in the file. Conflicts are warnings, not blocks.
+- Session-only endpoints `POST /api/hosts/:id/stacks`, `/stacks/validate`, `/stacks/ports` and `POST /api/compose/fetch`; the deploy is written to the event log with the actor and the new file is recorded in the stack's compose history as "Created".
+- Tests: 373 in 24 files (was 355).
+
+## 0.19.4
+
+- The Audit page's event count sits in the footer next to **Load more**, where the other paged lists show their counts, instead of after the category chips. At 1071 px the chips filled the row and pushed the count onto a line of its own.
+
+## 0.19.3
+
+- The **Audit** page uses the same layout as the rest of the app. Title and description on the left with **Export CSV** on the right, a filter row of host, tag, search, actor and time that wraps in pairs on a narrow window, categories as chips with an **All** chip and an event count, and the table in the shared card. Before, the filters sat inside the page head and in a card with no padding, the two selects used a class that does not exist (so they rendered as native controls), and the category toggles were buttons instead of the app's chips.
+- The demo mockup's Audit page follows the same layout and `docs/audit-light.png` is retaken from it.
+
+## 0.19.2
+
+- Both terminals now write one `opened` line and exactly one close, with how the session ended (`exit N` or `window closed`). Closing the container terminal panel or the host Cli dialog before the shell finished starting used to leave a lone `opened` (container) or a lone `closed` (host); it now writes a single `not opened (window closed)` line instead. Behaviour change for the container terminal, whose audit trail was incomplete in the same way and now matches the host shell. Shell code, sockets and UI are unchanged.
+- Tests: 355 in 23 files (was 352).
+
+## 0.19.1
+
+- The host shell's audit trail is complete now: closing the dialog before the shell exits used to leave only the "opened" entry, because the socket closed first and the shell's own exit callback bailed out. A session writes "opened" once the channel really exists and "closed" exactly once, with `exit N` or `window closed`.
+
+## 0.19.0
+
+- **Host shell (CLI).** A **Cli** button on every host and cluster page, between Mute and Clean up, opens the SSH user's login shell on the machine itself, so `docker`, `crictl`, `kubectl` and `systemctl` can be run straight from the UI. It asks for confirmation first, works on Docker hosts and on Kubernetes nodes reached over SSH, and appears disabled with a tooltip on a cluster added through a kubeconfig, which has no SSH connection.
+- The shell is session-cookie only and never reachable with an API token, opening and closing are written to the event log, and keystrokes and output are never stored. New websocket `GET /api/hosts/:id/terminal` with the same resize protocol as the container terminal, which is unchanged.
+- Tests: 352 in 23 files (was 351).
+
+## 0.18.2
+
+UI only, no API change.
+
+- A stack's notes moved from the bottom of its expanded service table to a **Notes** button in the stack header, between Compose and Update. It opens in a wide dialog and carries a count when the stack has notes.
+- Each workload row on a cluster got the same **Notes** button next to Restart and Scale, for the Deployment, StatefulSet or DaemonSet's notes.
+- The stack header's action row wraps instead of pushing the row sideways on a narrow window.
+
+## 0.18.1
+
+Notes moved to where they outlive a container.
+
+- **Notes hang off a stack or a workload now.** A container in a Compose stack shows its stack's notes and a pod shows the notes of the Deployment, StatefulSet or DaemonSet behind it, so `docker compose up -d`, an image update, a restart or a rollout keeps them. A standalone container keeps its own notes and a pod with no controller falls back to the cluster's.
+- `POST /api/notes` accepts `scope` `global`, `host`, `stack`, `workload` or `container` and rejects `pod` with a message saying where notes live now. This is a deliberate break for scripts that created container- or pod-scoped notes; the UI is unaffected.
+- Notes written before this release are moved once on the first start: a container note becomes a stack note when the container has a stack, a pod note becomes a workload note when the pod has a controller, and the rest move to the host or stay on the standalone container. The content records where the note came from.
+- A note whose target has gone is kept and returned with `orphaned: true` by `GET /api/notes` and `GET /api/notes/:id`, marked **target gone** on the Notes page with its own filter. Nothing is deleted automatically; removing a host removes the notes that belonged to it.
+- Stack cards and each workload gained a Notes section (the workload one in a dialog), so a note can be written where it belongs.
+- Tests: 351 in 23 files (was 348).
+
+## 0.18.0
+
+A cleanup release from an independent review. No feature is removed and no response shape changes, but three long-standing rough edges are gone.
+
+- **Audit trail completed**: adding or removing a host or cluster, downloading a database backup or a daily copy, requesting a restore (recorded in the pre-restore safety copy, since the restored database replaces the log), changing alert settings and setting or removing registry credentials now write an event with actor and category. Removing a host keeps its audit rows instead of deleting them with its Docker events.
+- **API tokens**: the daily digest (`POST /api/updates/digest`) and deleting a volume archive join the session-only list, where the archive download already was.
+- **Compose redeploy as a job**: `PUT /api/stacks/:host/:name/compose` accepts `async: true` for `mode: "redeploy"` and answers `202 {jobId}` with the same progress window as container updates. The synchronous call is unchanged.
+- **One error path, one message**: route handlers throw through `bad()` instead of writing error bodies directly, and the rate-limit sentence is defined once next to the login window. Dead exports and eight `eslint-disable` comments for a linter this repository does not have are gone.
+- **One source for lists that cross the wire**: alert rules, audit categories, history ranges and the default webhook payload template no longer have hand-kept copies on both sides; a consistency test fails when they drift, and the webhook dialog starts from the server's template.
+- **Web tidy-up**: every API response shape is in `web/src/types.ts`, the two raw `fetch` calls (health probe, backup upload) go through `api.ts`, modals focus their first control and trap Tab, and the last hard-coded colours are variables.
+- **Compose history** returns all 100 kept versions instead of 50.
+- **Docs and demo**: README and PLAN corrected against the code, the Help page's REST table filled in, and `demo/index.html` rebuilt for the current UI (Clusters, Workloads, Networks, Ports, Audit) with synthetic data; the screenshots are retaken from it in both themes.
+- Tests: 348 in 23 files (was 339).
+
+## 0.17.5
+
+- The audit trail now records the actions that were missing from it: adding or removing a host or cluster, downloading a database backup or a daily copy, requesting a restore (recorded in the safety copy, since the restored database replaces the log), changing alert settings, and setting or removing registry credentials. The messages read `... by <actor> (<via>)` like the rest, and no secret or webhook URL is ever written.
+- Removing a host no longer destroys its audit history. Docker events and alerts for that host still go with it, but rows with an actor are kept for the normal 180 days; the host column is empty for them because the host row is gone, and the target still carries the name.
+- Compose version history returns all 100 versions that are kept per file. It was capped at 50 rows, so versions 51 to 100 existed in the database but could not be reached from the editor.
+- Two more endpoints are session-only, so an API token cannot reach them: sending the daily update digest (`POST /api/updates/digest`, like the Slack test) and deleting a volume archive (downloading one was already refused).
+- Tests: 343 (was 339).
+
+## 0.17.4
+
+- Volume backup of a bind mount that is a single file (a mounted `nginx.conf`, for example) now works. It used to fail with `tar: can't change directory to '/source': Not a directory`, because the file was mounted at `/source` and archived as a directory. The file is now mounted at `/source/<name>` and archived by that name, so the archive contains the file itself. Directory bind mounts and named volumes produce the same archive as before.
+- The container detail panel closes when you navigate to another page, instead of staying open over the page you moved to.
+- The Audit page has a **Last 180 days** time range, matching how long audit rows are kept, so the oldest entries no longer need *All time* to be seen.
+- Tests: 339 (was 337), covering the archive command shape for a file bind mount and a named volume.
+
+## 0.17.3
+
+- Dark theme: the page background is a shade lighter (`#1a1a1f` to `#202027`), so the empty space below the cards no longer reads as black. The hover shade moves with it (`#1d1d21` to `#26262d`), so secondary buttons and clickable rows still lighten under the cursor instead of going darker than the new background. Nothing else changes: cards, borders, text, accents, the sidebar and the light theme keep their values, and the static mockup in `demo/` carries the same two tokens.
+
+## 0.17.2
+
+- Notification delivery no longer runs inside the monitor's reconciliation pass. Alerts are queued (4 at a time, up to 100 waiting, oldest dropped and logged when full), so a webhook or Slack endpoint that hangs for its full 10 second timeout cannot delay the next poll, and a burst of incidents cannot open hundreds of connections at once.
+- A webhook that fails 5 times in a row is paused for 15 minutes instead of being retried on every alert: the card shows `paused` with the reason, one event is written instead of thirty, and a successful manual test clears the pause immediately. The consecutive-failure count is shown next to `failed`.
+- The daily image-update digest is no longer lost when a channel is down at the configured hour: the day is marked as done only after the digest went out (or there was nothing to report), and a failed send is retried every 5 minutes for the rest of the hour.
+- Wordings: a muted incident now logs "(muted, no alert)" instead of "(muted, no Slack alert)", and the Alert types card says that those switches are the master list for Slack and every webhook.
+
+## 0.17.1
+
+- Fix recovery messages never reaching a webhook: a recovery is sent without an alert type of its own (an incident can change type while it is open), and the webhook filter rejected anything without one, so the *Recovery messages* switch on a webhook had no effect while Slack received recoveries normally. Recoveries now follow that switch, exactly like Slack.
+- Tests: the filter cases now use the real recovery shape (`rule: null`, phase `resolved`), plus three delivery tests (recovery delivered when enabled, silent when not, open-then-recover on the same webhook).
+
+## 0.17.0
+
+- Up to two extra notification webhooks besides Slack, under **Settings > Webhooks**. Each one has its own name, URL, optional headers, *Enabled* switch and alert-type filter that mirrors the Slack rules, so a monitoring platform can get only the alerts it cares about (and optionally the daily update digest).
+- Formats: custom JSON with placeholders, Slack-compatible attachments (also Mattermost and Rocket.Chat), Discord, ntfy and Gotify. A custom template is validated when it is saved and rendered per event, with values escaped so quotes and newlines in log lines cannot produce invalid JSON.
+- URLs and headers are encrypted with the app key and never returned (masked URL, header names only). `http://` works for LAN receivers; link-local `169.254.x.x`, credentials in the URL and redirects are refused.
+- Delivery runs in parallel with Slack, one `POST` with a 10 second timeout and no retries; failures are recorded per webhook and in Events, and an incident counts as notified when any channel delivered, which also stops the retry loop when Slack is switched off but webhooks are on.
+- New `GET/POST /api/webhooks`, `PUT`/`DELETE /api/webhooks/:id` and `POST /api/webhooks/:id/test`, all session-only.
+
+## 0.16.0
+
+- Change the admin password from **Settings > Password**: current password, new password twice, minimum 12 characters. Until now the password was generated at first start into `secrets/admin_password` and the only way to change it was editing that file and restarting, because Compose mounts it read-only and the hash was cached in memory.
+- The password is now a salted scrypt hash in the settings table, with the generated file kept as the bootstrap for a fresh database. Wrong current password counts against the existing per-IP login limit and is written to the audit log; the card shows whether the password is still the generated one or when it last changed.
+- Sessions are database rows now (cookie `<id>.<secret>`, only the SHA-256 of the secret stored), so **Log out** revokes the cookie instead of just clearing it in the browser. A password change signs out every other session and keeps the current one; **Sign out other sessions** does the same without changing the password.
+- Fix the dead space on the Settings page: the API tokens, About and the new Password card were siblings of the tall Backup card, so the grid row stretched and left a hole between them. They are one stacked column now.
+- `POST /api/auth/password` and `DELETE /api/auth/sessions`, both session-only; `GET /api/settings` also reports the password source.
+- Fix creating an API token from the UI: the request body was stringified twice, so the server saw a string instead of an object and refused it with "Invalid request body". The same mistake would have broken the new password form.
+
+## 0.15.2
+
+- Fix the update badge that would not clear: when a tag is listed with more than one repo digest (Docker keeps the previous manifest digest when a re-pull resolves to the same platform image), the check compared only the last line of `docker image ls`, so a freshly pulled image still looked out of date and the stack kept saying "1 update" after a successful update. All digests of a tag are kept now, and the tag counts as up to date when the registry serves any of them.
+- `parseLocalImages` is a pure function with tests for the multi-digest, untagged and junk cases.
+
+## 0.15.1
+
+- Fix the stack update checklist: the recreate step was reported under a label with the service names appended, so the window showed "Recreating services" twice, one of them marked as skipped (`–`). The plan and the action now share one constant, with a test to keep them in step, and the service names go to the log line.
+
+## 0.15.0
+
+- "Update & Recreate" for stacks that show `recreate needed`: the button replaces `Update` (or `Updates (n)`) and force-recreates only the services whose container still runs an older image than their tag points at, so a stack is never left on a stale image. Services that are up to date are not restarted.
+- Stack updates now pull with `--ignore-buildable`, so a stack with a locally built service no longer fails at the pull step ("denied: requested access to the resource is denied"); older Compose versions fall back to `--ignore-pull-failures` and then a plain pull. When recreating, a failed pull is logged instead of aborting, because the image is already on the host.
+- New optional `"recreate": true` on `POST /api/stacks/:host/:name/action`.
+
+## 0.14.0
+
+- Networks page: every Docker network on every Docker host, one card per host, with driver, scope, subnet, gateway, flags, the owning Compose stack and the containers attached to it (click one to open its panel).
+- `unused` flags a network nothing is attached to; Docker's own `bridge`, `host` and `none` stay visible, marked `default`, and are never counted as unused.
+- Filters: host, tag and free text; 20, 50 or 100 rows per page per host card. Networks are rescanned every 5 minutes.
+- New `GET /api/networks`. Read-only: the app never creates or removes a network.
+
+## 0.13.0
+
+- Volumes column in the container tables (host page, Containers page and stack cards): up to two mounts per container as short labels (a volume's name, or the folder a bind mount comes from), `+N` for the rest, the full `source:dest` list on hover. Long host paths no longer stretch the table. The mount list was already collected, so this is a UI change only.
+- Stack tags in those tables, and the `Stack: name` group headers on a host page, are links: they open the Stacks page filtered to that stack with its card expanded, plus a chip that clears the filter.
+
+## 0.12.0
+
+- List pagination: Containers, Stacks, and Ports pages now offer client-side pagination with selectable page sizes of 20, 50, and 100 rows per page (default 20).
+- State and bookmarking: selected page size is stored across visits in `localStorage` (`cm-page-size`), and the active page and size are reflected in the URL for bookmarking.
+- Context-aware pagination: Stacks pages whole stack cards preserving open/closed state; Ports pages port entries per host card and never splits entries with the same protocol and port across page boundaries.
+- Resilient page clamping: filter and search changes reset the active page to 1, while live data updates preserve the current page and clamp safely if the list shrinks.
+
+## 0.11.0
+
+- **Security fix (affects 0.10.0 and earlier):** the login check looked at the raw request URL, so a percent-encoded path such as `/%61pi/state` skipped it and the API answered without a login. The check now uses the decoded path and the matched route, and the same applies to the token session-only list. Anyone running an older build should upgrade; the API was reachable by anyone who could reach the port.
+- API tokens: scoped bearer tokens (`cmt_...`) with read or write permissions, optional expiry, SHA-256 storage at rest, constant-time verification, and rate limiting on failed attempts. Sensitive administration routes (managing tokens, database backup/restore, terminals, host/compose editing) remain session-only.
+- Audit view: dedicated audit log with filtering by actor, category chips (terminal, backup, update, edit, cleanup, power, mute, token, auth), time range, host filter, free-text search, and CSV export (up to 50,000 events) protected against formula injection.
+- Retention: audit log events (`actor IS NOT NULL`) are retained for 180 days; standard operational events are retained for 30 days.
+- Pre-token events that name no actor (such as "host settings changed") are attributed to the admin so they show in the audit view; login and token events no longer carry a pseudo host id; blocked login attempts are no longer written to the event log.
+- Ports in use: per-host port map showing host bindings of running containers and reservations of stopped containers, conflict detection (`will-fail-to-start`, `latent`, `duplicate-active`), and a port suggester for finding free host ports.
+
+## 0.10.0
+
+- Container web terminal (WebSocket shell into a running container). Opening and closing a terminal is written to the event log; it needs a running container and only accepts `/bin/sh` or `/bin/bash`.
+- Volume backup from the container panel: only the container's own volumes and bind mounts can be archived. Archives are written to `~/container-manager-backups` on the host (the SSH user's home, so no root is needed), the last 5 per container are kept, and they can be downloaded or deleted from the Volumes tab. Progress shows in the job window.
+- Compose editor: a real line diff (removed lines now show), and a version history that also keeps the text a first edit replaced (last 100 versions per file).
+- Notes on containers and pods and a global Notes page, with input checks (scope, size, tags) and tag search.
+- In-app API and Help page.
+- Container listing uses `docker ps -aq | xargs -r docker inspect`, so very large hosts cannot hit the argument-length limit.
+- At most 5 hosts are polled at the same time, oldest due first.
+
+## 0.9.0
+
+- Clean up for Kubernetes clusters: failed pods, finished jobs, old ReplicaSets and unused images on the node (k3s over SSH). Images used by any workload, including ones scaled to zero, are never offered. Objects are deleted only if they still have the identity the scan saw.
+
+## 0.8.0
+
+- Clean up for Docker hosts: a trash button on each host lists dangling images, build cache, stopped containers, unused images and unused volumes with sizes, and removes the ones you pick. Volumes are never pre-ticked and need a typed confirmation. Everything is re-checked on the host before removal and nothing is forced.
+- The progress window shows steps that did not run as skipped.
+
+## 0.7.0
+
+- Update image and stack Update now show live progress: steps, the output of the pull and recreate, elapsed time, and the result. The window can be hidden while the update continues.
+- Fix: after a successful update the "update available" badge stayed until the next scheduled check. It is now re-checked right after the update.
+
+## 0.6.1
+
+- The search box is now visible on narrow and mobile screens (it was hidden below 900px), and its results fill the width.
+
+## 0.6.0
+
+- The top-bar search now finds Kubernetes workloads and pods as well as Docker containers, in a results dropdown (arrow keys and Enter work). The Workloads page filters by the search and shows a clearable chip.
+
+## 0.5.1
+
+- Restore no longer leaves temporary SQLite files in the data folder.
+
+## 0.5.0
+
+- Disk almost full alert: fires when the fullest of `/` and the Docker data directory reaches the threshold (default 85%, configurable 50-99 in Settings). Critical from 95%. Clears once usage is 3 points below the threshold.
+- Backup and restore of the database in Settings: download a consistent backup, automatic daily copies (last 7 kept), and restore from an uploaded file with validation, a safety copy and an automatic restart.
+- Update check: the footer and a new Settings > About card re-check the release feed every 30 minutes (and on tab focus), with a Check now button and links to the release and this changelog.
+
+## 0.4.0
+
+- Footer with the version, commit and build date, and an update-available dot.
+- Overview shows Docker hosts and Kubernetes clusters as separate cards.
+- Narrower sidebar and a Kubernetes icon for Clusters.
+- Kubernetes: monitoring, workloads and clusters pages, restart, scale and delete pod, alerts for workloads, pods and nodes.
+- Docker host onboarding (install Docker and Compose, or write `~/add-host.sh`), host tags and filters, compose file editor, registry credentials, mutes and maintenance windows, daily update digest, 7-day CPU and memory history.

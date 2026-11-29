@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data/
+secrets/
+.env
+.env.*
+*.log
+.DS_Store
+.vscode/
+.deploy.env
+AGENTS.md
+# Maintainer log: tracked in the private archive, never published
+PLAN.md

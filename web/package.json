@@ -1,0 +1,32 @@
+{
+  "name": "container-manager-web",
+  "version": "0.24.0",
+  "private": true,
+  "description": "Container Manager UI: React, Vite and TanStack Query, served by the API in the same image.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/sourish4c/container-manager.git", "directory": "web" },
+  "homepage": "https://sourish4c.github.io/container-manager/",
+  "bugs": { "url": "https://github.com/sourish4c/container-manager/issues" },
+  "engines": { "node": ">=22" },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.105.3",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.5"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5"
+  }
+}

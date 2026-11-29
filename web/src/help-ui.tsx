@@ -1,0 +1,743 @@
+import { useState } from 'react';
+import { copyText, Icon } from './ui';
+
+export function HelpApiPage() {
+  const [activeTab, setActiveTab] = useState<'docs' | 'api' | 'cli'>('docs');
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const copy = (text: string, id: string) => {
+    void copyText(text);
+    setCopied(id);
+    setTimeout(() => setCopied(null), 2000);
+  };
+
+  const curlTokenExample = [
+    '# Authenticate automation and scripts using Bearer API token',
+    'curl -s -H "Authorization: Bearer cmt_<secret>" http://<HOST>:3100/api/state | jq',
+  ].join('\n');
+
+  const curlAuthExample = [
+    '# Option 1: Bearer API token (recommended for automation & scripts)',
+    'curl -s -H "Authorization: Bearer cmt_<secret>" http://<HOST>:3100/api/state | jq',
+    '',
+    '# Option 2: Session cookie (interactive browser login)',
+    '# 1. Login and save session cookie',
+    'curl -i -X POST http://<HOST>:3100/api/login \\',
+    '  -H "Content-Type: application/json" \\',
+    '  -d \'{"password": "<YOUR_ADMIN_PASSWORD>"}\' \\',
+    '  -c cookies.txt',
+    '',
+    '# 2. Call authenticated API with cookie',
+    'curl -s -b cookies.txt http://<HOST>:3100/api/state | jq',
+  ].join('\n');
+
+  const curlRestartExample = [
+    '# Using Bearer token (no CSRF header needed):',
+    'curl -X POST http://<HOST>:3100/api/containers/<CONTAINER_ID>/action \\',
+    '  -H "Authorization: Bearer cmt_<secret>" \\',
+    '  -H "Content-Type: application/json" \\',
+    '  -d \'{"action": "restart"}\'',
+    '',
+    '# Using session cookie (requires x-cm-csrf: 1 header):',
+    'curl -X POST http://<HOST>:3100/api/containers/<CONTAINER_ID>/action \\',
+    '  -H "Content-Type: application/json" -H "x-cm-csrf: 1" \\',
+    '  -b cookies.txt -d \'{"action": "restart"}\'',
+  ].join('\n');
+
+  const curlUpdateExample = [
+    '# Response returns {"ok": true, "jobId": "..."} (HTTP 202)',
+    'curl -X POST http://<HOST>:3100/api/containers/<CONTAINER_ID>/action \\',
+    '  -H "Authorization: Bearer cmt_<secret>" \\',
+    '  -H "Content-Type: application/json" \\',
+    '  -d \'{"action": "update", "async": true}\'',
+    '',
+    '# Follow progress:',
+    'curl -H "Authorization: Bearer cmt_<secret>" http://<HOST>:3100/api/jobs/<JOB_ID> | jq',
+  ].join('\n');
+
+  const curlBackupExample = [
+    '# Snapshot one of the container volumes to a tarball on the host (~/container-manager-backups/)',
+    'curl -X POST http://<HOST>:3100/api/containers/<CONTAINER_ID>/volumes/backup \\',
+    '  -H "Authorization: Bearer cmt_<secret>" \\',
+    '  -H "Content-Type: application/json" \\',
+    '  -d \'{"volume": "<VOLUME_NAME>", "pause": true}\'',
+  ].join('\n');
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Documentation & Help</h1>
+          <p>Complete guide to Container Manager architecture, operational workflows, and REST API reference.</p>
+        </div>
+      </div>
+
+      <div className="tabs">
+        <button
+          className={`tab ${activeTab === 'docs' ? 'active' : ''}`}
+          onClick={() => setActiveTab('docs')}
+        >
+          User Guide & Architecture
+        </button>
+        <button
+          className={`tab ${activeTab === 'api' ? 'active' : ''}`}
+          onClick={() => setActiveTab('api')}
+        >
+          REST API Reference
+        </button>
+        <button
+          className={`tab ${activeTab === 'cli' ? 'cli' === activeTab ? 'active' : '' : ''}`}
+          onClick={() => setActiveTab('cli')}
+        >
+          CLI & Automation
+        </button>
+      </div>
+
+      {activeTab === 'docs' && (
+        <div className="grid" style={{ gap: 16 }}>
+          {/* Architecture Overview */}
+          <div className="card">
+            <div className="card-h">
+              <h2>What is Container Manager?</h2>
+            </div>
+            <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 12, lineHeight: 1.6 }}>
+              <p style={{ margin: 0 }}>
+                <b>Container Manager</b> is a lightweight, agentless management plane for Docker hosts and Kubernetes clusters.
+                It connects to remote hosts over SSH, discovers every container, Compose stack, and workload, and provides real-time monitoring, live logs, interactive terminals, volume backups, and image update tracking.
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, marginTop: 4 }}>
+                <div style={{ background: 'var(--sunken)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                  <b style={{ color: 'var(--accent)' }}>Agentless Architecture</b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Nothing is installed on your managed servers. Container Manager uses a persistent SSH pool with public-key authentication to run Docker commands and stream events.
+                  </p>
+                </div>
+                <div style={{ background: 'var(--sunken)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                  <b style={{ color: 'var(--green)' }}>Embedded & Self-Contained</b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Everything resides in a single container with an embedded SQLite database (WAL mode), and encrypted secrets (AES-256-GCM).
+                  </p>
+                </div>
+                <div style={{ background: 'var(--sunken)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                  <b style={{ color: 'var(--amber)' }}>Real-time Event Stream</b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    UI updates reactively via Server-Sent Events (SSE) bus whenever Docker events occur or asynchronous maintenance jobs complete.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Core Feature Capabilities */}
+          <div className="card">
+            <div className="card-h">
+              <h2>Key Capabilities & Navigation</h2>
+            </div>
+            <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="activity" s={15} /> Overview & Health
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Central dashboard showing unhealthy stacks, failing workloads, crash restart leaderboards, and fleet-wide CPU & memory trends.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="layers" s={15} /> Compose Stacks & Version History
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Inspect and edit <code>docker-compose.yml</code> files directly with syntax validation, a line diff before saving, and a revision history you can load back into the editor.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="terminal" s={15} /> Web Terminal
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Interactive in-browser terminal attached to running containers via WebSocket and SSH pseudo-terminal (<code>/bin/sh</code> or <code>/bin/bash</code>).
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="archive" s={15} /> Volume Backups
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Inspect mounted volumes and bind mounts. Create compressed tarball snapshots (optionally pausing the container) in the host's backup directory, then download or delete them.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="box" s={15} /> Deploy a single container
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Run one container from an image, or build one from a Dockerfile (Git repository or existing folder, optional pasted Dockerfile, build args) and start it. Ports are checked against the host, host folders hold its data and config, and environment and build-arg values are masked in the log. It is created as a one-service compose project, so it stays editable and updatable.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="plus" s={15} /> Deploy a new stack
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Write a compose file for a Docker host from scratch: upload one, load it from a URL, or type it. The ports it publishes are checked against the host before you start, a conflicting port can be fixed in place with one click, and the deployment runs as a job with its real output.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="cli" s={15} /> Container and host shells
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    A terminal in any running container, and a <b>Cli</b> button on every host and SSH-connected cluster that opens the SSH user's login shell on the machine. Both are session-only, audited on open and close, and never store what you type.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="file-text" s={15} /> Operational Notes & Runbooks
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Store procedures, passwords and instructions globally, or on a host, a compose stack, a Kubernetes workload or a standalone container, with tags and pin-to-top. Notes follow the stack or workload, so recreating a container or rolling out pods keeps them; one whose target has gone is marked "target gone" and kept until you delete it.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="bell" s={15} /> Alerts & Maintenance Mutes
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Automated Slack notifications for crashes, restart loops, degraded stacks, and full disks. Set timed mutes (30m to 7d) during maintenance.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="shield" s={15} /> Audit Log
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Track who performed what action, when, and through which channel (UI or API token), with category filtering and CSV export.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="network" s={15} /> Ports in Use
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Fleet-wide view of published and configured host ports per Docker host, with automated conflict detection and free port suggestions.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Adding Hosts Guide */}
+          <div className="card">
+            <div className="card-h">
+              <h2>Connecting Hosts & Clusters</h2>
+            </div>
+            <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 12, lineHeight: 1.6 }}>
+              <p style={{ margin: 0 }}>
+                To manage a Docker host, click <b>Add host</b> in the top navigation bar and authorize Container Manager's public key on your target machine:
+              </p>
+              <pre
+                className="mono"
+                style={{
+                  margin: 0,
+                  background: 'var(--sunken)',
+                  border: '1px solid var(--border)',
+                  padding: '10px 14px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+              >
+                echo 'ssh-ed25519 &lt;KEY_FROM_ADD_HOST_DIALOG&gt; container-manager' &gt;&gt; ~/.ssh/authorized_keys
+              </pre>
+              <ul style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <li>Ensure the SSH user belongs to the <code>docker</code> group (<code>sudo usermod -aG docker &lt;user&gt;</code>).</li>
+                <li>For Kubernetes clusters, Container Manager can discover clusters automatically over SSH via <code>k3s</code> or <code>kubectl</code>, or via an exported kubeconfig file.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'api' && (
+        <div className="grid" style={{ gap: 16 }}>
+          {/* Authentication Card */}
+          <div className="card">
+            <div className="card-h">
+              <h2>Authentication & Security</h2>
+            </div>
+            <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <p style={{ margin: 0 }}>
+                <b>Recommended:</b> Authenticate automation, scripts, and webhooks using a Bearer token with the header <code>Authorization: Bearer cmt_&lt;secret&gt;</code>. Bearer tokens do not need the CSRF header. Create and manage tokens in <b>Settings &rarr; API tokens</b>.
+              </p>
+              <div className="notice" style={{ margin: 0 }}>
+                <b>Token scopes and session-only endpoints:</b> Tokens are scoped to either <code>read</code> (GET/HEAD requests only) or <code>write</code>. Sensitive operations require a full browser login session and reject tokens of any scope: managing API tokens (<code>/api/tokens</code>), database restore and backups, container web terminal, host/cluster management, registry credentials, volume backup downloads, and Compose file edits.
+              </div>
+              <p style={{ margin: 0 }}>
+                Alternatively, authenticate interactive tools by calling <code>POST /api/login</code> with the admin password to receive an HttpOnly session cookie <code>cm_session</code>. Cookie requests for state-mutating methods (<code>POST</code>, <code>PUT</code>, <code>DELETE</code>) require the <code>x-cm-csrf: 1</code> header.
+              </p>
+              <div style={{ position: 'relative', marginTop: 4 }}>
+                <pre
+                  className="mono"
+                  style={{
+                    margin: 0,
+                    background: 'var(--sunken)',
+                    border: '1px solid var(--border)',
+                    padding: '12px 14px',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    lineHeight: 1.6,
+                    overflowX: 'auto',
+                  }}
+                >
+                  {curlAuthExample}
+                </pre>
+                <button
+                  className="btn sm"
+                  style={{ position: 'absolute', top: 8, right: 8 }}
+                  onClick={() => copy(curlAuthExample, 'auth')}
+                >
+                  {copied === 'auth' ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Endpoints Card */}
+          <div className="card">
+            <div className="card-h">
+              <h2>REST API Endpoints</h2>
+            </div>
+            <div className="tbl-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: 80 }}>Method</th>
+                    <th style={{ width: 300 }}>Endpoint</th>
+                    <th>Description</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/health</td>
+                    <td>Healthcheck probe (returns <code>{`{"ok":true}`}</code>, unauthenticated)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/session</td>
+                    <td>Whether the current cookie is a signed-in session</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/login</td>
+                    <td>Sign in: <code>{`{"password": "..."}`}</code> (rate limited per IP)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/logout</td>
+                    <td>Revoke the current session cookie</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/tokens</td>
+                    <td>List all API tokens and their metadata (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/tokens</td>
+                    <td>Create a new API token: <code>{`{"name": "...", "scope": "read"|"write", "expiresInDays": 90}`}</code> (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge amber">DELETE</span></td>
+                    <td className="mono">/api/tokens/:id</td>
+                    <td>Revoke an API token by ID (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/state</td>
+                    <td>Full fleet state: hosts, containers, Compose stacks, incident counts</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/hosts</td>
+                    <td>Add a Docker host or a cluster (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge amber">PUT / DELETE</span></td>
+                    <td className="mono">/api/hosts/:id</td>
+                    <td>Edit or remove a host (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/hosts/:id/reset-key, /api/hosts/:id/refresh</td>
+                    <td>Reset the pinned SSH host key, poll the host now (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/hosts/:id/history</td>
+                    <td>Host load and memory history (<code>?range=</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET / POST</span></td>
+                    <td className="mono">/api/mutes</td>
+                    <td>List mutes and maintenance windows; add one</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET / PUT</span></td>
+                    <td className="mono">/api/registries</td>
+                    <td>Registry credentials for update checks (write is session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/incidents</td>
+                    <td>Open and resolved incidents; resolve one with <code>POST /api/incidents/:id/resolve</code></td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/jobs/:id</td>
+                    <td>Progress of an async update (kept one hour)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/version</td>
+                    <td>Build version, commit and update status; <code>POST /api/version/check</code> checks now</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET / PUT</span></td>
+                    <td className="mono">/api/settings</td>
+                    <td>Alert thresholds, rules, Slack and digest settings (write is session-only); <code>POST /api/settings/slack-test</code> sends a test</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET / POST</span></td>
+                    <td className="mono">/api/updates/check</td>
+                    <td>Run an image update check now for containers and cluster workloads (<code>{`{"hostId": "..."}`}</code> optional); <code>POST /api/updates/digest</code> sends the digest (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/ssh/publickey</td>
+                    <td>The shared SSH public key to authorize on a host (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/overview</td>
+                    <td>Crash restart leaderboard, fleet metrics, and 7-day availability</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/containers/:id/action</td>
+                    <td>Container control: <code>{`{"action": "start"|"stop"|"restart"|"update"}`}</code></td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/containers/:id/logs</td>
+                    <td>Fetch recent stdout/stderr logs (<code>?tail=200</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/containers/:id/logs/stream</td>
+                    <td>Live Server-Sent Events log stream for container</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge amber">WS</span></td>
+                    <td className="mono">/api/containers/:id/terminal</td>
+                    <td>Interactive container shell WebSocket stream (<code>?shell=/bin/sh</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/hosts/:id/stacks</td>
+                    <td>Create a new compose stack from <code>{'{name, compose, env}'}</code> as a job (session only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/hosts/:id/stacks/validate</td>
+                    <td>Dry-run a compose file with <code>docker compose config -q</code>, with its ports and free-port suggestions</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/hosts/:id/stacks/ports</td>
+                    <td>Check the ports a compose file declares, without SSH or writing anything</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/hosts/:id/containers</td>
+                    <td>Create a single container from <code>{'{name, image, ports, env, mounts, ...}'}</code> as a job (session only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/hosts/:id/images</td>
+                    <td>Build an image from a Dockerfile as a job, optionally starting it (session only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/hosts/:id/images/check</td>
+                    <td>Check git, the build directory and folder writability before a build</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/hosts/:id/containers/check</td>
+                    <td>Check the name, the image on the host and the declared ports before creating</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/compose/fetch</td>
+                    <td>Fetch a compose file from an http(s) URL or a GitHub blob link (session only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge amber">WS</span></td>
+                    <td className="mono">/api/hosts/:id/terminal</td>
+                    <td>Shell on the host itself over SSH (Docker hosts and SSH-connected clusters; session only, never a token)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/containers/:id/volumes</td>
+                    <td>List mounted volumes and bind mounts</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/containers/:id/volumes/backup</td>
+                    <td>Back up one of the container's own mounts: <code>{`{"volume": "...", "pause": true}`}</code></td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/containers/:id/volumes/backups[/:file]</td>
+                    <td>List archives on the host, or download one</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/containers/:id/volumes/backups/:file</td>
+                    <td>Delete an archive from the host</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/notes</td>
+                    <td>List notes with an `orphaned` flag (filter with <code>?scope=global|host|stack|workload|container</code>, <code>?targetId=</code>, <code>?q=</code> for title, content and tags)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/notes</td>
+                    <td>Create a note: <code>{`{"title": "...", "content": "...", "tags": [...]}`}</code></td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/stacks/:hostId/:name/action</td>
+                    <td>Stack action: <code>{`{"action": "start"|"stop"|"restart"|"update", "async": true, "recreate": true}`}</code>. <code>recreate</code> force-recreates only the services whose image changed and skips nothing else</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/webhooks</td>
+                    <td>Extra notification endpoints: masked URLs, format, alert types, last delivery (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/webhooks</td>
+                    <td>Add a webhook (max 2): <code>{`{"name": "...", "url": "https://...", "format": "custom"|"slack"|"discord"|"ntfy"|"gotify", "template": "...", "rules": ["stopped"], "digest": false, "enabled": true, "headers": "Authorization: Bearer ..."}`}</code></td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge amber">PUT</span></td>
+                    <td className="mono">/api/webhooks/:id</td>
+                    <td>Edit a webhook; a blank <code>url</code> or <code>headers</code> keeps the stored value</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/webhooks/:id</td>
+                    <td>Remove a webhook</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/webhooks/:id/test</td>
+                    <td>Send a test notification now</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST / GET</span></td>
+                    <td className="mono">/api/hosts/onboard[/:jobId], /api/onboard/:hostId</td>
+                    <td>Install Docker on a new host as a job, read its log, and the callback the generated script calls (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/auth/password</td>
+                    <td>Change the admin password: <code>{`{"current": "...", "next": "..."}`}</code>. Signs out every other session (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/auth/sessions</td>
+                    <td>Sign out every session except this one (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/stacks/:hostId/:name/compose</td>
+                    <td>Read stack Compose file and directory</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/stacks/:hostId/:name/compose/history</td>
+                    <td>List saved Compose revisions with SHA-256 hashes and author info</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge amber">PUT</span></td>
+                    <td className="mono">/api/stacks/:hostId/:name/compose</td>
+                    <td>Save or redeploy Compose file: <code>{`{"mode": "validate"|"save"|"redeploy"}`}</code></td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/hosts/:id/gc</td>
+                    <td>Run disk cleanup job to prune dangling images and build cache</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/events</td>
+                    <td>List events (<code>?category=</code>, <code>?actor=</code>, <code>?hostId=</code>, <code>?audit=1</code>, <code>?from=</code> and <code>?to=</code> (epoch ms), <code>?q=</code>, <code>?before=</code> (event id, for paging), <code>?limit=</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/events/export.csv</td>
+                    <td>Download CSV export of audit log events (up to 50,000)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/audit/actors</td>
+                    <td>List distinct actors recorded in the audit log</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/networks</td>
+                    <td>Docker networks per host: driver, scope, subnet, gateway, flags, owning compose project, attached containers, and whether the network is unused (<code>?hostId=</code>, <code>?tag=</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/ports</td>
+                    <td>Get published/configured ports per host with conflict analysis (<code>?host=</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/ports/free</td>
+                    <td>Find available host ports (<code>?hostId=&amp;from=8000&amp;proto=tcp&amp;count=5</code>); only ports used by containers are known, other services on the host are not checked</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/backup</td>
+                    <td>Download SQLite database backup snapshot (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET / POST</span></td>
+                    <td className="mono">/api/backups[/:name], /api/restore</td>
+                    <td>List and download the daily copies; stage an uploaded database restore (session-only, raw bytes)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/stream</td>
+                    <td>SSE event bus for real-time fleet state synchronization</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'cli' && (
+        <div className="grid" style={{ gap: 16 }}>
+          <div className="card">
+            <div className="card-h">
+              <h2>CLI Automation Recipes</h2>
+            </div>
+            <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div>
+                <div style={{ fontWeight: 500, marginBottom: 6 }}>1. Restart a Container via curl</div>
+                <div style={{ position: 'relative' }}>
+                  <pre
+                    className="mono"
+                    style={{
+                      margin: 0,
+                      background: 'var(--sunken)',
+                      border: '1px solid var(--border)',
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      fontSize: 12,
+                      lineHeight: 1.5,
+                      overflowX: 'auto',
+                    }}
+                  >
+                    {curlRestartExample}
+                  </pre>
+                  <button
+                    className="btn sm"
+                    style={{ position: 'absolute', top: 6, right: 6 }}
+                    onClick={() => copy(curlRestartExample, 'restart')}
+                  >
+                    {copied === 'restart' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontWeight: 500, marginBottom: 6 }}>2. Trigger Asynchronous Image Update with Job Tracking</div>
+                <div style={{ position: 'relative' }}>
+                  <pre
+                    className="mono"
+                    style={{
+                      margin: 0,
+                      background: 'var(--sunken)',
+                      border: '1px solid var(--border)',
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      fontSize: 12,
+                      lineHeight: 1.5,
+                      overflowX: 'auto',
+                    }}
+                  >
+                    {curlUpdateExample}
+                  </pre>
+                  <button
+                    className="btn sm"
+                    style={{ position: 'absolute', top: 6, right: 6 }}
+                    onClick={() => copy(curlUpdateExample, 'update')}
+                  >
+                    {copied === 'update' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontWeight: 500, marginBottom: 6 }}>3. Trigger Volume Backup to Host Storage</div>
+                <div style={{ position: 'relative' }}>
+                  <pre
+                    className="mono"
+                    style={{
+                      margin: 0,
+                      background: 'var(--sunken)',
+                      border: '1px solid var(--border)',
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      fontSize: 12,
+                      lineHeight: 1.5,
+                      overflowX: 'auto',
+                    }}
+                  >
+                    {curlBackupExample}
+                  </pre>
+                  <button
+                    className="btn sm"
+                    style={{ position: 'absolute', top: 6, right: 6 }}
+                    onClick={() => copy(curlBackupExample, 'backup')}
+                  >
+                    {copied === 'backup' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

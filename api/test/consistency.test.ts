@@ -1,0 +1,34 @@
+import { describe, it, expect } from 'vitest';
+import { CATEGORIES } from '../src/audit.js';
+import { RANGES } from '../src/history.js';
+import { ALERT_RULE_KEYS, FORMATS } from '../src/webhooks.js';
+import { DEFAULT_ALERTS } from '../src/monitor.js';
+import { AUDIT_CATEGORIES } from '../../web/src/audit-categories.ts';
+import { RANGES as WEB_RANGES } from '../../web/src/history-ranges.ts';
+import { ALERT_TYPES } from '../../web/src/rules.ts';
+
+/**
+ * These lists live on both sides of the HTTP boundary: the server decides what is valid, the browser
+ * renders the controls. Nothing links them at build time, so a one-sided change compiles and ships,
+ * and the browser silently loses an option (or offers one the server rejects). These tests are the link.
+ */
+
+describe('server and web lists agree', () => {
+  it('audit categories', () => {
+    expect([...AUDIT_CATEGORIES]).toEqual([...CATEGORIES]);
+  });
+
+  it('history ranges and their order', () => {
+    expect([...WEB_RANGES]).toEqual(Object.keys(RANGES));
+  });
+
+  it('alert rules: every setting has a label and a webhook filter entry, and nothing extra', () => {
+    const settings = Object.keys(DEFAULT_ALERTS.rules).sort();
+    expect(ALERT_TYPES.map(([key]) => key).sort()).toEqual(settings);
+    expect([...ALERT_RULE_KEYS].sort()).toEqual(settings);
+  });
+
+  it('webhook formats', () => {
+    expect(FORMATS).toEqual(['custom', 'slack', 'discord', 'ntfy', 'gotify']);
+  });
+});

@@ -1,0 +1,42 @@
+# Security
+
+## Supported versions
+
+Only the latest release receives fixes. The version is shown in the footer, at `/api/version`, and in
+`api/package.json`; the changelog lists what changed.
+
+## How the app is meant to be deployed
+
+Container Manager is designed for **a trusted network**: a homelab LAN, a VPN, or a private tailnet.
+
+- **One administrator.** There is a single admin password, no roles and no per-user permissions. Every
+  session is that administrator.
+- **No TLS in the app.** Put it behind your own reverse proxy (Caddy, nginx, Traefik) if it must be
+  reachable over an untrusted network, and set `CM_COOKIE_SECURE=true` and `CM_TRUST_PROXY=true`.
+- **SSH is the trust boundary.** The app acts on your hosts with the SSH key you mount into it; that
+  key can do whatever the login user can do. Point it at a dedicated user if you care about the blast
+  radius.
+- **Secrets are files on the host.** `secrets/` holds the encryption key, the session secret, the
+  bootstrap admin password and the SSH private key. Back it up with `data/`: a backup of the database
+  alone cannot decrypt stored passwords, kubeconfigs or registry credentials.
+- **API tokens** are scoped (`read` or `write`) and cannot reach the session-only endpoints (terminals,
+  backups, credential changes). Treat a token like the admin password.
+
+Exposing the app directly to the internet, multi-tenant use, and running it as an unprivileged
+sandbox for untrusted users are out of scope.
+
+## Reporting a vulnerability
+
+Email **sourish4c@gmail.com** with the details, or use GitHub's private vulnerability reporting on
+the repository (Security → Report a vulnerability). Please do not open a public issue.
+
+Include the version, how the app is deployed, and the smallest reproduction you have. You can expect
+an acknowledgement within a few days and a fix or a written explanation as soon as practical; a
+coordinated disclosure date will be agreed with you before anything is published.
+
+## Out of scope
+
+- Anything that requires an attacker to already have the admin password, an API token, the SSH private
+  key, or access to the host's filesystem.
+- Findings that only apply to a deployment deliberately exposed to the internet without TLS.
+- Denial of service by an authenticated administrator (the app runs commands on your behalf by design).

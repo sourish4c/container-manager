@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container Manager — one page for your Docker hosts and Kubernetes clusters</title>
+<meta name="description" content="Self-hosted control for Docker hosts and Kubernetes clusters over SSH: containers, Compose stacks, image updates, alerts, backups, terminals and an audit log. One container, one SQLite file, nothing installed on the hosts.">
+<link rel="canonical" href="https://sourish4c.github.io/container-manager/">
+<meta name="theme-color" content="#0f1226">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Container Manager">
+<meta property="og:title" content="Container Manager — one page for your Docker hosts and Kubernetes clusters">
+<meta property="og:description" content="Self-hosted control for Docker hosts and Kubernetes clusters over SSH: containers, stacks, image updates, alerts, backups, terminals and an audit log.">
+<meta property="og:url" content="https://sourish4c.github.io/container-manager/">
+<meta property="og:image" content="https://sourish4c.github.io/container-manager/docs/overview-dark.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="brand-mark"><rect x="2" y="3.5" width="20" height="6" rx="2"/><rect x="2" y="14.5" width="20" height="6" rx="2" opacity=".45"/><circle cx="6.5" cy="6.5" r="1.4" class="dot"/><circle cx="6.5" cy="17.5" r="1.4" class="dot"/></svg>
+      Container Manager
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#install">Install</a>
+      <a href="./demo/">Demo</a>
+      <a href="https://github.com/sourish4c/container-manager#readme">Docs</a>
+    </nav>
+    <div class="nav-right">
+      <button id="theme" class="ghost-btn" type="button" aria-label="Switch theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z" fill="currentColor"/></svg>
+      </button>
+      <a class="btn sm" href="https://github.com/sourish4c/container-manager">
+        <svg viewBox="0 0 16 16" aria-hidden="true" class="ico"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.34c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.18-.89-1.18-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.23 1.88.87 2.34.67.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <a class="pill" href="https://github.com/sourish4c/container-manager/releases">
+      <span class="tag">v0.24.0</span> First public release
+    </a>
+    <h1>Your Docker hosts and Kubernetes clusters, on one page.</h1>
+    <p class="lede">
+      Container Manager connects to the machines you already run over SSH, finds every container,
+      Compose stack and workload, and keeps them under control: start and stop, update an image to the
+      digest the registry serves now, watch for failures, back up a volume, open a terminal, and read
+      back who did what.
+    </p>
+    <p class="lede sub">
+      One container, one SQLite file, nothing installed on the hosts you manage.
+    </p>
+    <div class="cta">
+      <a class="btn" href="#install">Get started</a>
+      <a class="btn secondary" href="./demo/">Open the live demo</a>
+    </div>
+    <ul class="badges">
+      <li><a href="https://github.com/sourish4c/container-manager/actions/workflows/ci.yml"><img src="https://github.com/sourish4c/container-manager/actions/workflows/ci.yml/badge.svg" alt="CI status"></a></li>
+      <li><a href="https://github.com/sourish4c/container-manager/releases"><img src="https://img.shields.io/github/v/tag/sourish4c/container-manager?label=release" alt="Latest release"></a></li>
+      <li><img src="https://img.shields.io/github/license/sourish4c/container-manager" alt="License"></li>
+      <li><img src="https://img.shields.io/badge/node-%E2%89%A522-informational" alt="Node.js 22 or newer"></li>
+    </ul>
+    <figure class="shot hero-shot">
+      <img src="./docs/overview-dark.png" alt="Overview page: hosts, incidents and pending image updates" width="922" height="490">
+    </figure>
+  </section>
+
+  <section id="features" class="wrap band">
+    <h2>What it does</h2>
+    <div class="grid">
+      <article class="card">
+        <h3>Hosts and containers</h3>
+        <p>Every container on every host, with its state, health, ports, CPU and memory. Start, stop, restart, recreate, open a shell, read the logs.</p>
+      </article>
+      <article class="card">
+        <h3>Compose stacks</h3>
+        <p>Stacks are discovered from their labels and edited in place: a validated Compose editor, a diff before saving, and the previous versions kept so a change can be seen and reverted.</p>
+      </article>
+      <article class="card">
+        <h3>Image updates</h3>
+        <p>Tag digests are compared with the registry for containers and for Kubernetes workloads. Apply one update, or one workload at a time, and the badge clears from what the node really runs.</p>
+      </article>
+      <article class="card">
+        <h3>Alerts that stay quiet</h3>
+        <p>Disk pressure, a stopped container nobody asked to stop, restart loops, unhealthy checks, failed backups. Slack and webhooks, with mutes, templates and a cool-down for an endpoint that keeps failing.</p>
+      </article>
+      <article class="card">
+        <h3>Backups and terminals</h3>
+        <p>Volume and database backups with retention, verified before they replace the last good one. A container terminal and a host shell, both session-only and both in the audit log.</p>
+      </article>
+      <article class="card">
+        <h3>Audit and API</h3>
+        <p>Every action recorded with its actor, its category and the object it touched, exportable as CSV. Scoped API tokens for scripts, with terminals and credentials out of reach.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="screenshots" class="wrap band">
+    <h2>Screenshots</h2>
+    <p class="band-lede">Real pages, synthetic data. Every screenshot is rendered from the demo below, not from an installation.</p>
+    <div class="shots">
+      <figure class="shot">
+        <img src="./docs/containers-light.png" alt="Containers page with state, health, host and image per container" loading="lazy" width="922" height="490">
+        <figcaption>Containers, with the host address and its image in one row</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="./docs/stacks-light.png" alt="Stacks page with services, volumes and ports per stack" loading="lazy" width="922" height="490">
+        <figcaption>Stacks, their services, the volumes they use and the ports they publish</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="./docs/workloads-light.png" alt="Workloads page with update badges per Kubernetes workload" loading="lazy" width="922" height="490">
+        <figcaption>Kubernetes workloads per namespace, with their pods and rollout actions</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="./docs/audit-light.png" alt="Audit page filtered by category, with actor and target per event" loading="lazy" width="922" height="481">
+        <figcaption>The audit log: who did what, on which object, and why it happened</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="install" class="wrap band">
+    <h2>Install</h2>
+    <p class="band-lede">Docker and Docker Compose on the machine that will run the app. Nothing is installed on the hosts it manages; it only needs SSH to them.</p>
+    <div class="install">
+      <div class="steps">
+        <ol>
+          <li>
+            <h3>Clone and create the secrets</h3>
+<pre><code>git clone https://github.com/sourish4c/container-manager.git
+cd container-manager
+scripts/init-secrets.sh</code></pre>
+          </li>
+          <li>
+            <h3>Build and start</h3>
+<pre><code>docker compose up -d --build</code></pre>
+            <p class="faint small" style="margin:12px 0 6px">Or, once you trust the published image, skip the build:</p>
+<pre><code>docker pull ghcr.io/sourish4c/container-manager:latest</code></pre>
+          </li>
+          <li>
+            <h3>Open it and add a host</h3>
+            <p>Browse to <code>http://&lt;your-server&gt;:3100</code>, sign in with the generated admin password from <code>secrets/admin_password</code>, then paste the public key from that folder into <code>~/.ssh/authorized_keys</code> on each machine you want to manage.</p>
+          </li>
+        </ol>
+      </div>
+      <aside class="try">
+        <h3>Try it without installing</h3>
+        <p>The demo is the real interface with made-up data: no backend, no account, nothing to clean up afterwards.</p>
+        <a class="btn secondary" href="./demo/">Open the demo</a>
+        <ul class="faint small">
+          <li>Overview, hosts, stacks, containers, ports</li>
+          <li>Kubernetes workloads and their updates</li>
+          <li>Audit log, notes and the API help</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <section class="wrap band">
+    <h2>Before you deploy it</h2>
+    <div class="honest">
+      <div>
+        <h3>It is meant for a trusted network</h3>
+        <p>One administrator, no roles, no TLS in the app. Put it behind your own reverse proxy if it has to be reachable from outside, and set <code>CM_COOKIE_SECURE=true</code>.</p>
+      </div>
+      <div>
+        <h3>SSH is the trust boundary</h3>
+        <p>The app acts with the key you give it, so it can do whatever that login user can do. Point it at a dedicated user if you care about the blast radius.</p>
+      </div>
+      <div>
+        <h3>Back up <code>data/</code> and <code>secrets/</code> together</h3>
+        <p>The database holds encrypted host credentials; the key that decrypts them lives in <code>secrets/</code>. One without the other is useless.</p>
+      </div>
+      <div>
+        <h3>Young software</h3>
+        <p>The <a href="https://github.com/sourish4c/container-manager#limitations">limitations</a> and the <a href="https://github.com/sourish4c/container-manager#security">security model</a> are in the README; read them before exposing anything.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap band docs">
+    <h2>Documentation</h2>
+    <ul class="doclist">
+      <li><a href="https://github.com/sourish4c/container-manager#readme"><strong>README</strong><span>What it does, how it is configured, and what it does not do</span></a></li>
+      <li><a href="https://github.com/sourish4c/container-manager/blob/main/CHANGELOG.md"><strong>Changelog</strong><span>Every release, newest first</span></a></li>
+      <li><a href="https://github.com/sourish4c/container-manager/blob/main/CONTRIBUTING.md"><strong>Contributing</strong><span>Set up a development copy, the four checks, the house rules</span></a></li>
+      <li><a href="https://github.com/sourish4c/container-manager/blob/main/SECURITY.md"><strong>Security</strong><span>Supported versions, the deployment model, private reporting</span></a></li>
+      <li><a href="https://github.com/sourish4c/container-manager/issues"><strong>Issues</strong><span>Bugs and requests</span></a></li>
+      <li><a href="https://github.com/sourish4c/container-manager/discussions"><strong>Discussions</strong><span>Questions and ideas</span></a></li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <p>
+      <strong>Container Manager</strong> — MIT licensed, built and maintained by
+      <a href="https://github.com/sourish4c">Sourish Bhattacharya</a>.
+    </p>
+    <p class="faint small">
+      <a href="https://github.com/sourish4c/container-manager">Source</a> ·
+      <a href="https://github.com/sourish4c/container-manager/blob/main/LICENSE">License</a> ·
+      <a href="https://github.com/sourish4c/container-manager/releases">Releases</a> ·
+      <a href="https://github.com/sourish4c/container-manager/blob/main/CODE_OF_CONDUCT.md">Code of conduct</a>
+    </p>
+  </div>
+</footer>
+
+<script>
+  // Theme: follow the system unless the reader picked one. No other behaviour depends on this script.
+  (function () {
+    var KEY = 'cm-site-theme', root = document.documentElement, saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) {}
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+    var button = document.getElementById('theme');
+    if (!button) return;
+    button.addEventListener('click', function () {
+      var dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      var next = dark ? 'light' : 'dark';
+      root.dataset.theme = next;
+      try { localStorage.setItem(KEY, next); } catch (e) {}
+    });
+  })();
+</script>
+</body>
+</html>

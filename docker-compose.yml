@@ -1,0 +1,50 @@
+# Run from the repository root after scripts/init-secrets.sh:  docker compose up -d --build
+# deploy.sh rewrites the build context for its remote layout.
+services:
+  container-manager:
+    build:
+      context: .
+      args:
+        CM_COMMIT: ${CM_COMMIT:-dev}        # deploy.sh sets these from git; for a manual build:
+        CM_BUILD_DATE: ${CM_BUILD_DATE:-}   # export CM_COMMIT=$(git rev-parse --short HEAD) CM_BUILD_DATE=$(git log -1 --format=%cs)
+    image: localhost/container-manager:${CM_TAG:-latest}
+    container_name: container-manager
+    restart: unless-stopped
+    ports:
+      - "3100:3100"   # bind to 127.0.0.1:3100 if you put a reverse proxy in front
+    environment:
+      CM_ENCRYPTION_KEY_FILE: /run/secrets/cm_encryption_key
+      CM_SESSION_SECRET_FILE: /run/secrets/cm_session_secret
+      CM_ADMIN_PASSWORD_FILE: /run/secrets/cm_admin_password
+      CM_SSH_KEY_FILE: /run/secrets/cm_ssh_key
+      CM_SSH_PUB_FILE: /run/secrets/cm_ssh_key_pub
+      CM_POLL_INTERVAL_SEC: "20"
+      CM_PUBLIC_URL: ${CM_PUBLIC_URL:-}
+      CM_UPDATE_URL: ${CM_UPDATE_URL:-}
+      TZ: ${TZ:-UTC}
+    secrets:
+      - cm_encryption_key
+      - cm_session_secret
+      - cm_admin_password
+      - cm_ssh_key
+      - cm_ssh_key_pub
+    volumes:
+      - ./data:/data
+    mem_limit: 384m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+secrets:
+  cm_encryption_key: { file: ./secrets/encryption_key }
+  cm_session_secret: { file: ./secrets/session_secret }
+  cm_admin_password: { file: ./secrets/admin_password }
+  cm_ssh_key: { file: ./secrets/id_ed25519 }
+  cm_ssh_key_pub: { file: ./secrets/id_ed25519.pub }

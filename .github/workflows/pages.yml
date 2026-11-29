@@ -1,0 +1,33 @@
+name: pages
+
+# The project site lives in site/ and is assembled with the screenshots from docs/ and the demo from demo/.
+# Source in the repository settings must be "GitHub Actions" for this to publish.
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/*.png', 'demo/**', 'scripts/build-pages.sh', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/build-pages.sh _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: deploy
+        uses: actions/deploy-pages@v4

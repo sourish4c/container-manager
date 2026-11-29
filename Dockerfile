@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS web
+WORKDIR /w
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+FROM node:22-bookworm-slim AS api
+WORKDIR /a
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
+COPY api/package.json api/package-lock.json ./
+RUN npm ci
+COPY api/tsconfig.json ./
+COPY api/src ./src
+RUN npx tsc -p tsconfig.json && npm prune --omit=dev
+
+FROM node:22-bookworm-slim
+ARG CM_COMMIT=dev
+ARG CM_BUILD_DATE=
+ENV CM_COMMIT=$CM_COMMIT CM_BUILD_DATE=$CM_BUILD_DATE NODE_ENV=production CM_DATA_DIR=/data CM_WEB_DIR=/app/web CM_PORT=3100
+WORKDIR /app
+COPY --from=api /a/node_modules ./node_modules
+COPY --from=api /a/dist ./dist
+COPY --from=api /a/package.json ./
+COPY --from=web /w/dist ./web
+RUN mkdir -p /data && chown node:node /data
+USER node
+EXPOSE 3100
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3100/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/server.js"]

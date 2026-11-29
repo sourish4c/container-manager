@@ -1,0 +1,1282 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container Manager (UI demo)</title>
+<style>
+/* All theme values live here. Change colors in this block only. */
+:root, [data-theme="light"] {
+  --bg: #eceae6; --surface: #f7f5f1; --sunken: #e8e5e0; --hover: #efede8;
+  --border: #dedad3; --border-strong: #cfcac2;
+  --text: #14142b; --muted: #77747f; --faint: #a39fa8;
+  --accent: #e8496e; --accent-fg: #ffffff; --accent-soft: rgba(232,73,110,.12);
+  --btn: #14142b; --btn-fg: #ffffff;
+  --green: #1f9d55; --amber: #b7791f; --red: #d6334f; --gray: #a39fa8;
+  --green-soft: rgba(31,157,85,.12); --amber-soft: rgba(245,166,35,.18); --red-soft: rgba(214,51,79,.11); --gray-soft: rgba(119,116,127,.14);
+  --side-bg: #0f1226; --side-fg: #8e92b4; --side-fg-strong: #ffffff; --side-active: #2b2f55;
+  --side-hover: rgba(255,255,255,.06); --side-label: #5b5f84; --side-line: rgba(255,255,255,.08);
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.10);
+  --overlay: rgba(20,20,43,.38);
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: #202027; --surface: #161619; --sunken: #1d1d21; --hover: #26262d;
+  --border: #26262b; --border-strong: #34343b;
+  --text: #ededf0; --muted: #94949e; --faint: #62626b;
+  --accent: #f4806e; --accent-fg: #1a0a07; --accent-soft: rgba(244,128,110,.15);
+  --btn: #ededf0; --btn-fg: #101013;
+  --green: #4ade80; --amber: #fbbf24; --red: #ef4444; --gray: #6b6b75;
+  --green-soft: rgba(74,222,128,.12); --amber-soft: rgba(251,191,36,.12); --red-soft: rgba(239,68,68,.15); --gray-soft: rgba(148,148,158,.15);
+  --side-bg: #09090b; --side-fg: #8a8a94; --side-fg-strong: #ffffff; --side-active: #222226;
+  --side-hover: rgba(255,255,255,.05); --side-label: #55555e; --side-line: rgba(255,255,255,.07);
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 12px 32px rgba(0,0,0,.6);
+  --overlay: rgba(0,0,0,.6);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+a:not(.btn):not(.nav):hover { text-decoration: underline; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+
+/* shell */
+.app { display: grid; grid-template-columns: 216px 1fr; height: 100vh; }
+.side { background: var(--side-bg); color: var(--side-fg); display: flex; flex-direction: column; padding: 12px 10px; gap: 2px; overflow-y: auto; }
+.brand { color: var(--side-fg-strong); display: flex; align-items: center; gap: 9px; padding: 6px 8px 14px; font-weight: 600; font-size: 14px; letter-spacing: -.01em; }
+.brand-mark { width: 22px; height: 22px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; }
+.nav-label { font-size: 11px; color: var(--side-label); padding: 14px 8px 4px; text-transform: uppercase; letter-spacing: .06em; }
+.nav { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 999px; color: var(--side-fg); text-decoration: none; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
+.nav:hover { background: var(--side-hover); color: var(--side-fg-strong); }
+.nav.active { background: var(--side-active); color: var(--side-fg-strong); font-weight: 500; }
+.nav .count { margin-left: auto; font-size: 11px; padding: 0 6px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-weight: 600; }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--side-line); }
+.main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.top { display: flex; align-items: center; gap: 12px; padding: 0 20px; height: 52px; border-bottom: 1px solid var(--border); flex: none; }
+.crumbs { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+.crumbs b { color: var(--text); font-weight: 600; }
+.crumbs a { color: var(--muted); text-decoration: none; cursor: pointer; }
+.crumbs a:hover { color: var(--text); }
+.spacer { flex: 1; }
+.search { position: relative; width: 260px; }
+.search input { width: 100%; height: 30px; padding: 0 30px 0 30px; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; outline: none; }
+.search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.search svg { position: absolute; left: 9px; top: 8px; color: var(--faint); }
+.kbd { position: absolute; right: 7px; top: 5px; font-size: 11px; color: var(--faint); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; }
+.content { overflow-y: auto; padding: 22px 24px 40px; flex: 1; }
+.page-head { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
+.page-head h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.page-head p { margin: 2px 0 0; color: var(--muted); }
+
+/* controls */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--btn); color: var(--btn-fg); border-color: transparent; font-weight: 600; }
+.btn.primary:hover { opacity: .88; }
+.btn.danger { color: var(--red); }
+.btn.sm { height: 26px; padding: 0 10px; font-size: 12px; }
+.btn.icon { width: 30px; padding: 0; justify-content: center; }
+.btn.sm.icon { width: 26px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn:focus-visible, .nav:focus-visible, .tab:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.field label { font-size: 12px; color: var(--muted); }
+.input, select.input { height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); outline: none; width: 100%; }
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input.num { width: 64px; text-align: center; }
+.row { display: flex; gap: 10px; align-items: center; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+.tab { background: none; border: 0; padding: 8px 12px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.pager-bottom { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 14px; }
+.chip { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--border-strong); background: none; cursor: pointer; color: var(--muted); }
+.chip.on { background: var(--btn); color: var(--btn-fg); border-color: var(--btn); }
+.switch { position: relative; width: 32px; height: 18px; flex: none; }
+.switch input { opacity: 0; position: absolute; inset: 0; margin: 0; cursor: pointer; }
+.switch i { position: absolute; inset: 0; border-radius: 9px; background: var(--border-strong); transition: .15s; pointer-events: none; }
+.switch i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: .15s; }
+.switch input:checked + i { background: var(--accent); }
+.switch input:checked + i::after { transform: translateX(14px); }
+.switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* surfaces */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+.card-h { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.card-h h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.card-b { padding: 14px; }
+.grid { display: grid; gap: 14px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border); border-radius: 16px; background: var(--surface); margin-bottom: 14px; }
+.stat { padding: 14px 16px; border-right: 1px solid var(--border); }
+.stat:last-child { border-right: 0; }
+.stat .k { color: var(--muted); font-size: 12px; }
+.stat .v { font-size: 24px; font-weight: 600; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.stat .v small { font-size: 13px; color: var(--faint); font-weight: 400; }
+.stat .s { font-size: 12px; margin-top: 2px; }
+
+/* tables */
+.tbl-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 8px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; background: transparent; }
+td { padding: 9px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.tbl-wrap td .name { overflow-wrap: anywhere; }
+.tbl-wrap table { min-width: 0; }
+tr:last-child td { border-bottom: 0; }
+tbody tr.click { cursor: pointer; }
+tbody tr.click:hover td { background: var(--hover); }
+td.r, th.r { text-align: right; }
+.group-row td { background: var(--sunken); font-size: 12px; font-weight: 500; padding: 7px 14px; }
+.name { font-weight: 500; }
+.sub { color: var(--muted); font-size: 12px; }
+.empty { padding: 28px; text-align: center; color: var(--muted); }
+
+/* status */
+.badge { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge.green { color: var(--green); background: var(--green-soft); }
+.badge.amber { color: var(--amber); background: var(--amber-soft); }
+.badge.red { color: var(--red); background: var(--red-soft); }
+.badge.gray { color: var(--muted); background: var(--gray-soft); }
+.badge.plain { background: var(--gray-soft); color: var(--muted); }
+.badge.plain::before { display: none; }
+.badge.pulse::before { animation: pulse 1.4s infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .badge.pulse::before { animation: none; } }
+.bar { height: 4px; border-radius: 2px; background: var(--sunken); width: 70px; overflow: hidden; display: inline-block; vertical-align: middle; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.bar.warn i { background: var(--amber); }
+.sev { width: 3px; align-self: stretch; border-radius: 2px; flex: none; }
+.sev.critical { background: var(--red); } .sev.warning { background: var(--amber); } .sev.info { background: var(--gray); }
+.list-item { display: flex; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--border); align-items: center; }
+.list-item:last-child { border-bottom: 0; }
+.timeline { padding: 4px 14px; }
+.tl { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--border); }
+.tl:last-child { border-bottom: 0; }
+
+/* kv */
+.kv { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; min-width: 0; word-break: break-word; }
+.tags { display: flex; gap: 5px; flex-wrap: wrap; }
+.tag { padding: 1px 7px; border-radius: 4px; background: var(--sunken); border: 1px solid var(--border); font-size: 12px; }
+
+/* log */
+.log { background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; max-height: 300px; overflow: auto; line-height: 1.6; white-space: pre-wrap; }
+.log .e { color: var(--red); } .log .w { color: var(--amber); } .log .t { color: var(--faint); }
+
+/* overlay */
+.overlay { position: fixed; inset: 0; background: var(--overlay); z-index: 50; display: none; }
+.overlay.open { display: block; }
+.panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); background: var(--surface); border-left: 1px solid var(--border); border-radius: 16px 0 0 16px; box-shadow: var(--shadow); z-index: 51; display: none; flex-direction: column; }
+.panel.open { display: flex; }
+.panel-h { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.panel-b { padding: 16px 18px 24px; overflow-y: auto; flex: 1; }
+.modal { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); width: min(480px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); z-index: 61; display: none; }
+.modal.open { display: block; }
+.modal.wide { width: min(920px, calc(100vw - 32px)); top: 7vh; }
+.modal.wide .modal-b { max-height: 70vh; }
+.editor { width: 100%; min-height: 210px; resize: vertical; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--sunken); color: var(--text); outline: none; white-space: pre; overflow: auto; }
+.editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.editor.sm { min-height: 92px; }
+.hint { font-size: 12px; color: var(--muted); }
+.modal-h { padding: 14px 18px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 14px; }
+.modal-b { padding: 16px 18px; max-height: 62vh; overflow-y: auto; }
+.modal-f { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+.overlay.top { z-index: 60; }
+.pubkey { display: flex; gap: 8px; align-items: stretch; }
+.pubkey code { flex: 1; padding: 8px 10px; background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; word-break: break-all; font-size: 11.5px; }
+.steps { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.step { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.step.ok { color: var(--text); } .step.ok .d { color: var(--green); }
+.toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 100; }
+.toast { background: var(--text); color: var(--bg); padding: 9px 14px; border-radius: 8px; box-shadow: var(--shadow); max-width: 360px; }
+.sticky-save { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.setting { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.setting:last-child { border-bottom: 0; }
+.setting .grow { flex: 1; min-width: 0; }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: 56px 1fr; }
+  .side { padding: 12px 6px; align-items: center; }
+  .nav span, .brand span, .nav-label { display: none; }
+  .nav .count { position: absolute; margin: -14px 0 0 14px; }
+  .nav { width: 40px; justify-content: center; position: relative; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stat:nth-child(2) { border-right: 0; } .stat:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
+  .search { display: none; }
+  .two { grid-template-columns: 1fr !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <div class="main">
+    <header class="top" id="top"></header>
+    <main class="content" id="content"></main>
+  </div>
+</div>
+
+<div class="overlay" id="ov-panel" data-action="close-panel"></div>
+<aside class="panel" id="panel" aria-label="Container detail"></aside>
+<div class="overlay top" id="ov-modal"></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+/* ---------- icons ---------- */
+const P = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  play: '<path d="M7 4v16l13-8L7 4Z"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  restart: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  down: '<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/>',
+  up: '<path d="M12 17V5m0 0 4 4m-4-4-4 4M4 21h16"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  slack: '<path d="M14.5 10a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 1.5 1.5V10h-1.5ZM11 8.5V4.5a1.5 1.5 0 1 1 3 0V8.5M9.5 14a1.5 1.5 0 1 1 0 3A1.5 1.5 0 0 1 8 15.5V14h1.5ZM13 15.5v4a1.5 1.5 0 1 1-3 0v-4M10 9.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 1.5-1.5H10v1.5ZM8.5 11h-4a1.5 1.5 0 1 0 0 3h4M14 14.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-1.5 1.5H14v-1.5ZM15.5 13h4a1.5 1.5 0 1 0 0-3h-4"/>'
+};
+const ic = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+
+/* ---------- demo data ---------- */
+const state = {
+  hosts: [
+    { id: 'nas-01',   name: 'nas-01',   ip: '10.0.0.11',  orch: 'docker',     status: 'online',  polled: '6s ago',   ver: '27.3.1', compose: 'v2', cpu: 34, mem: 61, disk: 62, uptime: 99.8 },
+    { id: 'media-01',     name: 'media-01',     ip: '10.0.0.12',  orch: 'docker',     status: 'online',  polled: '11s ago',  ver: '27.3.1', compose: 'v2', cpu: 58, mem: 72, disk: 81, uptime: 97.2 },
+    { id: 'k3s-lab', name: 'k3s-lab', ip: '10.0.0.14', orch: 'kubernetes', status: 'online',  polled: '19s ago',  ver: 'k3s v1.31', compose: '-', cpu: 41, mem: 78, disk: 44, uptime: 99.9 },
+    { id: 'edge-01', name: 'edge-01', ip: '10.0.0.13',  orch: 'docker',     status: 'offline', polled: '2h 14m ago', ver: '-', compose: '-', cpu: 0, mem: 0, disk: 0, uptime: 88.1, error: 'SSH timeout, retry 5m' }
+  ],
+  containers: [],
+  incidents: [
+    { id: 'INC-1042', sev: 'critical', type: 'Restart loop', target: 'immich-ml', host: 'media-01', stack: 'immich', opened: '14 min ago', state: 'open', summary: '14 restarts in the last 10 min. Exit code 137 (OOM killed).' },
+    { id: 'INC-1041', sev: 'warning',  type: 'Stack degraded', target: 'media', host: 'nas-01', stack: 'media', opened: '52 min ago', state: 'open', summary: 'radarr exited with code 137. 3 of 4 services running.' },
+    { id: 'INC-1040', sev: 'critical', type: 'Host unreachable', target: 'edge-01', host: 'edge-01', opened: '2 h ago', state: 'open', summary: 'SSH connection timed out. Polling backed off to 5 min.' },
+    { id: 'INC-1039', sev: 'warning',  type: 'Container stopped', target: 'gitea-db', host: 'nas-01', stack: 'gitea', opened: 'Yesterday 22:41', state: 'resolved', summary: 'Stopped unexpectedly (OOM). Recovered after 3 min via restart policy.' },
+    { id: 'INC-1038', sev: 'info',     type: 'Container restarted', target: 'pihole', host: 'nas-01', opened: 'Yesterday 09:12', state: 'resolved', summary: 'Restarted from the UI by admin. No alert sent.' },
+    { id: 'INC-1037', sev: 'critical', type: 'Stack down', target: 'gitea', host: 'nas-01', stack: 'gitea', opened: '2 days ago', state: 'resolved', summary: 'All 3 services stopped after host reboot. Recovered after 6 min.' }
+  ],
+  events: [
+    { t: '14:41:08', host: 'media-01', type: 'die', target: 'immich-ml', msg: 'exit 137, restart count 14' },
+    { t: '14:40:31', host: 'media-01', type: 'alert', target: 'immich-ml', msg: 'Restart loop alert sent to Slack' },
+    { t: '14:38:52', host: 'nas-01', type: 'health', target: 'sonarr', msg: 'health_status: healthy' },
+    { t: '14:03:10', host: 'nas-01', type: 'die', target: 'radarr', msg: 'exit 137' },
+    { t: '14:03:12', host: 'nas-01', type: 'alert', target: 'media', msg: 'Stack degraded alert sent to Slack' },
+    { t: '12:27:40', host: 'edge-01', type: 'alert', target: 'edge-01', msg: 'Host unreachable alert sent to Slack' },
+    { t: '09:12:05', host: 'nas-01', type: 'action', target: 'pihole', msg: 'restart by admin (UI)' }
+  ],
+  open: { stacks: { 'media-01/immich': true, 'nas-01/media': true } },
+  cfg: { slack: true, loopN: 3, loopMin: 5, remind: 30, rules: { stopped: true, restarted: true, loop: true, stack: true, health: true, host: true, recovered: true } },
+  filters: { cstate: 'all', ihost: 'all', incident: 'open', q: '' },
+  panel: null, ptab: 'overview'
+};
+(function seed() {
+  const C = (host, name, image, stack, st, o = {}) => state.containers.push(Object.assign({
+    id: host + '/' + name, host, name, image, stack, state: st, exit: 0, health: null, up: '6 days', ports: [], restarts: 0,
+    cpu: 2, mem: 120, memLimit: 512, vols: [], nets: [stack ? stack + '_default' : 'bridge']
+  }, o));
+  C('nas-01', 'pihole', 'pihole/pihole:2025.08', null, 'running', { health: 'healthy', ports: ['53/tcp', '53/udp', '8081:80'], mem: 96, memLimit: 256, vols: ['/opt/pihole:/etc/pihole'], up: '18 days' });
+  C('nas-01', 'vaultwarden', 'vaultwarden/server:1.32', null, 'running', { ports: ['8222:80'], mem: 58, vols: ['/opt/vw:/data'], up: '18 days' });
+  C('nas-01', 'jellyfin', 'jellyfin/jellyfin:10.10', 'media', 'running', { ports: ['8096:8096'], cpu: 14, mem: 612, memLimit: 1024, vols: ['/mnt/media:/media:ro', '/opt/jf:/config'], up: '4 days', health: 'healthy' });
+  C('nas-01', 'sonarr', 'linuxserver/sonarr:4.0', 'media', 'running', { ports: ['8989:8989'], cpu: 3, mem: 210, health: 'healthy', up: '4 days' });
+  C('nas-01', 'radarr', 'linuxserver/radarr:5.14', 'media', 'exited', { exit: 137, ports: ['7878:7878'], cpu: 0, mem: 0, up: 'exited 52 min ago', restarts: 1 });
+  C('nas-01', 'prowlarr', 'linuxserver/prowlarr:1.28', 'media', 'running', { ports: ['9696:9696'], mem: 140, up: '4 days' });
+  C('nas-01', 'gitea', 'gitea/gitea:1.22', 'gitea', 'running', { ports: ['3000:3000', '2222:22'], cpu: 4, mem: 240, vols: ['/opt/gitea:/data'], up: '1 day' });
+  C('nas-01', 'gitea-db', 'postgres:16', 'gitea', 'running', { cpu: 2, mem: 180, memLimit: 256, vols: ['/opt/gitea-db:/var/lib/postgresql/data'], restarts: 1, up: '23 hours', health: 'healthy' });
+  C('nas-01', 'act-runner', 'gitea/act_runner:0.2', 'gitea', 'running', { cpu: 1, mem: 70, up: '1 day' });
+  C('media-01', 'immich-server', 'ghcr.io/immich-app/immich-server:v1.119', 'immich', 'running', { ports: ['2283:2283'], cpu: 9, mem: 890, memLimit: 2048, up: '3 days', health: 'healthy' });
+  C('media-01', 'immich-ml', 'ghcr.io/immich-app/immich-machine-learning:v1.119', 'immich', 'restarting', { exit: 137, cpu: 0, mem: 0, memLimit: 1024, restarts: 14, up: 'restarting (137) 8 s ago', health: 'unhealthy' });
+  C('media-01', 'immich-redis', 'redis:7-alpine', 'immich', 'running', { mem: 12, memLimit: 128, up: '3 days' });
+  C('media-01', 'immich-postgres', 'tensorchord/pgvecto-rs:pg16', 'immich', 'running', { cpu: 3, mem: 340, memLimit: 1024, up: '3 days', health: 'healthy' });
+  C('media-01', 'grafana', 'grafana/grafana:11.2', null, 'running', { ports: ['20128:20128'], cpu: 6, mem: 180, up: '9 days' });
+  C('media-01', 'pihole-secondary', 'pihole/pihole:2025.08', null, 'running', { ports: ['53/tcp', '53/udp'], mem: 88, up: '18 days', health: 'healthy' });
+  C('media-01', 'prometheus', 'prom/prometheus:2.54', null, 'running', { ports: ['4096:4096'], cpu: 5, mem: 260, up: '2 days' });
+  C('media-01', 'node-exporter', 'prom/node-exporter:1.8', null, 'running', { ports: ['8080:8080'], cpu: 2, mem: 420, memLimit: 1024, up: '5 days' });
+  ['jellyfin', 'prowlarr', 'immich-server', 'vaultwarden'].forEach(n => { const c = state.containers.find(x => x.name === n); if (c) c.upd = n === 'immich-server' ? 'recreate' : 'available'; });
+})();
+
+/* Synthetic data for the pages added after 0.12. Names, images and addresses are invented. */
+state.networks = {
+  'nas-01': [
+    { name: 'media_default', driver: 'bridge', scope: 'local', subnet: '172.19.0.0/16', gateway: '172.19.0.1', flags: ['compose'], used: 4, project: 'media' },
+    { name: 'gitea_default', driver: 'bridge', scope: 'local', subnet: '172.20.0.0/16', gateway: '172.20.0.1', flags: ['compose'], used: 3, project: 'gitea' },
+    { name: 'host', driver: 'host', scope: 'local', subnet: '-', gateway: '-', flags: ['default'], used: 0, project: null },
+    { name: 'bridge', driver: 'bridge', scope: 'local', subnet: '172.17.0.0/16', gateway: '172.17.0.1', flags: ['default'], used: 3, project: null },
+    { name: 'legacy-monitoring', driver: 'bridge', scope: 'local', subnet: '172.24.0.0/16', gateway: '172.24.0.1', flags: ['unused'], used: 0, project: null }
+  ],
+  'media-01': [
+    { name: 'immich_default', driver: 'bridge', scope: 'local', subnet: '172.21.0.0/16', gateway: '172.21.0.1', flags: ['compose'], used: 4, project: 'immich' },
+    { name: 'bridge', driver: 'bridge', scope: 'local', subnet: '172.17.0.0/16', gateway: '172.17.0.1', flags: ['default'], used: 4, project: null },
+    { name: 'scrape-net', driver: 'bridge', scope: 'local', subnet: '172.25.0.0/24', gateway: '172.25.0.1', flags: ['internal'], used: 2, project: null }
+  ]
+};
+state.ports = {
+  'nas-01': [
+    { port: 8081, proto: 'tcp', container: 'pihole', cport: 80, stack: null, active: true, ip: 'all interfaces' },
+    { port: 8096, proto: 'tcp', container: 'jellyfin', cport: 8096, stack: 'media', active: true, ip: 'all interfaces' },
+    { port: 8989, proto: 'tcp', container: 'sonarr', cport: 8989, stack: 'media', active: true, ip: 'all interfaces' },
+    { port: 7878, proto: 'tcp', container: 'radarr', cport: 7878, stack: 'media', active: false, ip: 'all interfaces' },
+    { port: 3000, proto: 'tcp', container: 'gitea', cport: 3000, stack: 'gitea', active: true, ip: 'all interfaces' },
+    { port: 5000, proto: 'tcp', container: 'gitea-db', cport: 5000, stack: 'gitea', active: false, ip: 'all interfaces' }
+  ],
+  'media-01': [
+    { port: 2283, proto: 'tcp', container: 'immich-server', cport: 2283, stack: 'immich', active: true, ip: 'all interfaces' },
+    { port: 20128, proto: 'tcp', container: 'grafana', cport: 3000, stack: null, active: true, ip: '127.0.0.1' },
+    { port: 5000, proto: 'tcp', container: 'blynk-watcher', cport: 5000, stack: null, active: true, ip: 'all interfaces' },
+    { port: 5000, proto: 'tcp', container: 'whatsapp-hook', cport: 5000, stack: null, active: false, ip: 'all interfaces' }
+  ]
+};
+state.clusters = [
+  {
+    id: 'k3s-lab', name: 'k3s-lab', version: 'v1.31.4+k3s1', nodes: [
+      { name: 'k3s-lab-cp', ready: true, roles: ['control-plane', 'master'], version: 'v1.31.4+k3s1' },
+      { name: 'k3s-lab-w1', ready: true, roles: ['worker'], version: 'v1.31.4+k3s1' },
+      { name: 'k3s-lab-w2', ready: false, roles: ['worker'], version: 'v1.31.4+k3s1', pressure: ['MemoryPressure'] }
+    ],
+    workloads: [
+      { ns: 'apps', kind: 'Deployment', name: 'paperless', ready: 2, desired: 2, images: ['ghcr.io/paperless-ngx/paperless-ngx:2.14'], status: 'healthy' },
+      { ns: 'apps', kind: 'Deployment', name: 'kiwix', ready: 1, desired: 1, images: ['ghcr.io/kiwix/kiwix-serve:3.13'], status: 'healthy' },
+      { ns: 'apps', kind: 'StatefulSet', name: 'paperless-redis', ready: 1, desired: 1, images: ['redis:7-alpine'], status: 'healthy' },
+      { ns: 'media', kind: 'Deployment', name: 'prowlarr', ready: 1, desired: 1, images: ['linuxserver/prowlarr:1.28'], status: 'healthy' },
+      { ns: 'media', kind: 'Deployment', name: 'navidrome', ready: 0, desired: 1, images: ['deluan/navidrome:0.54'], status: 'down' },
+      { ns: 'observability', kind: 'Deployment', name: 'alloy', ready: 3, desired: 3, images: ['grafana/alloy:v1.5'], status: 'healthy' },
+      { ns: 'observability', kind: 'Deployment', name: 'loki', ready: 1, desired: 1, images: ['grafana/loki:3.2'], status: 'healthy' },
+      { ns: 'kube-system', kind: 'DaemonSet', name: 'svclb-traefik', ready: 3, desired: 3, images: ['rancher/klipper-lb:v0.4.9'], status: 'healthy' }
+    ],
+    pods: [
+      { ns: 'apps', name: 'paperless-7c9d8f6b5-2xk4m', phase: 'Running', ready: '1/1', restarts: 0, owner: 'paperless' },
+      { ns: 'apps', name: 'paperless-7c9d8f6b5-9wq7z', phase: 'Running', ready: '1/1', restarts: 0, owner: 'paperless' },
+      { ns: 'media', name: 'navidrome-5f8b7c9d4-t6j2p', phase: 'CrashLoopBackOff', ready: '0/1', restarts: 27, owner: 'navidrome' },
+      { ns: 'observability', name: 'loki-0', phase: 'Running', ready: '1/1', restarts: 0, owner: 'loki' },
+      { ns: 'kube-system', name: 'coredns-6b9f8d7c4-lm2xq', phase: 'Pending', ready: '0/1', restarts: 0, owner: 'coredns' }
+    ]
+  }
+];
+state.audit = [
+  { t: '14:41:22', ago: '9 min ago', actor: 'admin', cat: 'power', host: 'nas-01', target: 'media', msg: 'stack restart by admin (UI)' },
+  { t: '14:03:10', ago: '47 min ago', actor: 'admin', cat: 'update', host: 'media-01', target: 'immich', msg: 'stack update by admin (UI): compose pull + up -d completed' },
+  { t: '12:31:07', ago: '2 h ago', actor: 'token:ci-deploy', cat: 'update', host: 'nas-01', target: 'paperless', msg: 'update by token:ci-deploy (API): pulled and recreated' },
+  { t: '11:58:44', ago: '3 h ago', actor: 'admin', cat: 'edit', host: 'media-01', target: 'immich', msg: 'compose file /srv/immich/docker-compose.yml edited by admin (UI)' },
+  { t: '10:12:03', ago: '4 h ago', actor: 'admin', cat: 'terminal', host: 'nas-01', target: 'nas-01', msg: 'host shell opened by admin (UI)' },
+  { t: '09:47:19', ago: '5 h ago', actor: 'admin', cat: 'cleanup', host: 'nas-01', target: 'nas-01', msg: 'cleanup by admin (UI): 12 items removed, 3.4 GB freed' },
+  { t: '08:15:00', ago: '6 h ago', actor: 'admin', cat: 'backup', host: null, target: null, msg: 'database backup downloaded by admin (UI)' },
+  { t: '07:02:51', ago: '8 h ago', actor: 'token:monitor', cat: 'mute', host: 'nas-01', target: 'nas-01', msg: 'host muted for 60 min: planned reboot' }
+];
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/** Lets long image names wrap at / : @ instead of mid-word, like the live UI. */
+const wrapAt = t => String(t).split(/([/:@])/).map(p => esc(p) + (/[/:@]/.test(p) ? '<wbr>' : '')).join('');
+const host = id => state.hosts.find(h => h.id === id);
+const cont = id => state.containers.find(c => c.id === id);
+const hostContainers = h => state.containers.filter(c => c.host === h);
+const now = () => new Date().toTimeString().slice(0, 8);
+function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; $('toasts').appendChild(t); setTimeout(() => t.remove(), 3200); }
+function stBadge(c) {
+  if (c.state === 'running') return c.health === 'unhealthy' ? '<span class="badge amber">unhealthy</span>' : '<span class="badge green">running</span>';
+  if (c.state === 'restarting') return '<span class="badge amber pulse">restart loop</span>';
+  if (c.state === 'exited') return c.exit ? `<span class="badge red">exited ${c.exit}</span>` : '<span class="badge gray">stopped</span>';
+  return '<span class="badge gray">' + esc(c.state) + '</span>';
+}
+function hostBadge(h) {
+  if (h.status === 'offline') return '<span class="badge red">offline</span>';
+  return '<span class="badge green">online</span>';
+}
+function orchBadge(h) { return h.orch === 'kubernetes' ? '<span class="badge plain">kubernetes</span>' : '<span class="badge plain">docker</span>'; }
+function stacks() {
+  const m = {};
+  state.containers.forEach(c => { if (c.stack) { (m[c.host + '/' + c.stack] ||= { key: c.host + '/' + c.stack, host: c.host, name: c.stack, items: [] }).items.push(c); } });
+  return Object.values(m).map(s => {
+    const run = s.items.filter(i => i.state === 'running').length;
+    s.status = run === s.items.length ? 'healthy' : run === 0 ? 'down' : 'degraded'; s.run = run; return s;
+  });
+}
+function stBadgeStack(s) {
+  return s.status === 'healthy' ? '<span class="badge green">healthy</span>' : s.status === 'down' ? '<span class="badge red">down</span>' : '<span class="badge amber">degraded</span>';
+}
+function spark(seed, max, warn) {
+  const pts = []; let v = max * .5, r = seed;
+  for (let i = 0; i < 40; i++) { r = (r * 9301 + 49297) % 233280; v = Math.max(max * .08, Math.min(max * .95, v + (r / 233280 - .5) * max * .22)); pts.push(v); }
+  const w = 440, h = 44, x = i => i / 39 * w, y = p => h - p / max * h;
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join('');
+  const col = warn ? 'var(--amber)' : 'var(--accent)';
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${line}L${w},${h}L0,${h}Z" fill="${col}" opacity=".12"/><path d="${line}" fill="none" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function openIncidents() { return state.incidents.filter(i => i.state === 'open'); }
+
+/* ---------- actions ---------- */
+function logEvent(h, type, target, msg) { state.events.unshift({ t: now(), host: h, type, target, msg }); }
+function doAction(cid, a) {
+  const c = cont(cid); if (!c) return;
+  if (a === 'start') { c.state = 'running'; c.exit = 0; c.up = 'just now'; c.cpu = 2; c.mem = 90; }
+  if (a === 'stop') { c.state = 'exited'; c.exit = 0; c.up = 'stopped just now'; c.cpu = 0; c.mem = 0; }
+  if (a === 'restart') { c.state = 'running'; c.exit = 0; c.up = 'just now'; c.restarts++; c.cpu = 2; c.mem = 90; if (c.health === 'unhealthy') c.health = null; }
+  if (a === 'update') { c.state = 'running'; c.exit = 0; c.up = 'just now'; c.cpu = 2; c.mem = 90; }
+  logEvent(c.host, 'action', c.name, a + ' by admin (UI), alert suppressed');
+  toast(`${c.name}: ${a} done (demo)`);
+}
+function stackAction(key, a) {
+  const s = stacks().find(x => x.key === key); if (!s) return;
+  s.items.forEach(c => { if (a === 'stop') { c.state = 'exited'; c.exit = 0; c.up = 'stopped just now'; } else { c.state = 'running'; c.exit = 0; c.up = 'just now'; } });
+  logEvent(s.host, 'action', s.name, 'stack ' + a + ' by admin (UI)');
+  toast(`Stack ${s.name}: ${a} done (demo)`);
+}
+function confirmBox(title, body, okLabel, fn, danger) {
+  $('modal').innerHTML = `<div class="modal-h">${esc(title)}</div><div class="modal-b">${body}</div><div class="modal-f"><button class="btn" data-action="close-modal">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" data-action="confirm-ok">${esc(okLabel)}</button></div>`;
+  confirmBox.fn = fn; openModal();
+}
+function openModal() { $('modal').classList.add('open'); $('ov-modal').classList.add('open'); }
+function closeModal() { $('modal').classList.remove('open', 'wide'); $('ov-modal').classList.remove('open'); }
+
+/* ---------- chrome ---------- */
+function route() { const h = location.hash.replace(/^#\/?/, '').split('/'); return { page: h[0] || 'overview', arg: h[1] }; }
+function renderChrome() {
+  const r = route(), n = openIncidents().length;
+  const item = (p, icon, label, count) => `<a class="nav ${r.page === p ? 'active' : ''}" href="#/${p}" ${r.page === p ? 'aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${count ? `<em class="count" style="font-style:normal">${count}</em>` : ''}</a>`;
+  $('side').innerHTML = `<div class="brand"><div class="brand-mark">${ic('box', 14)}</div><span>Container Manager</span></div>
+    <div class="nav-label">Monitor</div>
+    ${item('overview', 'grid', 'Overview')}${item('alerts', 'bell', 'Alerts', n)}${item('events', 'list', 'Events')}${item('audit', 'check', 'Audit')}
+    <div class="nav-label">Docker</div>
+    ${item('hosts', 'server', 'Hosts')}${item('stacks', 'layers', 'Stacks')}${item('containers', 'box', 'Containers')}${item('networks', 'layers', 'Networks')}${item('ports', 'server', 'Ports')}
+    <div class="nav-label">Clusters</div>
+    ${item('clusters', 'grid', 'Clusters')}${item('workloads', 'layers', 'Workloads')}
+    <div class="side-foot">${item('settings', 'gear', 'Settings')}
+      <button class="nav" data-action="theme" aria-label="Toggle theme">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}<span>${document.documentElement.dataset.theme === 'dark' ? 'Light theme' : 'Dark theme'}</span></button></div>`;
+  const names = { overview: 'Overview', alerts: 'Alerts', events: 'Events', audit: 'Audit', hosts: 'Hosts', stacks: 'Stacks', containers: 'Containers', networks: 'Networks', ports: 'Ports', clusters: 'Clusters', workloads: 'Workloads', settings: 'Settings' };
+  const crumb = r.page === 'hosts' && r.arg ? `<a href="#/hosts">Hosts</a><span class="faint">/</span><b>${esc(r.arg)}</b>` : `<b>${names[r.page] || ''}</b>`;
+  $('top').innerHTML = `<div class="crumbs">${crumb}</div><div class="spacer"></div>
+    <div class="search">${ic('search', 14)}<input id="q" placeholder="Search containers" aria-label="Search containers" value="${esc(state.filters.q)}"><span class="kbd">/</span></div>
+    <button class="btn primary" data-action="add-host">${ic('plus', 14)}Add host</button>`;
+}
+
+/* ---------- pages ---------- */
+function containerRows(list, showHost) {
+  if (!list.length) return `<tr><td colspan="7" class="empty">No containers match.</td></tr>`;
+  return list.map(c => `<tr class="click" data-action="open-c" data-id="${esc(c.id)}">
+    <td><div class="name">${esc(c.name)}</div><div class="sub mono">${wrapAt(c.image)}</div></td>
+    <td>${stBadge(c)}</td>
+    ${showHost ? `<td style="white-space:nowrap"><div>${esc(c.host)}</div><div class="sub mono">${esc((state.hosts.find(h => h.name === c.host) || {}).ip || '-')}</div></td>` : ''}
+    <td>${c.stack ? `<span class="tag">${esc(c.stack)}</span>` : '<span class="faint">standalone</span>'}</td>
+    <td class="mono">${c.ports.length ? esc(c.ports.slice(0, 2).join(', ')) + (c.ports.length > 2 ? ' +' + (c.ports.length - 2) : '') : '<span class="faint">none</span>'}</td>
+    <td class="r" style="white-space:nowrap"><span class="bar ${c.mem / c.memLimit > .8 ? 'warn' : ''}"><i style="width:${Math.min(100, c.mem / c.memLimit * 100)}%"></i></span> <span class="mono muted">${c.mem} MB</span></td>
+    <td class="muted">${esc(c.up)}</td></tr>`).join('');
+}
+function pageOverview() {
+  const run = state.containers.filter(c => c.state === 'running').length, tot = state.containers.length;
+  const onl = state.hosts.filter(h => h.status === 'online').length;
+  const st = stacks(), healthy = st.filter(s => s.status === 'healthy').length;
+  const inc = openIncidents();
+  const upd = state.containers.filter(c => c.upd);
+  return `<div class="page-head"><div><h1>Overview</h1><p>Everything across ${state.hosts.length} hosts, polled every 20 s.</p></div></div>
+  <div class="stats">
+    <div class="stat"><div class="k">Hosts online</div><div class="v">${onl}<small> / ${state.hosts.length}</small></div><div class="s ${onl < state.hosts.length ? '' : 'muted'}" style="color:var(--red)">${state.hosts.length - onl ? (state.hosts.length - onl) + ' unreachable' : ''}</div></div>
+    <div class="stat"><div class="k">Containers running</div><div class="v">${run}<small> / ${tot}</small></div><div class="s muted">${tot - run} not running</div></div>
+    <div class="stat"><div class="k">Stacks healthy</div><div class="v">${healthy}<small> / ${st.length}</small></div><div class="s muted">${st.length - healthy} need attention</div></div>
+    <div class="stat"><div class="k">Open incidents</div><div class="v" style="color:${inc.length ? 'var(--red)' : 'inherit'}">${inc.length}</div><div class="s muted">${inc.length} sent to Slack</div></div>
+  </div>
+  <div class="grid two" style="grid-template-columns:1.25fr 1fr;align-items:start">
+    <div class="grid">
+      <div class="card"><div class="card-h"><h2>Open incidents</h2><div class="spacer"></div><a class="muted" href="#/alerts" style="font-size:12px">View all</a></div>
+        ${inc.length ? inc.map(incItem).join('') : '<div class="empty">All clear.</div>'}</div>
+      <div class="card"><div class="card-h"><h2>Hosts</h2></div><div class="tbl-wrap"><table>
+        <thead><tr><th>Host</th><th>Status</th><th>Containers</th><th>CPU</th><th>Memory</th></tr></thead><tbody>
+        ${state.hosts.map(h => { const cs = hostContainers(h.id); return `<tr class="click" data-action="goto" data-href="#/hosts/${h.id}"><td><div class="name">${esc(h.name)}</div><div class="sub mono">${h.ip}</div></td><td>${hostBadge(h)}</td>
+          <td>${h.orch === 'kubernetes' ? '<span class="faint">skipped</span>' : h.status === 'offline' ? '<span class="faint">unknown</span>' : cs.filter(c => c.state === 'running').length + ' / ' + cs.length}</td>
+          <td>${h.status === 'offline' ? '<span class="faint">-</span>' : `<span class="bar"><i style="width:${h.cpu}%"></i></span> <span class="mono muted">${h.cpu}%</span>`}</td>
+          <td>${h.status === 'offline' ? '<span class="faint">-</span>' : `<span class="bar ${h.mem > 75 ? 'warn' : ''}"><i style="width:${h.mem}%"></i></span> <span class="mono muted">${h.mem}%</span>`}</td></tr>`; }).join('')}
+        </tbody></table></div></div>
+      <div class="card"><div class="card-h"><h2>Fleet trend</h2><span class="sub">average across all hosts, last 24 h</span></div>
+        <div class="card-b"><div class="sub" style="margin-bottom:2px">CPU</div>${spark(7, 100)}<div class="sub" style="margin:8px 0 2px">Memory</div>${spark(11, 100, true)}</div></div>
+    </div>
+    <div class="grid" style="min-width:0">
+      <div class="card"><div class="card-h"><h2>Recent events</h2><div class="spacer"></div><a class="muted" href="#/events" style="font-size:12px">View all</a></div>
+        <div class="timeline">${state.events.slice(0, 6).map(evRow).join('')}</div></div>
+      <div class="card"><div class="card-h"><h2 style="white-space:nowrap">Image updates</h2><div class="spacer"></div><span class="badge amber">${upd.length} available</span></div>
+        ${upd.map(c => `<div class="list-item"><div style="flex:1;min-width:0"><div class="name">${esc(c.name)}</div><div class="sub mono">${wrapAt(c.image)}</div></div>
+          <span class="badge ${c.upd === 'recreate' ? 'accent' : 'amber'}">${c.upd === 'recreate' ? 'recreate needed' : 'update available'}</span></div>`).join('')}
+        <div style="padding:10px 14px;border-top:1px solid var(--border)"><button class="btn sm" data-action="check-updates">${ic('restart', 13)}Check for updates</button></div></div>
+      <div class="card"><div class="card-h"><h2>Top memory users</h2></div>
+        ${state.containers.slice().sort((a, b) => b.mem - a.mem).slice(0, 5).map(c => `<div class="list-item"><div style="flex:1;min-width:0"><div class="name">${esc(c.name)}</div><div class="sub">${esc(c.host)}${c.stack ? ' &middot; ' + esc(c.stack) : ''}</div></div>
+          <span class="bar" style="width:90px"><i style="width:${Math.min(100, c.mem / 1024 * 100)}%"></i></span><span class="mono muted">${c.mem} MB</span></div>`).join('')}</div>
+    </div>
+  </div>`;
+}
+function incItem(i) {
+  return `<div class="list-item"><div class="sev ${i.sev}"></div><div class="grow" style="flex:1;min-width:0">
+    <div class="row" style="gap:8px"><span class="name">${esc(i.type)}</span><span class="mono muted">${esc(i.target)}</span><span class="badge plain">${esc(i.host)}</span></div>
+    <div class="sub">${esc(i.summary)}</div></div>
+    <div class="sub" style="white-space:nowrap">${esc(i.opened)}</div></div>`;
+}
+function evRow(e) {
+  const col = e.type === 'die' ? 'red' : e.type === 'alert' ? 'amber' : e.type === 'action' ? 'green' : 'gray';
+  return `<div class="tl"><span class="mono muted">${e.t}</span><div><span class="badge ${col}" style="height:18px">${esc(e.type)}</span> <span class="name">${esc(e.target)}</span> <span class="sub">on ${esc(e.host)}</span><div class="sub">${esc(e.msg)}</div></div></div>`;
+}
+function pageHosts(arg) {
+  if (arg) return pageHostDetail(arg);
+  return `<div class="page-head"><div><h1>Hosts</h1><p>Machines reachable over SSH. Kubernetes clusters are managed on their own Clusters page.</p></div></div>
+  <div class="card tbl-wrap"><table><thead><tr><th>Host</th><th>Status</th><th>Orchestrator</th><th>Containers</th><th>Disk</th><th class="r">7-day uptime</th><th>Polled</th></tr></thead><tbody>
+  ${state.hosts.map(h => { const cs = hostContainers(h.id); return `<tr class="click" data-action="goto" data-href="#/hosts/${h.id}"><td><div class="name">${esc(h.name)}</div><div class="sub mono">${h.ip}</div></td><td style="white-space:nowrap">${hostBadge(h)}${h.error ? `<div class="sub" style="color:var(--red)">${esc(h.error)}</div>` : ''}</td>
+    <td>${orchBadge(h)}</td>
+    <td style="white-space:nowrap">${h.orch === 'kubernetes' || h.status === 'offline' ? '<span class="faint">-</span>' : cs.filter(c => c.state === 'running').length + ' running / ' + cs.length}</td>
+    <td style="white-space:nowrap">${h.status === 'offline' ? '<span class="faint">-</span>' : `<span class="bar ${h.disk > 80 ? 'warn' : ''}"><i style="width:${h.disk}%"></i></span> <span class="mono muted">${h.disk}%</span>`}</td>
+    <td class="r mono ${h.uptime < 99 ? 'muted' : ''}" style="white-space:nowrap">${h.uptime}%</td>
+    <td class="muted" style="white-space:nowrap">${h.polled}</td></tr>`; }).join('')}
+  </tbody></table></div>`;
+}
+function pageHostDetail(id) {
+  const h = host(id); if (!h) return '<div class="empty">Host not found.</div>';
+  const cs = hostContainers(id);
+  let body;
+  if (h.orch === 'kubernetes') body = `<div class="card"><div class="empty">This host runs Kubernetes. Open the Clusters page for nodes, workloads and pods.</div></div>`;
+  else if (h.status === 'offline') body = `<div class="card"><div class="empty">Host unreachable. Showing no data.<br><span class="mono">${esc(h.error)}</span><div style="margin-top:12px"><button class="btn" data-action="retry" data-id="${h.id}">${ic('restart', 14)}Retry now</button></div></div></div>`;
+  else {
+    const groups = {}; cs.forEach(c => (groups[c.stack || ''] ||= []).push(c));
+    const keys = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+    body = `<div class="card tbl-wrap"><table><thead><tr><th>Container</th><th>Status</th><th>Stack</th><th>Ports</th><th class="r">Memory</th><th>Uptime</th></tr></thead><tbody>
+      ${keys.map(k => `<tr class="group-row"><td colspan="6">${k ? 'Stack: ' + esc(k) : 'Standalone'} <span class="faint">(${groups[k].length})</span></td></tr>` + containerRows(groups[k], false).replace(/<td>(<span class="tag">|<span class="faint">standalone)/, '<td>$1')).join('')}
+      </tbody></table></div>`;
+  }
+  return `<div class="page-head"><div><h1>${esc(h.name)}</h1><p><span class="mono">${h.ip}</span> &middot; ${orchBadge(h)} &middot; ${hostBadge(h)} &middot; polled ${h.polled}</p></div></div>${body}`;
+}
+function pageStacks() {
+  const list = stacks();
+  return `<div class="page-head"><div><h1>Stacks</h1><p>Compose projects grouped by host. Stack members update through the stack, never one by one.</p></div><div class="spacer"></div><button class="btn primary" data-action="new-stack">${ic('plus', 14)}New stack</button></div>
+  <div class="grid">${list.map(s => {
+    const open = state.open.stacks[s.key];
+    return `<div class="card"><div class="card-h" style="cursor:pointer" data-action="toggle-stack" data-key="${s.key}"><span style="transform:rotate(${open ? 90 : 0}deg);display:inline-flex;transition:.12s">${ic('chev', 14)}</span>
+      <div><div class="name">${esc(s.name)}</div><div class="sub">${esc(s.host)} &middot; ${s.run}/${s.items.length} services running</div></div>${stBadgeStack(s)}<div class="spacer"></div>
+      <button class="btn sm" data-action="stack-act" data-key="${s.key}" data-a="restart">${ic('restart', 13)}Restart</button>
+      <button class="btn sm" data-action="stack-confirm-update" data-key="${s.key}">${ic('down', 13)}Update</button>
+      <button class="btn sm danger" data-action="stack-confirm-stop" data-key="${s.key}">${ic('stop', 12)}Stop</button></div>
+      ${open ? `<div class="tbl-wrap"><table><thead><tr><th>Service</th><th>Status</th><th>Host</th><th>Stack</th><th>Ports</th><th class="r">Memory</th><th>Uptime</th></tr></thead><tbody>${containerRows(s.items, true)}</tbody></table></div>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+function pageContainers() {
+  const f = state.filters, q = f.q.toLowerCase();
+  const list = state.containers.filter(c => (f.cstate === 'all' || (f.cstate === 'running' ? c.state === 'running' : c.state !== 'running')) && (!q || (c.name + c.image + c.stack + c.host).toLowerCase().includes(q)));
+  return `<div class="page-head"><div><h1>Containers</h1><p>${list.length} of ${state.containers.length} containers across all docker hosts.</p></div><div class="spacer"></div><button class="btn primary" data-action="new-container">${ic('plus', 14)}New container</button></div>
+  <div class="row" style="margin-bottom:12px"><div class="chips">${[['all', 'All'], ['running', 'Running'], ['problem', 'Not running']].map(([k, l]) => `<button class="chip ${f.cstate === k ? 'on' : ''}" data-action="cfilter" data-v="${k}">${l}</button>`).join('')}</div></div>
+  <div class="card tbl-wrap"><table><thead><tr><th>Container</th><th>Status</th><th>Host</th><th>Stack</th><th>Ports</th><th class="r">Memory</th><th>Uptime</th></tr></thead><tbody>${containerRows(list, true)}</tbody></table></div>`;
+}
+function pageAlerts() {
+  const f = state.filters.incident;
+  const list = state.incidents.filter(i => f === 'all' || i.state === f);
+  const rules = [
+    ['Container stopped', 'Any container leaves running state without a UI action.', 'Immediately'],
+    ['Container restarted', 'Docker restart event or restart count increase.', 'Immediately, grouped per 2 min'],
+    ['Restart loop', `${state.cfg.loopN} restarts within ${state.cfg.loopMin} min.`, 'Once, then every ' + state.cfg.remind + ' min'],
+    ['Stack down / degraded', 'All services stopped, or some services stopped.', 'Immediately'],
+    ['Host unreachable', 'Three failed SSH connects in a row.', 'Once, reminder every ' + state.cfg.remind + ' min']
+  ];
+  return `<div class="page-head"><div><h1>Alerts</h1><p>Incidents are opened by the monitor and posted to Slack. Recovery posts a follow-up.</p></div><div class="spacer"></div><a class="btn" href="#/settings">${ic('gear', 14)}Alert settings</a></div>
+  <div class="row" style="margin-bottom:12px"><div class="chips">${[['open', 'Open'], ['resolved', 'Resolved'], ['all', 'All']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-action="ifilter" data-v="${k}">${l}</button>`).join('')}</div></div>
+  <div class="card" style="margin-bottom:14px">${list.length ? list.map(i => `<div class="list-item"><div class="sev ${i.sev}"></div><div style="flex:1;min-width:0">
+    <div class="row" style="gap:8px;flex-wrap:wrap"><span class="mono muted">${i.id}</span><span class="name">${esc(i.type)}</span><span class="mono">${esc(i.target)}</span><span class="badge plain">${esc(i.host)}</span>${i.state === 'open' ? '<span class="badge red">open</span>' : '<span class="badge green">resolved</span>'}</div>
+    <div class="sub">${esc(i.summary)}</div></div>
+    <div style="text-align:right;white-space:nowrap"><div class="sub">${esc(i.opened)}</div>${i.state === 'open' ? `<button class="btn sm" style="margin-top:4px" data-action="ack" data-id="${i.id}">Resolve</button>` : `<div class="sub">${ic('slack', 12)} Slack sent</div>`}</div></div>`).join('') : '<div class="empty">No incidents.</div>'}</div>
+  <div class="card"><div class="card-h"><h2>Detection rules</h2></div><div class="tbl-wrap"><table><thead><tr><th>Rule</th><th>Fires when</th><th>Notification</th></tr></thead><tbody>
+  ${rules.map(r => `<tr><td class="name">${r[0]}</td><td class="muted">${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function pageEvents() {
+  return `<div class="page-head"><div><h1>Events</h1><p>Docker events, alerts and UI actions. Kept for 30 days.</p></div></div>
+  <div class="card"><div class="timeline">${state.events.map(evRow).join('')}</div></div>`;
+}
+function sw(id, label, desc, on) {
+  return `<div class="setting"><div class="grow"><div class="name">${label}</div><div class="sub">${desc}</div></div><label class="switch"><input type="checkbox" data-rule="${id}" ${on ? 'checked' : ''} aria-label="${label}"><i></i></label></div>`;
+}
+function pageSettings() {
+  const r = state.cfg.rules;
+  return `<div class="page-head"><div><h1>Settings</h1><p>Slack delivery and alert thresholds.</p></div></div>
+  <div class="grid" style="max-width:760px">
+    <div class="card"><div class="card-h">${ic('slack', 16)}<h2>Slack</h2><div class="spacer"></div><span class="badge green">connected</span></div><div class="card-b">
+      <div class="field"><label for="wh">Incoming webhook URL</label><div class="row"><input id="wh" class="input mono" type="password" value="https://hooks.slack.com/services/T0000/B0000/xxxxxxxxxxxx" autocomplete="off"><button class="btn" data-action="slack-test">Send test</button></div>
+      <span class="sub">Stored as a Docker secret. Never sent back to the browser after saving.</span></div>
+      <div class="row"><label class="switch"><input type="checkbox" id="slack-on" ${state.cfg.slack ? 'checked' : ''}><i></i></label><span>Send alerts to Slack</span></div></div></div>
+    <div class="card"><div class="card-h"><h2>Alert types</h2></div>
+      ${sw('stopped', 'Container stopped', 'Stopped or killed outside a UI action.', r.stopped)}
+      ${sw('restarted', 'Container restarted', 'Restart event or restart count increase.', r.restarted)}
+      ${sw('loop', 'Restart loop', 'Repeated restarts inside the window below.', r.loop)}
+      ${sw('stack', 'Stack down or degraded', 'Some or all services of a compose project stopped.', r.stack)}
+      ${sw('health', 'Unhealthy healthcheck', 'Container healthcheck turns unhealthy.', r.health)}
+      ${sw('host', 'Host unreachable', 'SSH polling fails repeatedly.', r.host)}
+      ${sw('recovered', 'Recovery messages', 'Post a follow-up when an incident resolves.', r.recovered)}</div>
+    <div class="card"><div class="card-h"><h2>Thresholds</h2></div><div class="card-b">
+      <div class="row" style="margin-bottom:12px;flex-wrap:wrap">Restart loop after <input class="input num" id="loopN" value="${state.cfg.loopN}" inputmode="numeric" aria-label="Restarts"> restarts within <input class="input num" id="loopMin" value="${state.cfg.loopMin}" inputmode="numeric" aria-label="Minutes"> minutes</div>
+      <div class="row" style="flex-wrap:wrap">Remind about open incidents every <input class="input num" id="remind" value="${state.cfg.remind}" inputmode="numeric" aria-label="Reminder minutes"> minutes</div></div></div>
+    <div class="card"><div class="card-h"><h2>Slack message preview</h2></div><div class="card-b">
+      <div style="border-left:4px solid var(--red);padding:4px 12px">
+        <div class="name">Restart loop: immich-ml</div>
+        <div class="sub">Host <b>media-01</b> &middot; Stack <b>immich</b> &middot; 14 restarts in 10 min &middot; exit 137 (OOM)</div>
+        <div class="log mono" style="margin-top:8px;max-height:none">immich-ml | MemoryError: unable to allocate 1.2 GiB\nimmich-ml | Killed</div>
+        <div class="sub" style="margin-top:6px">Open in Container Manager</div></div></div></div>
+    <div class="sticky-save"><button class="btn primary" data-action="save-settings">Save changes</button></div>
+  </div>`;
+}
+/* ---------- networks, ports, clusters, workloads, audit ---------- */
+function pageNetworks() {
+  const hosts = state.hosts.filter(h => h.orch === 'docker' && h.status !== 'offline');
+  const total = hosts.reduce((n, h) => n + state.networks[h.id].length, 0);
+  return `<div class="page-head"><div><h1>Networks</h1><p>${total} Docker networks across ${hosts.length} hosts. Rescanned every 5 minutes; an unused network is a candidate for <span class="mono">docker network prune</span>.</p></div></div>
+  ${hosts.map(h => `<div class="card tbl-wrap" style="margin-bottom:14px"><div class="card-h" style="padding:12px 14px"><h2>${esc(h.name)}</h2><div class="spacer"></div><span class="sub">${state.networks[h.id].length} networks</span></div>
+    <table><thead><tr><th>Network</th><th>Driver</th><th>Subnet</th><th>Flags</th><th>Stack</th><th>Attached</th></tr></thead><tbody>
+    ${state.networks[h.id].map(n => `<tr><td><div class="name mono">${esc(n.name)}</div></td><td>${esc(n.driver)} <span class="sub">${esc(n.scope)}</span></td>
+      <td class="mono muted">${esc(n.subnet)}${n.gateway !== '-' ? `<div class="sub">gw ${esc(n.gateway)}</div>` : ''}</td>
+      <td>${n.flags.map(f => `<span class="badge ${f === 'unused' ? 'amber' : 'plain'}" style="margin-right:4px">${f}</span>`).join('')}</td>
+      <td>${n.project ? `<span class="tag">${esc(n.project)}</span>` : '<span class="faint">-</span>'}</td>
+      <td>${n.used ? `<span class="muted">${n.used} container${n.used === 1 ? '' : 's'}</span>` : '<span class="faint">none</span>'}</td></tr>`).join('')}
+    </tbody></table></div>`).join('')}`;
+}
+function pagePorts() {
+  let conflicts = 0;
+  const cards = Object.entries(state.ports).map(([hid, rows]) => {
+    const groups = {};
+    rows.forEach(r => { const k = r.proto + ':' + r.port; (groups[k] ||= []).push(r); });
+    const clash = Object.entries(groups).filter(([, v]) => {
+      const on = v.filter(x => x.active).length;
+      return on > 1 || (on === 1 && v.length > 1);
+    });
+    conflicts += clash.length;
+    const inClash = new Set(clash.flatMap(([, v]) => v));
+    const explain = (v) => {
+      const on = v.find(x => x.active), off = v.find(x => !x.active);
+      if (on && off) return `${off.container} is configured for ${v[0].proto}:${v[0].port}, held by the running ${on.container}. Starting it will fail until the port is changed.`;
+      return `${v.map(x => x.container).join(' and ')} both hold ${v[0].proto}:${v[0].port} and both report it as bound.`;
+    };
+    return `<div class="card tbl-wrap" style="margin-bottom:14px"><div class="card-h" style="padding:12px 14px"><h2>${esc(hid)}</h2><div class="spacer"></div><span class="sub">${rows.length} port rows</span></div>
+      <table><thead><tr><th>Port</th><th>Protocol</th><th>Bound to</th><th>Container</th><th>Container port</th><th>Stack</th><th>State</th></tr></thead><tbody>
+      ${clash.map(([k, v]) => v.map(r => `<tr style="border-left:3px solid var(--red)"><td class="mono">${r.port}</td><td>${r.proto}</td><td class="muted">${esc(r.ip)}</td>
+        <td><button class="link name" style="background:none;border:none;cursor:pointer" data-action="open-c" data-id="${esc(hid + '/' + r.container)}">${esc(r.container)}</button></td>
+        <td class="mono muted">${r.cport}</td><td>${r.stack ? `<span class="tag">${esc(r.stack)}</span>` : '<span class="faint">-</span>'}</td>
+        <td>${r.active ? '<span class="badge green">in use</span>' : '<span class="badge gray">configured, not running</span>'}</td></tr>`).join('')
+        + `<tr><td colspan="7" style="color:var(--red);font-size:12.5px">${ic('x', 13)} ${esc(explain(v))}</td></tr>`).join('')}
+      ${rows.filter(r => !inClash.has(r)).map(r => `<tr><td class="mono">${r.port}</td><td>${r.proto}</td><td class="muted">${esc(r.ip)}</td>
+        <td><button class="link name" style="background:none;border:none;cursor:pointer" data-action="open-c" data-id="${esc(hid + '/' + r.container)}">${esc(r.container)}</button></td>
+        <td class="mono muted">${r.cport}</td><td>${r.stack ? `<span class="tag">${esc(r.stack)}</span>` : '<span class="faint">-</span>'}</td>
+        <td>${r.active ? '<span class="badge green">in use</span>' : '<span class="badge gray">configured, not running</span>'}</td></tr>`).join('')}
+      </tbody></table></div>`;
+  }).join('');
+  return `<div class="page-head"><div><h1>Ports</h1><p>Published and configured host ports per Docker host, including stopped containers that would collide.</p></div></div>
+  ${conflicts ? `<div class="notice" style="background:var(--red-soft);color:var(--red);margin-bottom:14px">${ic('x', 14)} ${conflicts} port conflict${conflicts === 1 ? '' : 's'} found</div>` : ''}
+  ${cards}`;
+}
+function pageClusters() {
+  return `<div class="page-head"><div><h1>Clusters</h1><p>Kubernetes clusters, polled over SSH or with a kubeconfig.</p></div><div class="spacer"></div><button class="btn primary" data-action="deploy-chart">${ic('plus', 14)}Deploy chart</button></div>
+  ${state.clusters.map(cl => {
+    const ready = cl.nodes.filter(n => n.ready).length, down = cl.workloads.filter(w => w.status !== 'healthy').length;
+    return `<div class="card"><div class="card-h" style="padding:14px"><h2>${esc(cl.name)}</h2><span class="badge plain">${esc(cl.version)}</span><div class="spacer"></div>
+      <span class="badge ${ready === cl.nodes.length ? 'green' : 'amber'}">${ready}/${cl.nodes.length} nodes ready</span>
+      <span class="badge ${down ? 'red' : 'green'}">${down ? down + ' workloads need attention' : 'all workloads healthy'}</span></div>
+      <div class="stats" style="border-top:1px solid var(--border)"><div class="stat"><div class="k">Nodes</div><div class="v">${cl.nodes.length}</div></div>
+        <div class="stat"><div class="k">Workloads</div><div class="v">${cl.workloads.length}</div></div>
+        <div class="stat"><div class="k">Pods</div><div class="v">${cl.pods.length}</div></div>
+        <div class="stat"><div class="k">CPU</div><div class="v">37<small>%</small></div></div></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Node</th><th>Roles</th><th>Version</th><th>Status</th></tr></thead><tbody>
+      ${cl.nodes.map(n => `<tr><td class="name">${esc(n.name)}</td><td class="muted">${n.roles.join(', ')}</td><td class="mono">${esc(n.version)}</td>
+        <td>${n.ready ? '<span class="badge green">ready</span>' : `<span class="badge red">not ready</span> <span class="sub">${(n.pressure || []).join(', ')}</span>`}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  }).join('')}`;
+}
+function pageWorkloads() {
+  const cl = state.clusters[0];
+  const byNs = {};
+  cl.workloads.forEach(w => (byNs[w.ns] ||= []).push(w));
+  return `<div class="page-head"><div><h1>Workloads</h1><p>Namespaces across every cluster, with Deployments, StatefulSets and DaemonSets and their pods.</p></div></div>
+  ${Object.entries(byNs).map(([ns, ws]) => `<div class="card" style="margin-bottom:14px"><div class="card-h" style="padding:12px 14px"><h2 class="mono">${esc(ns)}</h2><div class="spacer"></div><span class="sub">${ws.length} workloads on ${esc(cl.name)}</span></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Workload</th><th>Kind</th><th>Ready</th><th>Images</th><th>Status</th></tr></thead><tbody>
+    ${ws.map(w => `<tr><td class="name">${esc(w.name)}</td><td class="muted">${w.kind}</td><td class="mono">${w.ready}/${w.desired}</td>
+      <td class="mono muted" style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(w.images[0])}</td>
+      <td><span class="badge ${w.status === 'healthy' ? 'green' : 'red'}">${w.status}</span></td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="tbl-wrap" style="border-top:1px solid var(--border)"><table><thead><tr><th>Pod</th><th>Namespace</th><th>Ready</th><th>Restarts</th><th>Phase</th></tr></thead><tbody>
+    ${cl.pods.filter(p => p.ns === ns).map(p => `<tr><td class="mono">${esc(p.name)}</td><td class="muted">${esc(p.ns)}</td><td class="mono">${p.ready}</td>
+      <td class="mono">${p.restarts}</td><td><span class="badge ${p.phase === 'Running' ? 'green' : p.phase === 'Pending' ? 'amber' : 'red'}">${esc(p.phase)}</span></td></tr>`).join('')}
+    </tbody></table></div></div>`).join('')}`;
+}
+function pageAudit() {
+  const cats = ['all', 'terminal', 'backup', 'update', 'edit', 'cleanup', 'power', 'mute', 'token', 'auth', 'webhook'];
+  const rows = state.audit;
+  const hosts = [...new Set(rows.map(r => r.host).filter(Boolean))].sort();
+  const actors = [...new Set(rows.map(r => r.actor))].sort();
+  return `<div class="page-head"><div><h1>Audit</h1><p>Who changed what: UI actions, tokens and logins. Kept for 180 days.</p></div><div class="spacer"></div>
+    <button class="btn">${ic('down', 14)}Export CSV</button></div>
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap">
+    <select class="input" aria-label="Filter by host" style="width:170px"><option>All hosts</option>${hosts.map(h => `<option>${esc(h)}</option>`).join('')}</select>
+    <select class="input" aria-label="Filter by tag" style="width:140px"><option>All tags</option><option>local</option><option>prod</option><option>media</option></select>
+    <div class="search" style="flex:1 1 200px;min-width:160px;max-width:280px">${ic('search', 14)}<input placeholder="Search audit events" aria-label="Search audit events"></div>
+    <div class="row" style="gap:10px">
+      <select class="input" aria-label="Filter by actor" style="width:150px"><option>All actors</option>${actors.map(a => `<option>${esc(a)}</option>`).join('')}</select>
+      <select class="input" aria-label="Time range" style="width:150px"><option>All time</option><option>Last 24 hours</option><option>Last 7 days</option><option>Last 30 days</option><option>Last 180 days</option></select>
+    </div>
+  </div>
+  <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
+    <div class="chips">${cats.map((c, i) => `<button class="chip ${i === 0 ? 'on' : ''}" aria-pressed="${i === 0}">${c}</button>`).join('')}</div>
+  </div>
+  <div class="card tbl-wrap"><table><thead><tr><th>Time</th><th>Host</th><th>Category</th><th>Actor</th><th>Target</th><th>Action / Message</th></tr></thead><tbody>
+  ${rows.map(r => `<tr><td class="mono muted" style="font-size:12px;white-space:nowrap">${r.t}<span class="sub" style="display:block;font-size:11px">${r.ago ?? 'today'}</span></td>
+    <td><span class="badge plain">${esc(r.host || '-')}</span></td>
+    <td><span class="badge plain" style="text-transform:capitalize">${esc(r.cat)}</span></td>
+    <td><span class="badge ${r.actor.startsWith('token:') ? 'accent' : 'blue'}">${esc(r.actor)}</span></td>
+    <td class="mono" style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc(r.target || '-')}</td>
+    <td class="sub" style="font-size:13px">${esc(r.msg)}</td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="pager-bottom"><span class="sub">${rows.length} events loaded</span><button class="btn" disabled>Load more</button></div>`;
+}
+function render() {
+  renderChrome();
+  const r = route();
+  const pages = { overview: pageOverview, hosts: () => pageHosts(r.arg), stacks: pageStacks, containers: pageContainers, alerts: pageAlerts, events: pageEvents, audit: pageAudit, networks: pageNetworks, ports: pagePorts, clusters: pageClusters, workloads: pageWorkloads, settings: pageSettings };
+  $('content').innerHTML = (pages[r.page] || pageOverview)();
+  if (state.panel) renderPanel();
+}
+
+/* ---------- container panel ---------- */
+function logsFor(c) {
+  const t = (s, cls) => `<span class="t">${s}</span> ` + (cls ? `<span class="${cls}">` : '') + '';
+  const L = [];
+  if (c.state === 'restarting') {
+    ['14:40:12', '14:40:34', '14:40:57', '14:41:08'].forEach(s => { L.push(`<span class="t">${s}</span> INFO  loading model clip-vit-b32`); L.push(`<span class="t">${s}</span> <span class="w">WARN</span>  memory usage 1020 MiB / 1024 MiB`); L.push(`<span class="t">${s}</span> <span class="e">ERROR MemoryError: unable to allocate 1.2 GiB</span>`); L.push(`<span class="t">${s}</span> <span class="e">Killed (exit 137)</span>`); });
+  } else if (c.state === 'exited') {
+    L.push(`<span class="t">14:02:51</span> INFO  scanning library`); L.push(`<span class="t">14:03:09</span> <span class="w">WARN</span>  memory pressure on host`); L.push(`<span class="t">14:03:10</span> <span class="e">Killed (exit ${c.exit})</span>`);
+  } else {
+    ['14:38:02', '14:39:15', '14:40:48'].forEach((s, i) => L.push(`<span class="t">${s}</span> INFO  ${['health check ok', 'request handled in 42 ms', 'connection pool: 4 idle'][i]}`));
+  }
+  return L.join('\n');
+}
+function renderPanel() {
+  const c = cont(state.panel); if (!c) return;
+  const ev = state.events.filter(e => e.target === c.name || e.target === c.stack);
+  const run = c.state === 'running';
+  const acts = `${run ? '' : `<button class="btn sm" data-action="act" data-a="start" data-id="${esc(c.id)}">${ic('play', 12)}Start</button>`}
+    ${run || c.state === 'restarting' ? `<button class="btn sm" data-action="act" data-a="restart" data-id="${esc(c.id)}">${ic('restart', 13)}Restart</button><button class="btn sm danger" data-action="confirm-stop" data-id="${esc(c.id)}">${ic('stop', 12)}Stop</button>` : ''}
+    ${c.stack ? `<button class="btn sm" disabled title="Stack members update through their stack">${ic('down', 13)}Update image</button>` : `<button class="btn sm" data-action="confirm-update" data-id="${esc(c.id)}">${ic('down', 13)}Update image</button>`}`;
+  $('panel').innerHTML = `<div class="panel-h"><div class="row"><div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">${esc(c.name)}</div><div class="sub mono">${wrapAt(c.image)}</div></div>${stBadge(c)}<button class="btn sm icon" data-action="close-panel" aria-label="Close">${ic('x', 14)}</button></div><div class="row" style="flex-wrap:wrap">${acts}</div>
+    ${c.stack ? `<div class="sub">Part of stack <b>${esc(c.stack)}</b>. Use the Stacks page to update it.</div>` : ''}</div>
+  <div class="panel-b"><div class="tabs">${['overview', 'logs', 'events'].map(t => `<button class="tab ${state.ptab === t ? 'active' : ''}" data-action="ptab" data-t="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
+  ${state.ptab === 'overview' ? `
+    <div class="grid" style="gap:12px;margin-bottom:18px">
+      <div><div class="row sub"><span>CPU</span><span class="spacer"></span><span class="mono">${c.cpu}%</span></div>${spark(c.name.length * 7 + 3, 100, false)}</div>
+      <div><div class="row sub"><span>Memory</span><span class="spacer"></span><span class="mono">${c.mem} / ${c.memLimit} MB</span></div>${spark(c.name.length * 13 + 5, c.memLimit, c.mem / c.memLimit > .8)}</div></div>
+    <dl class="kv">
+      <dt>Host</dt><dd>${esc(c.host)}</dd>
+      <dt>State</dt><dd>${esc(c.up)}</dd>
+      <dt>Health</dt><dd>${c.health || '<span class="faint">no healthcheck</span>'}</dd>
+      <dt>Restart count</dt><dd>${c.restarts}</dd>
+      <dt>Ports</dt><dd>${c.ports.length ? `<div class="tags">${c.ports.map(p => `<span class="tag mono">${esc(p)}</span>`).join('')}</div>` : '<span class="faint">none</span>'}</dd>
+      <dt>Volumes</dt><dd>${c.vols.length ? c.vols.map(v => `<div class="mono">${esc(v)}</div>`).join('') : '<span class="faint">none</span>'}</dd>
+      <dt>Networks</dt><dd><div class="tags">${c.nets.map(n => `<span class="tag mono">${esc(n)}</span>`).join('')}</div></dd>
+      <dt>Environment</dt><dd class="mono">TZ=Asia/Kolkata<br>DB_PASSWORD=<span class="faint">redacted</span></dd>
+    </dl>` : ''}
+  ${state.ptab === 'logs' ? `<div class="row sub" style="margin-bottom:8px"><span>Last 200 lines (demo)</span><span class="spacer"></span><span class="badge green pulse">following</span></div><div class="log mono">${logsFor(c)}</div>` : ''}
+  ${state.ptab === 'events' ? (ev.length ? `<div class="timeline" style="padding:0">${ev.map(evRow).join('')}</div>` : '<div class="empty">No events for this container.</div>') : ''}</div>`;
+  $('panel').classList.add('open'); $('ov-panel').classList.add('open');
+}
+function closePanel() { state.panel = null; $('panel').classList.remove('open'); $('ov-panel').classList.remove('open'); }
+
+/* ---------- add host ---------- */
+function addHostModal() {
+  $('modal').innerHTML = `<div class="modal-h">Add host</div><div class="modal-b">
+    <div class="row"><div class="field" style="flex:1"><label for="h-name">Name</label><input id="h-name" class="input" placeholder="nas-vm"></div><div class="field" style="flex:1"><label for="h-addr">Address</label><input id="h-addr" class="input" placeholder="10.0.0.20"></div></div>
+    <div class="row"><div class="field" style="flex:1"><label for="h-user">SSH user</label><input id="h-user" class="input" placeholder="deploy" value="deploy"></div><div class="field" style="width:90px"><label for="h-port">Port</label><input id="h-port" class="input" value="22"></div></div>
+    <div class="field"><label for="h-auth">Authentication</label><select id="h-auth" class="input"><option>Shared SSH key (recommended)</option><option>Password</option></select></div>
+    <div class="field"><label>Add this public key to <span class="mono">~/.ssh/authorized_keys</span> on the host</label>
+      <div class="pubkey"><code id="pk">ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK3h9fQ2xT7mV0cRZ1eU8yPq4nB6wLd5sJkXo2HvGtAa container-manager</code><button class="btn" data-action="copy-key">${ic('copy', 14)}Copy</button></div></div>
+    <div class="steps" id="steps"></div></div>
+    <div class="modal-f"><button class="btn" data-action="close-modal">Cancel</button><button class="btn" data-action="test-conn">Test connection</button><button class="btn primary" id="h-save" data-action="save-host" disabled>Add host</button></div>`;
+  openModal(); setTimeout(() => $('h-name') && $('h-name').focus(), 30);
+}
+function testConn() {
+  const steps = ['SSH reachable', 'Authenticated with shared key', 'Docker socket accessible (user in docker group)', 'Compose v2 plugin detected', 'Orchestrator: plain Docker'];
+  const box = $('steps'); box.innerHTML = '';
+  steps.forEach((s, i) => setTimeout(() => {
+    if (!$('steps')) return;
+    box.insertAdjacentHTML('beforeend', `<div class="step ok"><span class="d">${ic('check', 14)}</span>${s}</div>`);
+    if (i === steps.length - 1 && $('h-save')) $('h-save').disabled = false;
+  }, 350 * (i + 1)));
+}
+
+/* ---------- deploy: standalone container (mock) ---------- */
+const SAMPLE_DOCKERFILE = `FROM alpine:3.20
+RUN apk add --no-cache curl tzdata
+ENV TZ=Asia/Kolkata
+WORKDIR /app
+CMD ["sh", "-c", "while true; do sleep 3600; done"]`;
+
+const SAMPLE_DOCKERFILE_COPY = `FROM nginx:alpine
+COPY site/ /usr/share/nginx/html/
+`;
+let cMode = 'image';
+
+function containerPreview() {
+  const host = $('nc-host') ? $('nc-host').value : 'nas-01';
+  const image = $('nc-image') ? $('nc-image').value.trim() || 'nginx:alpine' : 'nginx:alpine';
+  const name = $('nc-name') ? $('nc-name').value.trim() || 'web' : 'web';
+  const port = $('nc-port') ? $('nc-port').value.trim() || '8088:80' : '8088:80';
+  const restart = $('nc-restart') ? $('nc-restart').value : 'unless-stopped';
+  return `docker run -d --name ${name} -p ${port} --restart ${restart} ${image}`;
+}
+
+function setContainerPreview() {
+  const p = $('nc-preview'); if (p) p.textContent = containerPreview();
+}
+
+function imagePreview() {
+  const image = ($('nc-image') && $('nc-image').value.trim()) || 'ghcr.io/example/media-app:1.4.2';
+  const name = ($('nc-name') && $('nc-name').value.trim()) || 'media-app';
+  const port = ($('nc-port') && $('nc-port').value.trim()) || '8088:80';
+  const restart = ($('nc-restart') && $('nc-restart').value) || 'unless-stopped';
+  const pull = ($('nc-pull') && $('nc-pull').value) || 'missing';
+  const mounts = [...document.querySelectorAll('[data-mount-row]')].map(row => {
+    const host = row.querySelector('[data-mh]').value.trim();
+    const cont = row.querySelector('[data-mc]').value.trim();
+    const ro = row.querySelector('[data-mr]').checked;
+    return host && cont ? `-v ${host}:${cont}${ro ? ':ro' : ''}` : '';
+  }).filter(Boolean);
+  const pullFlag = pull === 'always' ? '--pull always ' : pull === 'never' ? '--pull never ' : '';
+  return `docker run -d --name ${name} -p ${port} --restart ${restart} ${pullFlag}${mounts.join(' ')} ${image}`;
+}
+
+function setContainerPreview() {
+  const p = $('nc-preview'); if (p) p.textContent = imagePreview();
+}
+
+function mountRow(host, container, ro) {
+  return `<div class="row" data-mount-row style="gap:8px;margin-bottom:8px">
+    <input class="input mono" data-mh style="flex:1.4" value="${esc(host)}" placeholder="/srv/containers/app">
+    <span class="faint">:</span>
+    <input class="input mono" data-mc style="flex:1" value="${esc(container)}" placeholder="/data">
+    <label class="row" style="gap:6px;font-size:12px;color:var(--muted);white-space:nowrap"><input type="checkbox" data-mr ${ro ? 'checked' : ''}>ro</label>
+    <button type="button" class="btn sm icon" title="Remove mount" data-action="nc-del-mount">${ic('x', 12)}</button>
+  </div>`;
+}
+
+function imageTab() {
+  return `<div class="row" style="align-items:flex-start">
+      <div class="field" style="flex:1"><label for="nc-host">Host</label><select id="nc-host" class="input">${state.hosts.filter(h => h.orch === 'docker').map(h => `<option>${esc(h.name)}</option>`).join('')}</select></div>
+      <div class="field" style="flex:1.3"><label for="nc-image">Image</label><input id="nc-image" class="input mono" value="ghcr.io/example/media-app:1.4.2"></div>
+      <div class="field" style="flex:1"><label for="nc-name">Container name</label><input id="nc-name" class="input" value="media-app"></div>
+    </div>
+    <div class="row" style="align-items:flex-start">
+      <div class="field" style="flex:1"><label for="nc-port">Ports</label><input id="nc-port" class="input mono" value="8088:80"></div>
+      <div class="field" style="flex:1"><label for="nc-restart">Restart policy</label><select id="nc-restart" class="input"><option>unless-stopped</option><option>always</option><option>on-failure</option><option>no</option></select></div>
+      <div class="field" style="flex:1"><label for="nc-net">Network</label><select id="nc-net" class="input"><option>bridge</option><option>host</option><option>media_default</option></select></div>
+      <div class="field" style="flex:1"><label for="nc-pull">Image pull</label><select id="nc-pull" class="input"><option value="missing">Only if missing</option><option value="always">Always pull</option><option value="never">Never</option></select></div>
+    </div>
+    <div class="field" style="margin-bottom:8px"><label>Host folders (mounts) <span class="faint">- files, config, logs the container writes</span></label>
+      <div id="nc-mounts">${mountRow('/srv/containers/media-app', '/data', false)}${mountRow('/srv/containers/media-app/config', '/config', false)}</div>
+      <div class="row" style="gap:8px"><button type="button" class="btn sm" data-action="nc-add-mount">${ic('plus', 12)}Add mount</button>
+        <label class="row" style="gap:8px;font-size:12px;color:var(--muted)"><input type="checkbox" checked>Create the host folders if they do not exist (mode 700)</label></div>
+    </div>
+    <div class="field" style="margin-bottom:6px"><label>Ports</label>
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        <span class="row" style="gap:6px"><span class="badge red">8088 in use by blynk</span><button type="button" class="btn sm" data-action="nc-use-port" data-to="8000">Use 8000</button></span>
+        <span class="spacer"></span><span class="sub">Free on this host:</span>
+        ${['8000', '8001', '8002', '8003', '8005', '8006'].map(port => `<button type="button" class="chip" data-action="copy-port" data-port="${port}">${port}</button>`).join('')}
+      </div>
+      <div class="hint" style="margin-top:6px">Same check as the stack dialog and the Ports page. A conflict warns; Docker decides when it starts.</div>
+    </div>
+    <div class="field"><label for="nc-env">Environment <span class="faint">(KEY=VALUE per line, values masked in the log)</span></label><textarea id="nc-env" class="editor sm" spellcheck="false">TZ=Asia/Kolkata
+PUID=1000</textarea></div>
+    <div class="field"><label>Command preview</label><pre class="log mono" id="nc-preview" style="margin:0">${esc(imagePreview())}</pre></div>`;
+}
+
+let cSource = 'git';        // git | folder
+let cDockerfile = 'inside'; // inside | paste
+
+function buildPreview() {
+  const dir = ($('nc-bdir') && $('nc-bdir').value.trim()) || '~/container-manager-builds/media-app';
+  const tag = ($('nc-tag') && $('nc-tag').value.trim()) || 'media-app:local';
+  const lines = [];
+  if (cSource === 'git') {
+    const url = ($('nc-git') && $('nc-git').value.trim()) || 'https://github.com/example/media-app.git';
+    const ref = ($('nc-ref') && $('nc-ref').value.trim()) || 'main';
+    lines.push(`git clone --depth 1 --branch ${ref} ${url} ${dir}`);
+  }
+  const ctx = ($('nc-sub') && $('nc-sub').value.trim()) ? `${dir}/${$('nc-sub').value.trim()}` : dir;
+  lines.push(cDockerfile === 'paste'
+    ? `docker build -t ${tag} -f ${dir}/Dockerfile.container-manager ${ctx}`
+    : `docker build -t ${tag} ${ctx}`);
+  return lines.join('\n');
+}
+
+function refreshBuildPreview() { const p = $('nc-bpreview'); if (p) p.textContent = buildPreview(); }
+
+function dockerfileTab() {
+  return `<div class="row" style="align-items:flex-start">
+      <div class="field" style="flex:1"><label for="nc-host">Host</label><select id="nc-host" class="input">${state.hosts.filter(h => h.orch === 'docker').map(h => `<option>${esc(h.name)}</option>`).join('')}</select></div>
+      <div class="field" style="flex:1"><label for="nc-tag">Image tag</label><input id="nc-tag" class="input mono" value="media-app:local"></div>
+      <div class="field" style="flex:1.3"><label for="nc-bdir">Build directory on the host</label><input id="nc-bdir" class="input mono" value="~/container-manager-builds/media-app"></div>
+    </div>
+    <div class="row" style="align-items:flex-start">
+      <div class="field" style="flex:1.2"><label for="nc-src">Application code comes from</label>
+        <select id="nc-src" class="input" data-action="nc-source">
+          <option value="git" ${cSource === 'git' ? 'selected' : ''}>Git repository (cloned into the build directory)</option>
+          <option value="folder" ${cSource === 'folder' ? 'selected' : ''}>Existing folder on the host</option>
+        </select></div>
+      ${cSource === 'git'
+        ? `<div class="field" style="flex:2"><label for="nc-git">Repository URL</label><input id="nc-git" class="input mono" value="https://github.com/example/media-app.git"></div>
+           <div class="field" style="width:110px"><label for="nc-ref">Branch/tag</label><input id="nc-ref" class="input mono" value="main"></div>
+           <div class="field" style="width:130px"><label for="nc-sub">Subfolder</label><input id="nc-sub" class="input mono" placeholder="optional"></div>`
+        : `<div class="field" style="flex:3"><label>&nbsp;</label><div class="sub" style="padding-top:8px">The build directory above must already contain the application code and (unless you paste one) a <span class="mono">Dockerfile</span>. Create it over SSH or with the <b>Cli</b> button.</div></div>`}
+    </div>
+    <div class="row" style="align-items:flex-start">
+      <div class="field" style="flex:1.4"><label for="nc-dfmode">Dockerfile</label>
+        <select id="nc-dfmode" class="input" data-action="nc-dfmode">
+          <option value="inside" ${cDockerfile === 'inside' ? 'selected' : ''}>Use the Dockerfile in the folder</option>
+          <option value="paste" ${cDockerfile === 'paste' ? 'selected' : ''}>Paste or upload one (written next to the code)</option>
+        </select></div>
+      <div class="field" style="flex:1"><label for="nc-args">Build args <span class="faint">(KEY=VALUE per line)</span></label><input id="nc-args" class="input mono" placeholder="TZ=Asia/Kolkata"></div>
+    </div>
+    ${cDockerfile === 'paste'
+      ? `<div class="row" style="margin-bottom:8px"><button class="btn sm" data-action="nc-dfupload">${ic('up', 13)}Upload Dockerfile</button><button class="btn sm" data-action="nc-dfurl">${ic('down', 13)}Load from URL</button></div>
+         <div class="field"><label for="nc-dockerfile">Dockerfile (saved as <span class="mono">Dockerfile.container-manager</span> in the build directory)</label><textarea id="nc-dockerfile" class="editor" spellcheck="false" style="min-height:150px">${esc(SAMPLE_DOCKERFILE)}</textarea></div>`
+      : `<div class="step" style="margin-bottom:10px"><span class="d">${ic('check', 14)}</span>The folder's own <span class="mono">Dockerfile</span> is used, so <span class="mono">COPY</span> works against the cloned or existing code</div>`}
+    <div class="field"><label>Command preview</label><pre class="log mono" id="nc-bpreview" style="margin:0">${esc(buildPreview())}</pre></div>
+    <label class="row" style="gap:8px;font-size:13px;margin-bottom:8px"><input type="checkbox" id="nc-run" checked> Run the new image when the build finishes</label>
+    <div id="nc-run-box" class="card" style="box-shadow:none">
+      <div class="card-b" style="padding:12px">
+        <div class="row" style="align-items:flex-start">
+          <div class="field" style="flex:1;margin-bottom:0"><label for="nc-rport">Ports</label><input id="nc-rport" class="input mono" value="8000:80"></div>
+          <div class="field" style="flex:1;margin-bottom:0"><label for="nc-rname">Container name</label><input id="nc-rname" class="input" value="media-app"></div>
+        </div>
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">
+          <span class="badge green">8000 free</span><span class="spacer"></span><span class="sub">Free on this host:</span>
+          ${['8001', '8002', '8003', '8005', '8006', '8007'].map(port => `<button type="button" class="chip" data-action="copy-port" data-port="${port}">${port}</button>`).join('')}
+        </div>
+        <pre class="log mono" style="margin:10px 0 0">docker run -d --name media-app -p 8000:80 media-app:local</pre>
+      </div>
+    </div>`;
+}
+
+function newContainerModal(mode) {
+  cMode = mode || 'image';
+  $('modal').classList.add('wide');
+  $('modal').innerHTML = `<div class="modal-h">New container</div><div class="modal-b">
+    <div class="tabs" style="margin-bottom:14px">
+      <button class="tab ${cMode === 'image' ? 'active' : ''}" data-action="nc-mode" data-m="image">From an image</button>
+      <button class="tab ${cMode === 'dockerfile' ? 'active' : ''}" data-action="nc-mode" data-m="dockerfile">From a Dockerfile</button>
+    </div>
+    ${cMode === 'image' ? imageTab() : dockerfileTab()}
+  </div>
+  <div class="modal-f"><button class="btn" data-action="close-modal">Cancel</button>
+    ${cMode === 'image'
+      ? `<button class="btn" data-action="nc-validate">Validate</button><button class="btn primary" data-action="nc-create">Create and start</button>`
+      : `<button class="btn" data-action="nc-validate">Check</button><button class="btn primary" data-action="nc-build">Build and run</button>`}
+  </div>`;
+  openModal();
+  setTimeout(setContainerPreview, 30);
+}
+
+function ncUsePort(to) {
+  const input = $('nc-port'); if (input) input.value = to + ':80';
+  setContainerPreview(); toast('Port ' + to + ' used in the command');
+}
+
+function ncValidate(mode) {
+  if (mode === 'dockerfile') { toast('Dockerfile looks valid (docker build --check equivalent, demo)'); return; }
+  const box = document.querySelector('.modal-b');
+  if (!box || document.getElementById('nc-check')) return;
+  box.insertAdjacentHTML('beforeend', `<div id="nc-check" class="steps" style="margin-top:10px">
+    <div class="step ok"><span class="d">${ic('check', 14)}</span>Image exists on nas-01 <span class="sub">(local digest matches the remote tag)</span></div>
+    <div class="step ok"><span class="d">${ic('check', 14)}</span>Name <b>media-app</b> is free on this host</div>
+    <div class="step ok"><span class="d">${ic('check', 14)}</span>Restart policy supported, volume path writable</div></div>`);
+}
+
+function ncCreate() {
+  const name = ($('nc-name') && $('nc-name').value.trim()) || 'media-app';
+  $('modal').innerHTML = `<div class="modal-h">Creating ${esc(name)}</div><div class="modal-b">
+    <div class="steps" id="nc-steps"></div>
+    <div class="log mono" style="margin-top:12px">$ docker run -d --name ${esc(name)} -p 8000:80 --restart unless-stopped ghcr.io/example/media-app:1.4.2
+3f9c1a2b7d4e
+Container ${esc(name)} started.</div>
+  </div><div class="modal-f"><button class="btn" data-action="close-modal">Close</button></div>`;
+  ['Checking the host and the image', 'Pulling the image (not on the host)', 'Creating the container', 'Starting it and polling the host'].forEach((t, i) => setTimeout(() => {
+    const b = $('nc-steps'); if (b) b.insertAdjacentHTML('beforeend', `<div class="step ok"><span class="d">${ic('check', 14)}</span>${esc(t)}</div>`);
+  }, 450 * (i + 1)));
+}
+
+function ncBuild() {
+  const tag = ($('nc-tag') && $('nc-tag').value.trim()) || 'media-app:local';
+  $('modal').innerHTML = `<div class="modal-h">Building ${esc(tag)}</div><div class="modal-b">
+    <div class="steps" id="nc-bsteps"></div>
+    <div class="log mono" style="margin-top:12px">$ docker build -t ${esc(tag)} -f Dockerfile .
+[+] Building 3.2s (7/7) FINISHED
+ => [1/3] FROM docker.io/library/alpine:3.20
+ => [2/3] RUN apk add --no-cache curl tzdata
+ => exporting to image
+ => => naming to ${esc(tag)}
+Built ${esc(tag)} (18.4 MB). Starting it with the same form as "From an image".</div>
+  </div><div class="modal-f"><button class="btn" data-action="close-modal">Close</button></div>`;
+  ['Sending the Dockerfile and build args', 'Building the image (streamed output)', 'Tagging the image', 'Starting the container from the new tag'].forEach((t, i) => setTimeout(() => {
+    const b = $('nc-bsteps'); if (b) b.insertAdjacentHTML('beforeend', `<div class="step ok"><span class="d">${ic('check', 14)}</span>${esc(t)}</div>`);
+  }, 500 * (i + 1)));
+}
+
+/* ---------- deploy: new compose stack (phase 1 mock) ---------- */
+const SAMPLE_COMPOSE = `services:
+  app:
+    image: ghcr.io/example/media-app:1.4.2
+    restart: unless-stopped
+    ports:
+      - "8088:8080"
+      - "8090:9090"
+    environment:
+      TZ: \${TZ:-UTC}
+      PUID: "1000"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 30s`;
+
+const SAMPLE_VALUES = `replicaCount: 1
+image:
+  repository: ghcr.io/example/media-app
+  tag: "1.4.2"
+service:
+  type: ClusterIP
+  port: 80
+ingress:
+  enabled: false
+resources: {}`;
+
+/* Ports panel: what the file binds, checked against the host, plus free suggestions. */
+let demoPorts = [{ port: 8088, used: null }, { port: 8090, used: 'blynk' }];
+function portsPanelHtml() {
+  const free = ['8091', '8092', '8093', '8095', '8099', '8100'];
+  const entries = demoPorts.map(p => p.used
+    ? `<span class="row" style="gap:6px"><span class="badge red">${p.port} in use by ${esc(p.used)}</span><button type="button" class="btn sm" data-action="use-port" data-from="${p.port}" data-to="${free[0]}">Use ${free[0]}</button></span>`
+    : `<span class="badge green">${p.port} free</span>`).join('');
+  return `<div class="field" style="margin-bottom:6px"><label>Ports</label>
+    <div class="row" style="flex-wrap:wrap;gap:8px">${entries}<span class="spacer"></span>
+      <span class="sub">Free on this host:</span>
+      ${free.map(port => `<button type="button" class="chip" data-action="copy-port" data-port="${port}" title="Copy ${port}">${port}</button>`).join('')}
+    </div>
+    <div class="hint" style="margin-top:6px">Checked against every container on the host, running or stopped. Click a free port to copy it; "Use" replaces the conflicting host port in the file.</div>
+  </div>`;
+}
+
+function newStackModal() {
+  const hosts = state.hosts.filter(h => h.orch === 'docker');
+  $('modal').classList.add('wide');
+  $('modal').innerHTML = `<div class="modal-h">New compose stack</div><div class="modal-b">
+    <div class="row" style="align-items:flex-start">
+      <div class="field" style="flex:1"><label for="s-host">Host</label><select id="s-host" class="input">${hosts.map(h => `<option>${esc(h.name)}</option>`).join('')}</select></div>
+      <div class="field" style="flex:1"><label for="s-name">Stack name</label><input id="s-name" class="input" value="media" placeholder="media"></div>
+      <div class="field" style="flex:1.4"><label for="s-dir">Directory on the host</label><input id="s-dir" class="input mono" value="~/container-manager-stacks/media" readonly></div>
+    </div>
+    <div class="row" style="margin-bottom:8px;flex-wrap:wrap">
+      <button class="btn sm" data-action="stack-upload">${ic('up', 13)}Upload file</button>
+      <input type="file" id="s-file" accept=".yml,.yaml" style="display:none">
+      <input id="s-url" class="input mono" style="flex:1 1 260px;min-width:200px" placeholder="https://github.com/owner/repo/blob/main/docker-compose.yml">
+      <button class="btn sm" data-action="stack-fetch">${ic('down', 13)}Load from URL</button>
+    </div>
+    <div class="field"><label for="s-compose">docker-compose.yml</label><textarea id="s-compose" class="editor" spellcheck="false">${esc(SAMPLE_COMPOSE)}</textarea></div>
+    <div class="field"><label for="s-env">.env file <span class="faint">(optional, written next to the compose file)</span></label><textarea id="s-env" class="editor sm" spellcheck="false" placeholder="TZ=Asia/Kolkata"></textarea></div>
+    <div id="s-ports">${portsPanelHtml()}</div>
+    <div id="s-result"></div>
+    <div class="hint">The stack starts in its own directory; nothing on the host is touched until you press Create and start. Names are lowercase letters, digits, dashes and underscores.</div>
+  </div>
+  <div class="modal-f"><button class="btn" data-action="close-modal">Cancel</button><button class="btn" data-action="stack-validate">Validate</button><button class="btn primary" data-action="stack-create">Create and start</button></div>`;
+  openModal();
+  setTimeout(() => $('s-name') && $('s-name').select(), 30);
+}
+
+function stackValidate() {
+  const box = $('s-result'); if (!box) return;
+  box.innerHTML = `<div class="steps"><div class="step ok"><span class="d">${ic('check', 14)}</span>Compose file is valid <span class="sub">(docker compose config -q)</span></div>
+    <div class="step ok"><span class="d">${ic('check', 14)}</span>Port 8088 is free on nas-01</div>
+    <div class="step ok"><span class="d">${ic('check', 14)}</span>No stack named <b>media</b> on this host</div></div>`;
+}
+
+function stackCreate() {
+  const name = ($('s-name') && $('s-name').value.trim()) || 'media';
+  $('modal').innerHTML = `<div class="modal-h">Creating stack ${esc(name)}</div><div class="modal-b">
+    <div class="steps" id="s-steps"></div>
+    <div class="log mono" style="margin-top:12px">$ docker compose up -d
+[+] Running 3/3
+ ✔ Network media_default   Created
+ ✔ Container media-app-1   Started
+ ✔ Container media-db-1    Started
+Stack media is up: 2 services, 1 network.</div>
+  </div><div class="modal-f"><button class="btn" data-action="close-modal">Close</button></div>`;
+  const steps = ['Validating compose file', 'Writing ~/container-manager-stacks/' + name + '/docker-compose.yml', 'Writing .env', 'Starting the stack (docker compose up -d)', 'Polling the host'];
+  const box = $('s-steps');
+  steps.forEach((t, i) => setTimeout(() => {
+    if (!$('s-steps')) return;
+    box.insertAdjacentHTML('beforeend', `<div class="step ok"><span class="d">${ic('check', 14)}</span>${esc(t)}</div>`);
+  }, 420 * (i + 1)));
+}
+
+/* ---------- deploy: Helm chart (phase 2 mock) ---------- */
+function deployChartModal() {
+  $('modal').classList.add('wide');
+  $('modal').innerHTML = `<div class="modal-h">Deploy Helm chart</div><div class="modal-b">
+    <div class="row" style="align-items:flex-start">
+      <div class="field" style="flex:1"><label for="c-cluster">Cluster</label><select id="c-cluster" class="input">${state.clusters.map(c => `<option>${esc(c.name)}</option>`).join('')}</select></div>
+      <div class="field" style="flex:1"><label for="c-release">Release name</label><input id="c-release" class="input" value="jellyfin"></div>
+      <div class="field" style="flex:1"><label for="c-ns">Namespace</label><input id="c-ns" class="input" value="media"></div>
+      <div class="field" style="width:170px"><label>&nbsp;</label><label class="row" style="gap:8px;font-size:13px;color:var(--text)"><input type="checkbox" id="c-create-ns" checked>Create namespace</label></div>
+    </div>
+    <div class="row" style="align-items:flex-start">
+      <div class="field" style="flex:1.6"><label for="c-repo">Chart repository</label><input id="c-repo" class="input mono" value="https://charts.example.dev"></div>
+      <div class="field" style="flex:1"><label for="c-chart">Chart</label><input id="c-chart" class="input mono" value="media-app"></div>
+      <div class="field" style="width:150px"><label for="c-version">Version</label><input id="c-version" class="input mono" value="1.4.2"></div>
+    </div>
+    <div class="field"><label for="c-values">values.yaml</label><textarea id="c-values" class="editor" spellcheck="false">${esc(SAMPLE_VALUES)}</textarea></div>
+    <div id="c-result"></div>
+    <div class="hint">Rendered with <span class="mono">helm template</span> before anything is applied. Values are sent to the cluster and are never stored or logged.</div>
+  </div>
+  <div class="modal-f"><button class="btn" data-action="close-modal">Cancel</button><button class="btn" data-action="chart-render">Render</button><button class="btn primary" data-action="chart-deploy">Deploy</button></div>`;
+  openModal();
+}
+
+function chartRender() {
+  const box = $('c-result'); if (!box) return;
+  box.innerHTML = `<div class="card" style="margin:14px 0 0"><div class="card-h" style="padding:9px 12px"><b style="font-size:13px">Rendered 3 resources</b><div class="spacer"></div><span class="badge green">valid</span></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Kind</th><th>Name</th><th>Namespace</th></tr></thead><tbody>
+      <tr><td>Deployment</td><td class="mono">jellyfin</td><td class="mono">media</td></tr>
+      <tr><td>Service</td><td class="mono">jellyfin</td><td class="mono">media</td></tr>
+      <tr><td>Ingress</td><td class="mono">jellyfin</td><td class="mono">media</td></tr>
+    </tbody></table></div></div>
+    <div class="step ok" style="margin-top:10px"><span class="d">${ic('check', 14)}</span>Values match the chart schema; 0 warnings</div>`;
+}
+
+function chartDeploy() {
+  const name = ($('c-release') && $('c-release').value.trim()) || 'jellyfin';
+  $('modal').innerHTML = `<div class="modal-h">Deploying ${esc(name)}</div><div class="modal-b">
+    <div class="steps" id="c-steps"></div>
+    <div class="log mono" style="margin-top:12px">$ helm upgrade --install ${esc(name)} media-app --version 1.4.2 -n media --create-namespace -f values.yaml
+Release "jellyfin" does not exist. Installing it now.
+NAME: jellyfin
+NAMESPACE: media
+STATUS: deployed
+REVISION: 1</div>
+  </div><div class="modal-f"><button class="btn" data-action="close-modal">Close</button></div>`;
+  const steps = ['Checking helm on the cluster', 'Rendering the chart (helm template)', 'Applying the release (helm upgrade --install)', 'Waiting for the Deployment to become ready'];
+  const box = $('c-steps');
+  steps.forEach((t, i) => setTimeout(() => {
+    if (!$('c-steps')) return;
+    box.insertAdjacentHTML('beforeend', `<div class="step ok"><span class="d">${ic('check', 14)}</span>${esc(t)}</div>`);
+  }, 500 * (i + 1)));
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]'); if (!el) return;
+  const a = el.dataset.action, id = el.dataset.id;
+  if (a === 'theme') { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; try { localStorage.setItem('cm-theme', n); } catch (_) {} render(); }
+  else if (a === 'goto') location.hash = el.dataset.href;
+  else if (a === 'open-c') { state.panel = id; state.ptab = 'overview'; renderPanel(); }
+  else if (a === 'close-panel') closePanel();
+  else if (a === 'close-modal') closeModal();
+  else if (a === 'new-stack') newStackModal();
+  else if (a === 'new-container') newContainerModal('image');
+  else if (a === 'nc-mode') { newContainerModal(el.dataset.m); }
+  else if (a === 'nc-use-port') ncUsePort(el.dataset.to);
+  else if (a === 'nc-add-mount') { document.getElementById('nc-mounts')?.insertAdjacentHTML('beforeend', mountRow('/srv/containers/media-app/logs', '/logs', false)); setContainerPreview(); }
+  else if (a === 'nc-del-mount') { el.closest('[data-mount-row]')?.remove(); setContainerPreview(); }
+  else if (a === 'nc-validate') ncValidate(cMode);
+  else if (a === 'nc-create') ncCreate();
+  else if (a === 'nc-build') ncBuild();
+  else if (a === 'nc-dfupload' || a === 'nc-dfurl') toast(a === 'nc-dfupload' ? 'Dockerfile loaded from a file (demo)' : 'Dockerfile loaded from the URL (demo)');
+  else if (a === 'stack-upload') { const f = $('s-file'); if (f) f.click(); }
+  else if (a === 'stack-fetch') {
+    const url = ($('s-url') && $('s-url').value.trim()) || 'https://github.com/example/media-stack/blob/main/docker-compose.yml';
+    if ($('s-compose')) $('s-compose').value = SAMPLE_COMPOSE;
+    toast(url.startsWith('https://github.com/') ? 'Loaded ' + url.replace('github.com', 'raw.githubusercontent.com').replace('/blob/', '/') : 'Loaded ' + url);
+  }
+  else if (a === 'copy-port') { try { navigator.clipboard.writeText(el.dataset.port); } catch (_) {} toast('Port ' + el.dataset.port + ' copied'); }
+  else if (a === 'use-port') {
+    const from = el.dataset.from, to = el.dataset.to;
+    if ($('s-compose')) $('s-compose').value = $('s-compose').value.replace(from, to);
+    demoPorts = demoPorts.map(p => (p.port === Number(from) ? { port: Number(to), used: null } : p));
+    if ($('s-ports')) $('s-ports').innerHTML = portsPanelHtml();
+    toast('Port ' + from + ' replaced with ' + to + ' in the compose file');
+  }
+  else if (a === 'stack-validate') stackValidate();
+  else if (a === 'stack-create') stackCreate();
+  else if (a === 'deploy-chart') deployChartModal();
+  else if (a === 'chart-render') chartRender();
+  else if (a === 'chart-deploy') chartDeploy();
+  else if (a === 'ptab') { state.ptab = el.dataset.t; renderPanel(); }
+  else if (a === 'act') { doAction(id, el.dataset.a); render(); }
+  else if (a === 'confirm-stop') confirmBox('Stop container', `Stop <b>${esc(cont(id).name)}</b> on ${esc(cont(id).host)}? No alert will be sent because the stop comes from the UI.`, 'Stop', () => { doAction(id, 'stop'); render(); }, true);
+  else if (a === 'confirm-update') confirmBox('Update image', `Pull the latest image for <b>${esc(cont(id).name)}</b>, then recreate it with the same ports, volumes, env and networks. Brief downtime expected.`, 'Pull and recreate', () => { doAction(id, 'update'); render(); });
+  else if (a === 'confirm-ok') { const f = confirmBox.fn; closeModal(); f && f(); }
+  else if (a === 'toggle-stack') { const k = el.dataset.key; state.open.stacks[k] = !state.open.stacks[k]; render(); }
+  else if (a === 'stack-act') { stackAction(el.dataset.key, el.dataset.a); render(); }
+  else if (a === 'stack-confirm-stop') confirmBox('Stop stack', `Stop every service in <b>${esc(el.dataset.key)}</b>?`, 'Stop stack', () => { stackAction(el.dataset.key, 'stop'); render(); }, true);
+  else if (a === 'stack-confirm-update') confirmBox('Update stack', `Runs <span class="mono">docker compose pull &amp;&amp; docker compose up -d</span> in the stack's working directory on the host.`, 'Update stack', () => { stackAction(el.dataset.key, 'update'); render(); });
+  else if (a === 'cfilter') { state.filters.cstate = el.dataset.v; render(); }
+  else if (a === 'ifilter') { state.filters.incident = el.dataset.v; render(); }
+  else if (a === 'ack') { const i = state.incidents.find(x => x.id === id); i.state = 'resolved'; i.opened += ' (resolved manually)'; toast(id + ' resolved'); render(); }
+  else if (a === 'retry') { toast('Retrying SSH to ' + id + '... still unreachable (demo)'); }
+  else if (a === 'add-host') addHostModal();
+  else if (a === 'copy-key') { try { navigator.clipboard.writeText($('pk').textContent); } catch (_) {} toast('Public key copied'); }
+  else if (a === 'test-conn') testConn();
+  else if (a === 'save-host') {
+    const n = $('h-name').value.trim() || 'new-host';
+    state.hosts.push({ id: n, name: n, ip: $('h-addr').value.trim() || '10.0.0.20', orch: 'docker', status: 'online', polled: 'just now', ver: '27.3.1', compose: 'v2', cpu: 5, mem: 20 });
+    closeModal(); toast(`Host ${n} added. First poll running.`); location.hash = '#/hosts'; render();
+  }
+  else if (a === 'slack-test') toast('Test message sent to Slack (demo)');
+  else if (a === 'save-settings') {
+    const g = k => parseInt($(k).value, 10);
+    if (g('loopN') > 0) state.cfg.loopN = g('loopN'); if (g('loopMin') > 0) state.cfg.loopMin = g('loopMin'); if (g('remind') > 0) state.cfg.remind = g('remind');
+    toast('Settings saved (demo)'); render();
+  }
+});
+document.addEventListener('change', e => {
+  if (e.target.dataset.rule) state.cfg.rules[e.target.dataset.rule] = e.target.checked;
+  if (e.target.id === 'nc-pull') setContainerPreview();
+  if (e.target.matches('[data-mr]')) setContainerPreview();
+  if (e.target.id === 'nc-src') { cSource = e.target.value === 'folder' ? 'folder' : 'git'; newContainerModal('dockerfile'); }
+  if (e.target.id === 'nc-dfmode') { cDockerfile = e.target.value === 'paste' ? 'paste' : 'inside'; newContainerModal('dockerfile'); }
+  if (e.target.id === 's-file' && e.target.files && e.target.files[0]) {
+    const file = e.target.files[0];
+    if (file.size > 256 * 1024) { toast('File is larger than 256 KB'); return; }
+    file.text().then(t => { if ($('s-compose')) $('s-compose').value = t; toast('Loaded ' + file.name); });
+  }
+});
+document.addEventListener('input', e => {
+  if (['nc-image', 'nc-name', 'nc-port', 'nc-restart', 'nc-pull'].includes(e.target.id)) setContainerPreview();
+  if (e.target.matches('[data-mh],[data-mc],[data-mr]')) setContainerPreview();
+  if (['nc-tag', 'nc-bdir', 'nc-git', 'nc-ref', 'nc-sub'].includes(e.target.id)) refreshBuildPreview();
+  if (e.target.id === 'q') { state.filters.q = e.target.value; if (route().page !== 'containers') { location.hash = '#/containers'; setTimeout(() => { const q = $('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 0); } else { const pos = e.target.selectionStart; render(); const q = $('q'); q.focus(); q.setSelectionRange(pos, pos); } }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if ($('modal').classList.contains('open')) closeModal(); else closePanel(); }
+  if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $('q').focus(); }
+});
+window.addEventListener('hashchange', () => { closePanel(); render(); $('content').scrollTop = 0; });
+
+/* ---------- init ---------- */
+(function init() {
+  let t = null; try { t = localStorage.getItem('cm-theme'); } catch (_) {}
+  if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  render();
+})();
+</script>
+</body>
+</html>

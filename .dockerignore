@@ -1,0 +1,17 @@
+**/node_modules
+**/dist
+api/test
+demo
+site
+PLAN.md
+docker-compose.yml
+.git
+README.md
+LICENSE
+scripts
+secrets
+data
+.env
+.env.*
+.gitignore
+AGENTS.md
