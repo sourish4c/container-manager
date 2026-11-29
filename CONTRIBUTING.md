@@ -23,7 +23,9 @@ cd web && npm run dev
 ```
 
 The full deployment shape (one image, secrets, `docker compose up -d --build`) is in the
-[README](README.md).
+[README](README.md). Two compose files ship on purpose: `docker-compose.yml` builds from source,
+`docker-compose.ghcr.yml` pulls the published image. They must keep the same hardening, secrets and
+environment - `api/test/compose.test.ts` fails otherwise, so add a setting to both or to neither.
 
 ## Before you open a pull request
 

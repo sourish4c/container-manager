@@ -6,7 +6,7 @@ follow when something needs attention.
 
 | Guide | What it answers |
 |---|---|
-| [Deploying](../DEPLOY.md) | Prerequisites, install, first host, verification, upgrade, rollback, troubleshooting, the API path |
+| [Deploying](../DEPLOY.md) | Prerequisites, install (published image or from source), first host, verification, upgrade, rollback, troubleshooting, the API path |
 | [Hosts](hosts.md) | Adding a machine that has no Docker, editing a host, resetting its key, cleaning up junk |
 | [Stacks and containers](containers-and-stacks.md) | The Compose editor and its history, deploying a new stack, creating a single container, notes |
 | [Image updates](updates.md) | How the registry comparison works, what the badges mean, what the update buttons do |

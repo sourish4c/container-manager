@@ -35,28 +35,29 @@ is not installed. Do not install packages unless you were asked to.
 
 ## 2. Install
 
-Choose **A** (build from source, the supported path) or **B** (published image).
+Choose **A** (the published image, no build) or **B** (build from source, for code you changed).
 
-### A. Build from source
+### A. Published image
 
 ```bash
-git clone https://github.com/sourish4c/container-manager.git
-cd container-manager
-git log -1 --format='%h %cs'                 # the commit and date go into the footer
-scripts/init-secrets.sh                      # creates secrets/: encryption key, session secret, admin password, SSH keypair
-docker compose up -d --build                 # first build takes 2-4 minutes
+mkdir container-manager && cd container-manager
+curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/docker-compose.ghcr.yml
+curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/scripts/init-secrets.sh
+bash init-secrets.sh                      # creates secrets/: encryption key, session secret, admin password, SSH keypair
+docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-### B. Published image
+Pin a release with `CM_TAG=0.24.1` in front of that last command. `docker compose -f docker-compose.ghcr.yml pull`
+re-fetches the image without touching the data directory.
+
+### B. Build from source
 
 ```bash
 git clone https://github.com/sourish4c/container-manager.git
 cd container-manager
+git log -1 --format='%h %cs'              # the commit and date go into the footer
 scripts/init-secrets.sh
-docker pull ghcr.io/sourish4c/container-manager:latest
-# set the image in docker-compose.yml to ghcr.io/sourish4c/container-manager:latest, drop the "build:" block,
-# then:
-docker compose up -d
+docker compose up -d --build              # first build takes 2-4 minutes
 ```
 
 `scripts/init-secrets.sh` is safe to re-run: it keeps existing files. It writes `secrets/encryption_key`,
@@ -126,7 +127,7 @@ cat secrets/id_ed25519.pub              # append it to ~/.ssh/authorized_keys on
 | Health | `curl -s $BASE/api/health` | `{"ok":true}` |
 | Auth is on | `curl -s -o /dev/null -w '%{http_code}' $BASE/api/state` | `401` |
 | Version | `curl -s -b /tmp/cm.jar $BASE/api/version` | `build.version` equals `version` in `api/package.json`, `build.commit` matches the deployed code |
-| Container | `docker compose ps` | `running`, `healthy` |
+| Container | `docker compose ps` (add `-f docker-compose.ghcr.yml` for path A) | `running`, `healthy` |
 | Host polled | `/api/state` | the new host is `online` with its containers (about 20 s) |
 | Persistence | `docker compose restart`, then `curl -s -b /tmp/cm.jar $BASE/api/state` | the host is still there |
 

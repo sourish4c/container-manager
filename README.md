@@ -197,27 +197,44 @@ flowchart LR
 
 ## Quick start
 
+The published image is multi-arch (linux/amd64 and linux/arm64) and needs no build:
+
 ```bash
-git clone https://github.com/sourish4c/container-manager.git
-cd container-manager
+mkdir container-manager && cd container-manager
 
-# 1. Generate secrets: encryption key, session secret, admin password, SSH keypair
-scripts/init-secrets.sh
+# 1. Fetch the compose file and the secret generator (encryption key, session secret, admin password, SSH keypair)
+curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/docker-compose.ghcr.yml
+curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/scripts/init-secrets.sh
+bash init-secrets.sh
 
-# 2. Build and start
-docker compose up -d --build
+# 2. Pull and start
+docker compose -f docker-compose.ghcr.yml up -d
 
 # 3. Open http://localhost:3100 and sign in with the password in secrets/admin_password
 ```
 
-The container runs as uid 1000. If your user has a different uid, make `secrets/*` readable and `data/`
-writable by uid 1000 (`sudo chown -R 1000:1000 data` and `sudo chown 1000:1000 secrets/*`).
+Pin a release with `CM_TAG=0.24.1 docker compose -f docker-compose.ghcr.yml up -d`. The container runs as
+uid 1000: if your user has a different uid, make `secrets/*` readable and `data/` writable by uid 1000
+(`sudo chown -R 1000:1000 data` and `sudo chown 1000:1000 secrets/*`).
+
+`docker-compose.ghcr.yml` and `docker-compose.yml` carry the same hardening (read-only root, `cap_drop: ALL`,
+384 MB memory limit, the five secrets); a test fails if they drift.
+
+### Build from source
+
+Use this for a local build or to run code you have changed:
+
+```bash
+git clone https://github.com/sourish4c/container-manager.git
+cd container-manager
+scripts/init-secrets.sh
+docker compose up -d --build
+```
 
 The first build takes a few minutes; `docker compose logs -f` shows progress. [DEPLOY.md](DEPLOY.md) has
-the same flow with the checks to run at each step, the headless API path, the upgrade and rollback
-procedure and a troubleshooting table. Prefer a prebuilt image? `docker pull
-ghcr.io/sourish4c/container-manager:latest` and point `docker-compose.yml` at it, or skip straight to the
-[demo](https://sourish4c.github.io/container-manager/demo/).
+either path with the checks to run at each step, the headless API path, the upgrade and rollback procedure
+and a troubleshooting table. Just want to look? The [demo](https://sourish4c.github.io/container-manager/demo/)
+runs the real interface on synthetic data with no backend.
 
 ### Add your first host
 
