@@ -71,8 +71,21 @@ audit trail. The full detail for each of these is one click away in [Documentati
 - Global search (`/`) across Docker containers, Kubernetes workloads and pods by name, image, stack,
   namespace or host.
 - Host tags, and host/tag/status filters that are kept in the URL, so a filtered view can be bookmarked.
-- 7 days of CPU and memory history per container and per host, with 1h, 6h, 24h and 7d ranges.
+- 7 days of history with 1h, 6h, 24h and 7d ranges: CPU and memory per container, load and memory per host
+  (load is the 1-minute load average divided by cores).
 - Footer with the version, commit and build date, and an *Update available* dot driven by `CM_UPDATE_URL`.
+
+**Overview dashboard**
+
+- **Needs attention**: one list of everything not fine right now (unreachable hosts, stopped or unhealthy
+  containers, down stacks, failing workloads, nodes not ready), worst first, each linking to the page that
+  fixes it. Containers inside an unhealthy stack are folded into the stack.
+- Clickable stat cards (Docker hosts and Kubernetes clusters counted separately, so they match their pages),
+  an **Image updates** card with *Check for updates*, **Top resource users**, a **Restarts** leaderboard, a
+  **Fleet trend** chart, per-host disk and 7-day uptime, a strip of active mutes, and quick actions
+  (Add host, Add cluster, Poll all).
+- Update rows lead to the page that applies the update: a container in a Compose project opens Stacks with
+  that stack focused and the host filtered, a container outside Compose opens Containers filtered to its host.
 
 **Managing containers and stacks**
 
@@ -92,7 +105,8 @@ audit trail. The full detail for each of these is one click away in [Documentati
 - **Clean up** dangling images, build cache, stopped containers and unused volumes on a host, or failed
   pods, old ReplicaSets and unused node images on a cluster, with everything in use protected
   ([clean-up](docs/hosts.md#cleaning-up-docker-hosts)).
-- **Notes** with tags and pinning, attached to a container or a pod, or kept global
+- **Notes** with tags and pinning, attached to a stack, a workload, a host or a standalone container, or kept
+  global. They follow the stack or the workload, so a recreate or a rollout does not lose them
   ([notes](docs/containers-and-stacks.md#notes)).
 
 **Kubernetes**
@@ -124,6 +138,11 @@ audit trail. The full detail for each of these is one click away in [Documentati
 - **Audit log** with actor, category, host, date range, free-text search and CSV export
   ([audit view](docs/access.md#audit-view)).
 - Full **HTTP API** - the UI is a client of it ([API reference](docs/api.md)).
+
+**Interface**
+
+- Live updates over Server-Sent Events, light and dark theme, a collapsible sidebar, and an in-app **Help**
+  page with the user guide, the REST reference and curl examples.
 
 **Data and views**
 
