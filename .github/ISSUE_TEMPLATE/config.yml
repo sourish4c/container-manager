@@ -1,0 +1,9 @@
+# Ask questions in Discussions rather than as issues, and keep security reports private.
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/sourish4c/container-manager/discussions
+    about: Ask in Discussions before opening an issue.
+  - name: Report a security problem
+    url: https://github.com/sourish4c/container-manager/security/advisories/new
+    about: Please report vulnerabilities privately, not as a public issue.
