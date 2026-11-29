@@ -444,15 +444,22 @@ const SECTIONS = [
 function SectionNav({ items }: { items: readonly (readonly [string, string])[] }) {
   const [active, setActive] = useState(items[0][0]);
   useEffect(() => {
-    const scroller = document.querySelector('.content');
-    const targets = items.map(([id]) => document.getElementById(`s-${id}`)).filter((e): e is HTMLElement => !!e);
-    if (!scroller || !targets.length) return;
-    const io = new IntersectionObserver(entries => {
-      const visible = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (visible) setActive(visible.target.id.replace(/^s-/, ''));
-    }, { root: scroller, rootMargin: '0px 0px -70% 0px', threshold: 0 });
-    targets.forEach(t => io.observe(t));
-    return () => io.disconnect();
+    const scroller = document.querySelector('.content') as HTMLElement | null;
+    if (!scroller) return;
+    // Measure against the scroller rather than using an observer: a scroll can leave several sections behind
+    // at once, and the observer only reports the ones that changed.
+    const pick = () => {
+      const top = scroller.getBoundingClientRect().top;
+      let current = items[0][0];
+      for (const [id] of items) {
+        const el = document.getElementById(`s-${id}`);
+        if (el && el.getBoundingClientRect().top - top <= 90) current = id;
+      }
+      setActive(current);
+    };
+    pick();
+    scroller.addEventListener('scroll', pick, { passive: true });
+    return () => scroller.removeEventListener('scroll', pick);
   }, [items]);
   return (
     <nav className="sec-nav" aria-label="Settings sections">

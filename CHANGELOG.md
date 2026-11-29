@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.1
+
+Two fixes found while checking 0.25.0 on a live instance:
+
+- The section bar marked the wrong section after a long scroll or a click on a chip: it now measures each
+  section against the scroll position instead of relying on an observer, which only reports what changed.
+- The About card repeated its own "About" title under the section heading, and carried an API reference row
+  the design left out. Both are gone; the status badge keeps its place in the header.
+
 ## 0.25.0
 
 Settings, reorganised, and an About card that says where the project lives.

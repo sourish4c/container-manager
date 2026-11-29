@@ -37,7 +37,7 @@ export function AboutCard() {
       </div>
     : null);
   return (
-    <div className="card"><div className="card-h"><h2>About</h2><div className="spacer" />
+    <div className="card"><div className="card-h"><div className="spacer" />
       {v?.updateAvailable ? <span className="badge amber">update available</span> : v?.enabled ? <span className="badge green">on the latest release</span> : null}
     </div><div className="card-b">
       {!v ? <span className="muted">Loading...</span> : <>
@@ -62,7 +62,6 @@ export function AboutCard() {
             {link('Repository', l.repo, 'GitHub')}
             {link('Website', l.site, 'Project site')}
             {link('Documentation', l.docs, 'Guides and runbook')}
-            {link('API reference', l.api, 'Reference')}
             {link('Container image', l.image?.startsWith('ghcr.io') ? `https://github.com/${l.repo.replace('https://github.com/', '')}/pkgs/container/${l.repo.split('/').pop()}` : null, l.image ?? '')}
             {link('Security policy', l.security, 'How to report')}
           </div>
