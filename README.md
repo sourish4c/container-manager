@@ -29,23 +29,23 @@ installed on the hosts it manages. It only needs SSH access to them.
 
 <details><summary>More screenshots</summary>
 
-![Hosts page with disk, uptime and polling status per host](docs/hosts-light.png)
+<img src="docs/hosts-light.png" alt="Hosts page with disk, uptime and polling status per host" width="922" height="620" loading="lazy">
 
-![Stacks page with services, volumes and published ports](docs/stacks-light.png)
+<img src="docs/stacks-light.png" alt="Stacks page with services, volumes and published ports" width="922" height="490" loading="lazy">
 
-![Containers page with state, health, host and image per container](docs/containers-light.png)
+<img src="docs/containers-light.png" alt="Containers page with state, health, host and image per container" width="922" height="490" loading="lazy">
 
-![Networks page with driver, subnet and attached containers](docs/networks-light.png)
+<img src="docs/networks-light.png" alt="Networks page with driver, subnet and attached containers" width="922" height="486" loading="lazy">
 
-![Ports map with conflict detection](docs/ports-light.png)
+<img src="docs/ports-light.png" alt="Ports map with conflict detection" width="922" height="490" loading="lazy">
 
-![Clusters page with nodes, workloads and resource use](docs/clusters-light.png)
+<img src="docs/clusters-light.png" alt="Clusters page with nodes, workloads and resource use" width="922" height="620" loading="lazy">
 
-![Workloads page grouped by namespace, with pods and rollout actions](docs/workloads-light.png)
+<img src="docs/workloads-light.png" alt="Workloads page grouped by namespace, with pods and rollout actions" width="922" height="490" loading="lazy">
 
-![Audit log filtered by category](docs/audit-light.png)
+<img src="docs/audit-light.png" alt="Audit log filtered by category" width="922" height="481" loading="lazy">
 
-![Overview page, dark theme](docs/overview-dark.png)
+<img src="docs/overview-dark.png" alt="Overview page, dark theme" width="922" height="490" loading="lazy">
 
 </details>
 

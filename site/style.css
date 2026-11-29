@@ -269,3 +269,16 @@ footer { margin-top: 84px; border-top: 1px solid var(--border); background: var(
 }
 .agent .copy:hover { background: rgba(255,255,255,.18); }
 .agent .links { margin: 0; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 14px; }
+
+/* ---- 404 ---- */
+.notfound { padding: 84px 0 40px; }
+.notfound-code {
+  margin: 0 0 6px; font: 700 13px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .16em; color: var(--accent);
+}
+.notfound h1 { margin: 0 0 14px; max-width: 22ch; font-size: clamp(30px, 4.2vw, 44px); letter-spacing: -.025em; }
+.notfound .lede { margin: 0 0 6px; max-width: 60ch; }
+.notfound .cta { justify-content: flex-start; margin: 26px 0 10px; }
+.notfound-links { margin: 28px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 14.5px; }
+.notfound-links a { color: var(--muted); border-bottom: 1px solid var(--border-strong); padding-bottom: 1px; }
+.notfound-links a:hover { color: var(--text); text-decoration: none; }

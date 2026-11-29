@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 // The project page is published from a GitHub Pages subpath (/container-manager/), so a single absolute URL
 // breaks it: "./style.css" resolves, "/style.css" does not. These are the only rules the static page has.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PAGES = ['index.html', 'api.html'].map(f => ({ file: f, html: readFileSync(join(root, 'site', f), 'utf8') }));
+const PAGES = ['index.html', 'api.html', '404.html'].map(f => ({ file: f, html: readFileSync(join(root, 'site', f), 'utf8') }));
 const SITE = join(root, 'site');
 const SITE_URL = 'https://sourish4c.github.io/container-manager';
 const staticFile = (name: string) => readFileSync(join(SITE, name), 'utf8');
@@ -55,7 +55,8 @@ describe('project page', () => {
 
   it('lists exactly the published pages in the sitemap, under the Pages URL', () => {
     const locs = [...staticFile('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-    expect(locs.length).toBe(3);
+    expect(locs.length).toBe(3);          // the 404 page is deliberately absent
+    expect(locs.filter(l => l.includes('404'))).toEqual([]);
     expect(locs.filter(l => !l.startsWith(`${SITE_URL}/`))).toEqual([]);
     for (const loc of locs) {
       const path = loc.slice(SITE_URL.length + 1);
@@ -78,6 +79,15 @@ describe('project page', () => {
     expect(llms).not.toMatch(/\bv?\d+\.\d+\.\d+\b/);
   });
 
+  it('defers the screenshot images below the fold', () => {
+    // GitHub renders raw <img> in markdown, so the nine collapsed screenshots can carry loading="lazy";
+    // the first one is the page's hero and must stay eager.
+    const readme = readFileSync(join(root, 'README.md'), 'utf8');
+    const collapsed = readme.split('<details>')[1] ?? '';
+    expect((collapsed.match(/loading="lazy"/g) ?? []).length).toBe(9);
+    expect(readme.split('<details>')[0]).not.toContain('loading="lazy"');
+  });
+
   it('carries a parseable SoftwareApplication record and a 1200x630 share card', () => {
     const jsonLd = PAGES.find(p => p.file === 'index.html')!.html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     expect(jsonLd).not.toBeNull();
@@ -85,10 +95,19 @@ describe('project page', () => {
     expect(data['@type']).toBe('SoftwareApplication');
     expect(data.license).toContain('MIT');
     expect(data.codeRepository).toBe('https://github.com/sourish4c/container-manager');
-    for (const page of PAGES) {
+    // the 404 page is noindex and carries no share card on purpose
+    for (const page of PAGES.filter(p => p.file !== '404.html')) {
       expect(page.html).toContain(`content="${SITE_URL}/og.png"`);
       expect(page.html).toContain('<meta property="og:image:width" content="1200">');
     }
+  });
+
+  it('serves a 404 page that keeps the reader on the site', () => {
+    const page = PAGES.find(p => p.file === '404.html')!.html;
+    expect(page).toContain('<meta name="robots" content="noindex">');
+    expect(page).toContain('href="./"');
+    expect(page).toContain('./demo/');
+    expect(page).toContain('./api.html');
   });
 
   it('documents every endpoint in docs/api.md on the API page', () => {
