@@ -13,6 +13,26 @@ const staticFile = (name: string) => readFileSync(join(SITE, name), 'utf8');
 const html = PAGES.map(p => p.html).join('\n');
 const refs = [...html.matchAll(/(?:href|src)="([^"]+)"/g)].map(m => m[1]);
 
+describe('documentation accuracy', () => {
+  const readme = readFileSync(join(root, 'README.md'), 'utf8');
+  const docs = ['docs/hosts.md', 'docs/containers-and-stacks.md', 'docs/updates.md', 'docs/kubernetes.md',
+    'docs/alerts.md', 'docs/access.md', 'docs/data.md', 'docs/map.md', 'docs/api.md', 'docs/security.md'].map(f => readFileSync(join(root, f), 'utf8')).join('\n');
+
+  it('describes the note scopes the API actually accepts', async () => {
+    // The single-file README said "container or a pod" for a year after pod stopped being a scope (v0.18.1).
+    const { NOTE_SCOPES } = await import('../src/notes.js');
+    expect(readme).toContain('a stack, a workload, a host or a standalone container');
+    expect(readme).not.toMatch(/attached to a container or a pod/i);
+    for (const scope of NOTE_SCOPES) expect(docs).toContain(scope);
+  });
+
+  it('does not call the host history chart CPU', () => {
+    // The host page plots load average and memory; only the container and cluster charts are CPU.
+    expect(readme).not.toMatch(/CPU and memory history per container and per host/);
+    expect(readme).toMatch(/load and memory per host/i);
+  });
+});
+
 describe('project page', () => {
   it('uses only relative asset URLs, so it works under a subpath', () => {
     expect(refs.filter(r => r.startsWith('/'))).toEqual([]);

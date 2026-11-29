@@ -36,3 +36,7 @@ You tick what you want, review a summary and confirm. The removal runs as a back
 Safety rules: an image or volume used by any container, even a stopped one, is never offered, so a stopped stack is untouched. The server re-scans right before removing and only removes items that are still junk, whatever the browser sent. Nothing is forced (`docker rm`, `rmi` and `volume rm` without `-f`), so Docker itself refuses anything that became busy. Containers are removed without `-v`, so their anonymous volumes appear as volumes on the next scan instead of vanishing. Kubernetes nodes are not included. Image sizes are what Docker reports; images share layers, so the space actually freed can be lower. In a real run on a homelab host the window showed up to 15.4 GB for the pre-ticked items and the host's disk use dropped by 6.4 GB (59% to 46%): the result always reports the measured change, not the estimate.
 
 Related: [Requirements](../README.md#requirements), [Adding your first host](../README.md#add-your-first-host).
+
+The host page also breaks down what Docker itself uses - images, containers, volumes and build cache - and
+what of that is reclaimable, read from `docker system df` every 10 minutes. Nothing is removed automatically:
+the clean-up below is the only thing that deletes anything.
