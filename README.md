@@ -241,6 +241,10 @@ uid 1000: if your user has a different uid, make `secrets/*` readable and `data/
 `docker-compose.ghcr.yml` and `docker-compose.yml` carry the same hardening (read-only root, `cap_drop: ALL`,
 384 MB memory limit, the five secrets); a test fails if they drift.
 
+Release assets are signed: every release carries a `SHA256SUMS` with a keyless signature from the release
+workflow and a provenance attestation per asset. [SECURITY.md](SECURITY.md#verifying-a-release) has the two
+commands that check them.
+
 ### Build from source
 
 Use this for a local build or to run code you have changed:
