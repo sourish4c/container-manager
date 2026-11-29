@@ -30,6 +30,7 @@
       <a href="#screenshots">Screenshots</a>
       <a href="#install">Install</a>
       <a href="./demo/">Demo</a>
+      <a href="./api.html">API</a>
       <a href="https://github.com/sourish4c/container-manager#readme">Docs</a>
     </nav>
     <div class="nav-right">
@@ -151,6 +152,8 @@ scripts/init-secrets.sh</code></pre>
           </li>
         </ol>
       </div>
+
+
       <aside class="try">
         <h3>Try it without installing</h3>
         <p>The demo is the real interface with made-up data: no backend, no account, nothing to clean up afterwards.</p>
@@ -161,6 +164,25 @@ scripts/init-secrets.sh</code></pre>
           <li>Audit log, notes and the API help</li>
         </ul>
       </aside>
+
+    <div class="agent">
+      <h3>Or hand it to an AI agent <span class="tag">DEPLOY.md</span></h3>
+      <p>
+        <a href="https://github.com/sourish4c/container-manager/blob/main/DEPLOY.md">DEPLOY.md</a> is written to
+        be executed, not just read: the preconditions with the answer to expect, the install, the API path for
+        a machine with no browser, a verification table, upgrade and rollback, a troubleshooting table and the
+        rules an agent must not break. Paste this into your agent and it has everything it needs.
+      </p>
+      <div class="prompt" id="agent-prompt">Read https://github.com/sourish4c/container-manager/blob/main/DEPLOY.md
+and follow it to deploy Container Manager on this machine.
+Stop and ask me if a precondition fails. Do not print any password,
+key or token into the chat, and do not prune anything on a host you manage.</div>
+      <p class="links">
+        <button class="btn secondary sm" id="copy-prompt" type="button">Copy the instruction</button>
+        <a href="https://github.com/sourish4c/container-manager/blob/main/DEPLOY.md">Open DEPLOY.md</a>
+      </p>
+    </div>
+
     </div>
   </section>
 
@@ -192,6 +214,7 @@ scripts/init-secrets.sh</code></pre>
       <li><a href="https://github.com/sourish4c/container-manager#readme"><strong>README</strong><span>What it does, how it is configured, and what it does not do</span></a></li>
       <li><a href="https://github.com/sourish4c/container-manager/blob/main/CHANGELOG.md"><strong>Changelog</strong><span>Every release, newest first</span></a></li>
       <li><a href="https://github.com/sourish4c/container-manager/tree/main/docs"><strong>Feature guides</strong><span>One document per task: hosts, stacks, updates, Kubernetes, alerts, access, backups, API</span></a></li>
+      <li><a href="./api.html"><strong>HTTP API</strong><span>Every endpoint, authentication with a session or a token, curl examples</span></a></li>
       <li><a href="https://github.com/sourish4c/container-manager/blob/main/CONTRIBUTING.md"><strong>Contributing</strong><span>Set up a development copy, the four checks, the house rules</span></a></li>
       <li><a href="https://github.com/sourish4c/container-manager/blob/main/DEPLOY.md"><strong>Deployment runbook</strong><span>Prerequisites, install, verification, upgrade, rollback, troubleshooting</span></a></li>
       <li><a href="https://github.com/sourish4c/container-manager/blob/main/SECURITY.md"><strong>Security</strong><span>Supported versions, the deployment model, private reporting</span></a></li>
@@ -217,6 +240,33 @@ scripts/init-secrets.sh</code></pre>
 </footer>
 
 <script>
+  // Copy the agent instruction. navigator.clipboard is undefined over plain http, so fall back to a
+  // hidden textarea - the same rule the app's copyText() follows.
+  (function () {
+    var button = document.getElementById('copy-prompt');
+    if (!button) return;
+    function copyText(text) {
+      if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+      var area = document.createElement('textarea');
+      area.value = text; area.setAttribute('readonly', '');
+      area.style.cssText = 'position:fixed;top:-1000px;left:-1000px';
+      document.body.appendChild(area); area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(area);
+      return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+    }
+    button.addEventListener('click', function () {
+      var text = document.getElementById('agent-prompt').textContent.trim();
+      copyText(text).then(function () {
+        button.textContent = 'Copied';
+        setTimeout(function () { button.textContent = 'Copy the instruction'; }, 1600);
+      }, function () {
+        button.textContent = 'Select the text above';
+      });
+    });
+  })();
+
   // Theme: follow the system unless the reader picked one. No other behaviour depends on this script.
   (function () {
     var KEY = 'cm-site-theme', root = document.documentElement, saved = null;
