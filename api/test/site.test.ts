@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 // The project page is published from a GitHub Pages subpath (/container-manager/), so a single absolute URL
 // breaks it: "./style.css" resolves, "/style.css" does not. These are the only rules the static page has.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const html = readFileSync(join(root, 'site/index.html'), 'utf8');
+const PAGES = ['index.html', 'api.html'].map(f => ({ file: f, html: readFileSync(join(root, 'site', f), 'utf8') }));
+const html = PAGES.map(p => p.html).join('\n');
 const refs = [...html.matchAll(/(?:href|src)="([^"]+)"/g)].map(m => m[1]);
 
 describe('project page', () => {
@@ -27,5 +28,18 @@ describe('project page', () => {
 
   it('carries none of the private host names the public tree must not contain', () => {
     expect(html).not.toMatch(/casaos|alexi|claw-vm|bedatos|192\.168\.1\.|188\.40\./i);
+  });
+
+  it('documents every endpoint in docs/api.md on the API page', () => {
+    // The page is hand-written HTML and the guide is markdown, so the endpoint table is the part that
+    // silently drifts. One path missing from the page fails the build.
+    const guide = readFileSync(join(root, 'docs/api.md'), 'utf8');
+    const paths = new Set(
+      [...guide.matchAll(/\`(?:GET|POST|PUT|PATCH|DELETE|HEAD)\s+(\/api\/[^ \`,]+)/g)].map(m => m[1]),
+    );
+    expect(paths.size).toBeGreaterThan(40);
+    const page = PAGES.find(p => p.file === 'api.html')!.html;
+    const missing = [...paths].filter(p => !page.includes(p));
+    expect(missing).toEqual([]);
   });
 });

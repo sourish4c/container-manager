@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container Manager HTTP API reference — endpoints, authentication, examples</title>
+<meta name="description" content="The complete JSON API of Container Manager: session login with a CSRF header or a scoped Bearer token, every endpoint with its purpose, the error format and curl examples for hosts, containers, stacks and Kubernetes workloads.">
+<link rel="canonical" href="https://sourish4c.github.io/container-manager/api.html">
+<meta name="theme-color" content="#0f1226">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Container Manager">
+<meta property="og:title" content="Container Manager HTTP API reference">
+<meta property="og:description" content="Every endpoint of the Container Manager JSON API, with authentication, error handling and curl examples.">
+<meta property="og:url" content="https://sourish4c.github.io/container-manager/api.html">
+<meta property="og:image" content="https://sourish4c.github.io/container-manager/docs/overview-dark.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="brand-mark"><rect x="2" y="3.5" width="20" height="6" rx="2"/><rect x="2" y="14.5" width="20" height="6" rx="2" opacity=".45"/><circle cx="6.5" cy="6.5" r="1.4" class="dot"/><circle cx="6.5" cy="17.5" r="1.4" class="dot"/></svg>
+      Container Manager
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="./#features">Features</a>
+      <a href="./#screenshots">Screenshots</a>
+      <a href="./#install">Install</a>
+      <a href="./demo/">Demo</a>
+      <a href="./api.html" aria-current="page">API</a>
+      <a href="https://github.com/sourish4c/container-manager#readme">Docs</a>
+    </nav>
+    <div class="nav-right">
+      <button id="theme" class="ghost-btn" type="button" aria-label="Switch theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z" fill="currentColor"/></svg>
+      </button>
+      <a class="btn sm" href="https://github.com/sourish4c/container-manager">
+        <svg viewBox="0 0 16 16" aria-hidden="true" class="ico"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.34c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.18-.89-1.18-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.23 1.88.87 2.34.67.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap api-page">
+  <h1>HTTP API</h1>
+  <p class="lede api-lede">
+    The web interface is a client of this JSON API, so anything you can do in the page a script can do
+    too: list hosts and containers, start and stop them, run a compose redeploy, check for image updates,
+    read the audit log. Everything is served from the same origin as the UI, under <code>/api</code>.
+  </p>
+  <p class="band-lede">
+    This is the reference for the interface. The same list, with the parameters, is in
+    <a href="https://github.com/sourish4c/container-manager/blob/main/docs/api.md">docs/api.md</a>, and the
+    running instance has an <strong>API &amp; Help</strong> page at <code>/#/help</code> with the endpoint
+    list and ready-made curl commands.
+  </p>
+
+  <section class="api-block">
+    <h2>Authentication</h2>
+    <div class="api-cols">
+      <div class="card">
+        <h3>Session cookie (the UI)</h3>
+        <p><code>POST /api/login</code> with <code>{"password": "..."}</code> sets an HttpOnly session cookie.
+        Every non-GET request also needs the header <code>x-cm-csrf: 1</code>, which is what keeps a
+        cross-site form from acting on your behalf.</p>
+<pre><code>curl -s -c jar -H 'content-type: application/json' -H 'x-cm-csrf: 1' \
+  -d '{"password":"..."}' http://localhost:3100/api/login
+curl -s -b jar -H 'content-type: application/json' -H 'x-cm-csrf: 1' \
+  -d '{"name":"host-01","address":"10.0.0.11","sshUser":"ubuntu","authMethod":"sharedKey"}' \
+  http://localhost:3100/api/hosts</code></pre>
+      </div>
+      <div class="card">
+        <h3>API token (scripts and CI)</h3>
+        <p><strong>Settings, API tokens</strong> issues a token <code>cmt_...</code> with a scope and an
+        optional expiry. Send it as <code>Authorization: Bearer cmt_...</code> - no cookie, no CSRF header.
+        A <code>read</code> token is limited to GET and HEAD; a <code>write</code> token can act, but never
+        reach the session-only endpoints (terminals, backups, credential changes, token management).</p>
+<pre><code>curl -s -H "Authorization: Bearer $CM_TOKEN" \
+  http://localhost:3100/api/state</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="api-block">
+    <h2>Errors and limits</h2>
+    <ul class="api-list">
+      <li>Failures answer <code>{"error": "what went wrong"}</code> with a status: <code>400</code> for a
+        rejected value, <code>401</code> unauthenticated, <code>403</code> refused for this token,
+        <code>404</code> not found, <code>409</code> a conflict (a name already in use), <code>429</code>
+        rate limited, <code>502</code> the host or cluster did not cooperate, <code>504</code> a timeout.</li>
+      <li>Login and token failures are rate limited per IP. Do not retry a <code>429</code> in a tight loop.</li>
+      <li>Long actions accept <code>"async": true</code> and answer <code>202 {"jobId": "..."}</code>;
+        poll <code>GET /api/jobs/:id</code> for the steps and the output, or listen to
+        <code>GET /api/stream</code> (Server-Sent Events) to know when to refetch.</li>
+      <li>The API is not versioned and may change between releases; the changelog says what changed.</li>
+    </ul>
+  </section>
+
+  <section class="api-block">
+    <h2 id="endpoints">Endpoints</h2>
+    <p class="band-lede">Grouped as they appear in <code>docs/api.md</code>. Paths below <code>/api</code>
+      are relative to the address you reach the app on.</p>
+    <div class="api-table-wrap">
+      <table class="api-table">
+        <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
+        <tbody>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/health</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/session</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/login</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/logout</code></span></td><td>Health (open, no login), session state, and the cookie-session login and logout</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/state</code></span></td><td>Hosts, containers (with update status), stacks, open incident count</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/hosts/test</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/hosts</code></span> <span class="ep"><span class="verb v-put">PUT</span><code>/api/hosts/:id</code></span> <span class="ep"><span class="verb v-delete">DELETE</span><code>/api/hosts/:id</code></span></td><td>Test, add, edit and remove hosts</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/hosts/onboard</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/hosts/onboard/:jobId</code></span></td><td>Install Docker on a new host (job with live log) or write `~/add-host.sh`</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/onboard/:hostId</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/hosts/:id/refresh</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/ssh/publickey</code></span></td><td>Callback the generated setup script uses (`x-onboard-token`), poll a host now, and the shared SSH public key shown by the Add-host dialog</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/overview</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/history/fleet?range=</code></span></td><td>Dashboard extras: crash counts and uptime, fleet CPU and memory trend</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/kube</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/kube/:host</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/kube/:host/workloads/:ns/:kind/:name/action</code></span> <span class="ep"><span class="verb v-delete">DELETE</span><code>/api/kube/:host/pods/:ns/:pod</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/kube/:host/pods/:ns/:pod/logs</code></span></td><td>Cluster snapshot, restart or scale a workload, delete a pod, pod logs</td></tr>
+      <tr><td class="eps"><span class="ep"><code>GET/PUT /api/stacks/:host/:name/compose</code></span></td><td>Read and edit (`validate`, `save`, `redeploy`) a stack&#x27;s compose files; add `&quot;async&quot;: true` to a redeploy to get `202 {jobId}` and follow it in the progress window</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/hosts/:id/reset-key</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/hosts/:id/history</code></span></td><td>Reset the pinned SSH key, host load and memory history</td></tr>
+      <tr><td class="eps"><span class="ep"><code>GET/POST /api/mutes</code></span> <span class="ep"><span class="verb v-delete">DELETE</span><code>/api/mutes/:id</code></span></td><td>Mutes and maintenance windows</td></tr>
+      <tr><td class="eps"><span class="ep"><code>GET/PUT /api/registries</code></span> <span class="ep"><span class="verb v-delete">DELETE</span><code>/api/registries/:registry</code></span></td><td>Registry credentials for update checks</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/updates/check</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/updates/digest</code></span></td><td>Run an update check (`{hostId}` optional, one host only); send the daily digest now (session-only)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/containers/:id/action</code></span></td><td>`start`, `stop`, `restart`, `update` (add `&quot;async&quot;: true` to `update` to get `202 {jobId}` and follow it)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/stacks/:host/:name/action</code></span></td><td>`start`, `stop`, `restart`, `update` (also accepts `&quot;async&quot;: true`; add `&quot;recreate&quot;: true` to force-recreate the services whose image changed)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/kube/:host/gc</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/kube/:host/gc</code></span></td><td>The same for a cluster: scan (failed pods, finished jobs, old ReplicaSets, node images) and remove picked `{kind, id}` items as a job</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/hosts/:id/gc</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/hosts/:id/gc</code></span></td><td>Scan a Docker host for junk (`?refresh=1` skips the 5-minute cache) and remove picked `{kind, id}` items as a job</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/jobs/:id</code></span></td><td>Progress of an async update: steps, output lines, result or error (kept for one hour)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/containers/:id/volumes</code></span> <span class="ep"><code>/volumes/backups</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/containers/:id/volumes/backup</code></span> <span class="ep"><code>GET/DELETE /api/containers/:id/volumes/backups/:file</code></span></td><td>List mounts, list archives on the host, back up one of the container&#x27;s mounts as a job (`{volume, pause}`), download or delete an archive</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/containers/:id/terminal</code></span></td><td>WebSocket shell (`?cols=&amp;rows=&amp;shell=`)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/hosts/:id/terminal</code></span></td><td>WebSocket shell on the host itself (`?cols=&amp;rows=`), SSH hosts only</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/hosts/:id/stacks</code></span> <span class="ep"><code>/stacks/validate</code></span> <span class="ep"><code>/stacks/ports</code></span></td><td>Create a new compose stack as a job, dry-run its file over SSH, or check its ports without SSH (the dialog calls this while you type)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/compose/fetch</code></span></td><td>Fetch a compose file from an `http(s)` URL or a GitHub blob link</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/hosts/:id/containers</code></span> <span class="ep"><code>/containers/check</code></span></td><td>Create a single container as a job (one-service compose project), or check its name, image, ports and folder writability first</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/hosts/:id/images</code></span> <span class="ep"><code>/images/check</code></span></td><td>Build an image from a Dockerfile (clone or pull the code, then `docker build`, optionally run it), or check git, the directory and folder writability first</td></tr>
+      <tr><td class="eps"><span class="ep"><code>GET/POST /api/notes</code></span> <span class="ep"><code>GET/PUT/DELETE /api/notes/:id</code></span></td><td>Notes (`?scope=&amp;targetId=&amp;q=`)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/stacks/:host/:name/compose/history</code></span> <span class="ep"><code>/history/:versionId</code></span></td><td>Saved compose versions</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/containers/:id/logs</code></span> <span class="ep"><code>/logs/stream</code></span> <span class="ep"><code>/history?range=&amp;step=</code></span> <span class="ep"><code>/inspect</code></span></td><td>Logs, live logs (SSE), 7-day CPU and memory, redacted config</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/incidents</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/incidents/:id/resolve</code></span></td><td>Incidents</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/events</code></span></td><td>Event log (`limit`, `hostId`, `tag`, `audit=1`, `category` (comma list), `actor`, `from` and `to` (epoch ms), `q`, `before` (event id, for paging))</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/events/export.csv</code></span></td><td>CSV export with the same filters (up to 50,000 rows)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/audit/actors</code></span></td><td>List distinct actors in the audit log</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/networks</code></span></td><td>Docker networks per host with flags, subnets and attached containers (`hostId`, `tag`)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/ports</code></span></td><td>Port bindings and conflicts per Docker host (`hostId`, `tag`)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/ports/free</code></span></td><td>Suggest free host ports (`hostId` required, `from`, `proto`, `count`)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/tokens</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/tokens</code></span> <span class="ep"><span class="verb v-delete">DELETE</span><code>/api/tokens/:id</code></span></td><td>API tokens management (session-only)</td></tr>
+      <tr><td class="eps"><span class="ep"><code>GET/POST /api/webhooks</code></span> <span class="ep"><code>PUT/DELETE /api/webhooks/:id</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/webhooks/:id/test</code></span></td><td>Extra notification endpoints: list, create (max 2), edit, remove, send a test payload (session-only)</td></tr>
+      <tr><td class="eps"><span class="ep"><code>GET/PUT /api/settings</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/settings/slack-test</code></span></td><td>Alert settings and Slack webhook (the GET also reports whether the password is generated or set, and when it changed)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-post">POST</span><code>/api/auth/password</code></span> <span class="ep"><span class="verb v-delete">DELETE</span><code>/api/auth/sessions</code></span></td><td>Change the admin password (`{&quot;current&quot;: &quot;...&quot;, &quot;next&quot;: &quot;...&quot;}`, signs out the other sessions) and sign out other sessions (session-only)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/backup</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/backups</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/backups/:name</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/restore</code></span></td><td>Download a backup, list and download the daily copies, restore an uploaded database (raw bytes, `application/octet-stream`)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/version</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/version/check</code></span></td><td>Build info and update status</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/stream</code></span></td><td>Server-Sent Events that tell the UI to refresh</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="api-block">
+    <h2>Examples</h2>
+    <div class="api-cols">
+      <div class="card">
+        <h3>What the app can see</h3>
+<pre><code>curl -s -H "Authorization: Bearer $CM_TOKEN" \
+  http://localhost:3100/api/state \
+  | jq '.hosts[] | {name, status, containers: (.containers|length)}'</code></pre>
+      </div>
+      <div class="card">
+        <h3>Update a container, as a job</h3>
+<pre><code>curl -s -H "Authorization: Bearer $CM_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"action":"update","async":true}' \
+  http://localhost:3100/api/containers/&lt;id&gt;/action
+# -> {"jobId":"..."}; follow it:
+curl -s -H "Authorization: Bearer $CM_TOKEN" \
+  http://localhost:3100/api/jobs/&lt;jobId&gt;</code></pre>
+      </div>
+      <div class="card">
+        <h3>Check for image updates now</h3>
+<pre><code>curl -s -X POST -H "Authorization: Bearer $CM_TOKEN" \
+  -H 'content-type: application/json' -d '{}' \
+  http://localhost:3100/api/updates/check</code></pre>
+      </div>
+      <div class="card">
+        <h3>Audit events as CSV</h3>
+<pre><code>curl -s -H "Authorization: Bearer $CM_TOKEN" \
+  'http://localhost:3100/api/events/export.csv?category=power' \
+  -o power.csv</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <p class="api-foot faint">
+    Something missing? The endpoint list is generated from the same table as the repository's
+    <a href="https://github.com/sourish4c/container-manager/blob/main/docs/api.md">docs/api.md</a> and a test
+    fails when the two disagree. <a href="./">Back to the overview</a>.
+  </p>
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <p>
+      <strong>Container Manager</strong> - MIT licensed, built and maintained by
+      <a href="https://github.com/sourish4c">Sourish Bhattacharya</a>.
+    </p>
+    <p class="faint small">
+      <a href="./">Overview</a> ·
+      <a href="./demo/">Demo</a> ·
+      <a href="https://github.com/sourish4c/container-manager">Source</a> ·
+      <a href="https://github.com/sourish4c/container-manager/blob/main/docs/api.md">API reference in the repository</a>
+    </p>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var KEY = 'cm-site-theme', root = document.documentElement, saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) {}
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+    var button = document.getElementById('theme');
+    if (!button) return;
+    button.addEventListener('click', function () {
+      var dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      var next = dark ? 'light' : 'dark';
+      root.dataset.theme = next;
+      try { localStorage.setItem(KEY, next); } catch (e) {}
+    });
+  })();
+</script>
+</body>
+</html>
