@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25.3
+
+- The sidebar groups by task again: **Overview** sits on its own at the top, then Docker, Clusters, and a
+  **Monitor** group holding Alerts, Events and Audit, above Knowledge. The three pages that answer "what
+  happened" are next to each other instead of above the hosts they describe, and the menu reads top to bottom as
+  overview, the things you manage, then what you read about them.
+- The demo's sidebar shows the same grouping, and the API & Help item has its icon back (it rendered as
+  "undefined" in the demo, and so in every screenshot taken from it).
+- Documentation screenshots regenerated from the demo.
+
 ## 0.25.2
 
 - The settings section bar now sits flush under the top bar. It was pinned one content padding below it, so a strip
