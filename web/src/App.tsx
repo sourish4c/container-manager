@@ -80,12 +80,15 @@ function Shell() {
     <div className={`app ${collapsed ? 'collapsed' : ''}`}>
       <aside className="side">
         <div className="brand"><div className="brand-mark"><Icon n="box" s={14} /></div><span>Container Manager</span></div>
-        <div className="nav-label">Monitor</div>
-        {link('overview', 'grid', 'Overview')}{link('alerts', 'bell', 'Alerts', n)}{link('events', 'list', 'Events')}{link('audit', 'shield', 'Audit')}
+        {link('overview', 'grid', 'Overview')}
         <div className="nav-label">Docker</div>
         {link('hosts', 'server', 'Hosts')}{link('stacks', 'layers', 'Stacks')}{link('containers', 'box', 'Containers')}{link('networks', 'lan', 'Networks')}{link('ports', 'network', 'Ports')}
         <div className="nav-label">Clusters</div>
         {link('clusters', 'kube', 'Clusters')}{link('workloads', 'cubes', 'Workloads')}
+        {/* Alerts, events and the audit trail answer "what happened", so they sit together at the bottom, next to the
+            things an operator reads them from rather than above the hosts they describe. */}
+        <div className="nav-label">Monitor</div>
+        {link('alerts', 'bell', 'Alerts', n)}{link('events', 'list', 'Events')}{link('audit', 'shield', 'Audit')}
         <div className="nav-label">Knowledge</div>
         {link('notes', 'list', 'Notes')}{link('help', 'file', 'API & Help')}
         <div className="side-foot">
