@@ -46,7 +46,7 @@ applies when an individual is officially representing the community in public sp
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behaviour may be reported to the maintainer
-at **sourish4c@gmail.com**. All complaints will be reviewed and investigated promptly and fairly, and
+at **hello@sourish4c.com**. All complaints will be reviewed and investigated promptly and fairly, and
 the maintainer will respect the privacy and security of the reporter of any incident.
 
 ## Enforcement guidelines

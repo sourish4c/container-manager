@@ -63,6 +63,8 @@ a:not(.btn):not(.nav):hover { text-decoration: underline; }
 .top { display: flex; align-items: center; gap: 12px; padding: 0 20px; height: 52px; border-bottom: 1px solid var(--border); flex: none; }
 .crumbs { display: flex; gap: 6px; align-items: center; color: var(--muted); }
 .crumbs b { color: var(--text); font-weight: 600; }
+.crumbs .crumb-back { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); text-decoration: none; }
+.crumbs .crumb-back svg { transform: rotate(180deg); }
 .crumbs a { color: var(--muted); text-decoration: none; cursor: pointer; }
 .crumbs a:hover { color: var(--text); }
 .spacer { flex: 1; }
@@ -488,8 +490,8 @@ function renderChrome() {
     ${item('notes', 'list', 'Notes')}${item('help', 'file', 'API & Help')}
     <div class="side-foot">${item('settings', 'gear', 'Settings')}
       <button class="nav" data-action="theme" aria-label="Toggle theme">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}<span>${document.documentElement.dataset.theme === 'dark' ? 'Light theme' : 'Dark theme'}</span></button></div>`;
-  const names = { overview: 'Overview', alerts: 'Alerts', events: 'Events', audit: 'Audit', hosts: 'Hosts', stacks: 'Stacks', containers: 'Containers', networks: 'Networks', ports: 'Ports', clusters: 'Clusters', workloads: 'Workloads', settings: 'Settings' };
-  const crumb = r.page === 'hosts' && r.arg ? `<a href="#/hosts">Hosts</a><span class="faint">/</span><b>${esc(r.arg)}</b>` : `<b>${names[r.page] || ''}</b>`;
+  /* The page names itself in its own heading; the bar only carries a way back from a detail page. */
+  const crumb = r.page === 'hosts' && r.arg ? `<a class="crumb-back" href="#/hosts">${ic('chev', 13)}Hosts</a>` : '';
   $('top').innerHTML = `<div class="crumbs">${crumb}</div><div class="spacer"></div>
     <div class="search">${ic('search', 14)}<input id="q" placeholder="Search containers" aria-label="Search containers" value="${esc(state.filters.q)}"><span class="kbd">/</span></div>
     <button class="btn primary" data-action="add-host">${ic('plus', 14)}Add host</button>`;

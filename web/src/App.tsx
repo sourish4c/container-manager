@@ -64,7 +64,6 @@ function Shell() {
   const st = useAppState();
   const page = loc.pathname.split('/')[1] || 'overview';
   const sub = loc.pathname.split('/')[2];
-  const hostName = sub ? st.data?.hosts.find(h => h.id === sub)?.name : null;
   const toggle = () => { const n = theme === 'dark' ? 'light' : 'dark'; setTheme(n); document.documentElement.setAttribute('data-theme', n); try { localStorage.setItem('cm-theme', n); } catch { /* ignore */ } };
   const logout = async () => { await api('/api/logout', { method: 'POST' }).catch(() => undefined); qc.clear(); qc.setQueryData(['session'], { authenticated: false }); };
   useEffect(() => {
@@ -100,7 +99,8 @@ function Shell() {
       </aside>
       <div className="main">
         <header className="top">
-          <div className="crumbs">{(page === 'hosts' || page === 'clusters') && sub ? <><NavLink to={`/${page}`}>{TITLES[page]}</NavLink><span className="faint">/</span><b>{hostName ?? sub}</b></> : <b>{TITLES[page] ?? ''}</b>}</div>
+          {/* The page names itself in its own heading; the bar only carries a way back from a detail page. */}
+          <div className="crumbs">{(page === 'hosts' || page === 'clusters') && sub ? <NavLink to={`/${page}`} className="crumb-back"><Icon n="chev" s={13} />{TITLES[page]}</NavLink> : null}</div>
           <div className="spacer" />
           <GlobalSearch />
           <button className="btn primary" onClick={() => setAdding(true)}><Icon n="plus" s={14} />Add host</button>
