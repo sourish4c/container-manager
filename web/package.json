@@ -1,6 +1,6 @@
 {
   "name": "container-manager-web",
-  "version": "0.25.3",
+  "version": "0.25.4",
   "private": true,
   "description": "Container Manager UI: React, Vite and TanStack Query, served by the API in the same image.",
   "license": "MIT",

@@ -58,6 +58,8 @@ a:not(.btn):not(.nav):hover { text-decoration: underline; }
 .top { display: flex; align-items: center; gap: 12px; padding: 0 20px; height: 52px; border-bottom: 1px solid var(--border); flex: none; }
 .crumbs { display: flex; gap: 6px; align-items: center; color: var(--muted); }
 .crumbs b { color: var(--text); font-weight: 600; }
+.crumbs .crumb-back { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.crumbs .crumb-back svg { transform: rotate(180deg); }
 .crumbs a { color: var(--muted); text-decoration: none; cursor: pointer; }
 .crumbs a:hover { color: var(--text); }
 .spacer { flex: 1; }
