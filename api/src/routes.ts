@@ -10,13 +10,13 @@ import {
   WebhookError, getWebhookRow, loadWebhooks, type WebhookInput,
 } from './webhooks.js';
 import { config } from './config.js';
-import { encrypt } from './crypto.js';
+import { decrypt, encrypt } from './crypto.js';
 import { makePlan, newToken, OnboardJobs, parseProbe, PROBE_SCRIPT, buildScript, tokenMatches } from './onboard.js';
 import { loadDigest, saveDigest, sendDigest } from './digest.js';
 import { RANGES, STEPS, type History } from './history.js';
 import { addMute, isMuted, listMutes, removeMute, type MuteScope } from './mutes.js';
 import { checkNote, createNote, deleteNote, deleteNotesForHost, getNote, listNotes, markOrphans, updateNote } from './notes.js';
-import { normalizeRegistry, RegistryError, testCreds } from './registry.js';
+import { normalizeRegistry, normalizeScope, RegistryError, testCreds } from './registry.js';
 import type { DB } from './db.js';
 import { bus } from './bus.js';
 import * as dk from './docker.js';
@@ -1373,33 +1373,55 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   });
 
   /* ---- registry credentials (used for update checks only) ---- */
-  app.get('/api/registries', async () => (db.prepare('SELECT registry, username, updated_at FROM registry_creds ORDER BY registry').all() as any[])
-    .map(r => ({ registry: r.registry, username: r.username, updatedAt: r.updated_at })));
+  const scopeOf = (v: unknown): string => { try { return normalizeScope(v); } catch (e) { return bad((e as Error).message); } };
+  const credKey = (registry: string, scope: string) => (scope ? `${registry}/${scope}` : registry);
+  /** An answer cached for an image under this registry (and scope) may change once its login does. */
+  const dropRegistryCache = (registry: string, scope: string) => {
+    const prefix = credKey(registry, scope);
+    db.prepare("DELETE FROM registry_cache WHERE substr(key, 1, ?) = ? AND substr(key, ?, 1) IN ('/', ':')").run(prefix.length, prefix, prefix.length + 1);
+  };
+  app.get('/api/registries', async () => (db.prepare('SELECT registry, scope, username, updated_at FROM registry_creds ORDER BY registry, scope').all() as any[])
+    .map(r => ({ registry: r.registry, scope: r.scope, username: r.username, updatedAt: r.updated_at })));
   app.put('/api/registries', async req => {
     const b = req.body as any;
     const registry = normalizeRegistry(String(b?.registry ?? ''));
+    const scope = scopeOf(b?.scope);
     const username = String(b?.username ?? '').trim();
     if (!/^[a-z0-9.-]+(:[0-9]{1,5})?$/.test(registry)) bad('Invalid registry host (for example ghcr.io or docker.io).');
     if (!username || username.length > 200) bad('Username is required.');
-    const existing = db.prepare('SELECT secret_enc FROM registry_creds WHERE registry = ?').get(registry) as { secret_enc: string } | undefined;
+    const existing = db.prepare('SELECT secret_enc FROM registry_creds WHERE registry = ? AND scope = ?').get(registry, scope) as { secret_enc: string } | undefined;
     const password = typeof b?.password === 'string' ? b.password : '';
     if (!password && !existing) bad('Password or token is required.');
     if (password) {
       try { await testCreds(registry, { username, password }); }
       catch (e) { bad(`Credentials not saved: ${e instanceof RegistryError ? e.message : (e as Error).message.slice(0, 120)}`, 400); }
     }
-    db.prepare('INSERT INTO registry_creds(registry, username, secret_enc, updated_at) VALUES(?,?,?,?) ON CONFLICT(registry) DO UPDATE SET username = excluded.username, secret_enc = excluded.secret_enc, updated_at = excluded.updated_at')
-      .run(registry, username, password ? encrypt(password) : existing!.secret_enc, Date.now());
-    db.prepare('DELETE FROM registry_cache WHERE substr(key, 1, ?) = ?').run(registry.length + 1, `${registry}/`);
-    monitor.logEvent(null, 'action', registry, `registry credentials ${password ? 'set' : 'updated'} by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+    db.prepare('INSERT INTO registry_creds(registry, scope, username, secret_enc, updated_at) VALUES(?,?,?,?,?) ON CONFLICT(registry, scope) DO UPDATE SET username = excluded.username, secret_enc = excluded.secret_enc, updated_at = excluded.updated_at')
+      .run(registry, scope, username, password ? encrypt(password) : existing!.secret_enc, Date.now());
+    dropRegistryCache(registry, scope);
+    monitor.logEvent(null, 'action', credKey(registry, scope), `registry credentials ${password ? 'set' : 'updated'} by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
     bus.changed();
-    return { ok: true, registry };
+    return { ok: true, registry, scope };
+  });
+  /** Re-verify a saved credential against its registry without changing anything. `?scope=` picks one of several logins. */
+  app.post('/api/registries/:registry/test', async req => {
+    const registry = normalizeRegistry(decodeURIComponent((req.params as any).registry));
+    if (!/^[a-z0-9.-]+(:[0-9]{1,5})?$/.test(registry)) bad('Invalid registry host.');
+    const scope = scopeOf((req.query as any)?.scope);
+    const row = db.prepare('SELECT registry, username, secret_enc FROM registry_creds WHERE registry = ? AND scope = ?').get(registry, scope) as { registry: string; username: string; secret_enc: string } | undefined;
+    if (!row) bad('Registry not found', 404);
+    let password: string;
+    try { password = decrypt(row!.secret_enc); } catch { return bad('The stored credentials cannot be decrypted with this installation\'s key. Enter them again.', 400); }
+    try { await testCreds(row!.registry, { username: row!.username, password }); }
+    catch (e) { bad(`Credentials rejected: ${e instanceof RegistryError ? e.message : (e as Error).message.slice(0, 120)}`, 400); }
+    return { ok: true, registry, scope };
   });
   app.delete('/api/registries/:registry', async req => {
     const registry = normalizeRegistry(decodeURIComponent((req.params as any).registry));
-    if (!db.prepare('DELETE FROM registry_creds WHERE registry = ?').run(registry).changes) bad('Registry not found', 404);
-    db.prepare('DELETE FROM registry_cache WHERE substr(key, 1, ?) = ?').run(registry.length + 1, `${registry}/`);
-    monitor.logEvent(null, 'action', registry, `registry credentials removed by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+    const scope = scopeOf((req.query as any)?.scope);
+    if (!db.prepare('DELETE FROM registry_creds WHERE registry = ? AND scope = ?').run(registry, scope).changes) bad('Registry not found', 404);
+    dropRegistryCache(registry, scope);
+    monitor.logEvent(null, 'action', credKey(registry, scope), `registry credentials removed by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
     bus.changed();
     return { ok: true };
   });

@@ -688,12 +688,15 @@ function pageSettings() {
     </tbody></table></div></div></section>
 
   <section class="sec" id="s-registry"><div class="sec-head"><h2>Private registry</h2><p>Credentials for private images. They are used by the update checks only - pulls on your hosts use each host's own docker login.</p></div>
-  <div class="sec-grid one"><div class="card"><div class="card-b">
-    <div class="field"><span class="sub">Used only for image update checks, so private images stop showing as unknown. Stored encrypted.</span></div>
-    <div class="row" style="flex-wrap:wrap;gap:12px"><div class="field" style="flex:1 1 220px"><label for="reg">Registry</label><input id="reg" class="input mono" value="ghcr.io"></div>
-      <div class="field" style="flex:1 1 200px"><label for="regu">Username</label><input id="regu" class="input"></div>
-      <div class="field" style="flex:1 1 240px"><label for="regp">Password or token</label><input id="regp" class="input" type="password"></div>
-      <button class="btn" data-action="noop" style="align-self:flex-end">Verify and save</button></div></div></div></div></section>
+  <div class="sec-grid one"><div class="card"><div class="card-h"><h2>Registry credentials</h2><div class="spacer"></div><button class="btn sm primary" data-action="reg-add">+ Add registry</button></div><div class="card-b">
+    <div class="sub" style="margin-bottom:10px">Used only for image update checks, so private images stop showing as unknown. Add a login per registry, or per organisation inside one. Docker pulls on your hosts use each host's own <span class="mono">docker login</span>. Use a read-only token. Stored encrypted.</div>
+    <div class="row" style="margin-bottom:8px;flex-wrap:wrap"><span class="mono">ghcr.io/acme</span><span class="sub">user ci-reader &middot; saved 3 d ago</span><span class="badge green" id="reg-t-ghcr.io/acme" style="display:none">verified</span><div class="spacer"></div>
+      <button class="btn sm" data-action="reg-test" data-r="ghcr.io/acme">Test</button><button class="btn sm" data-action="reg-edit" data-r="ghcr.io" data-s="acme" data-u="ci-reader">Update</button><button class="btn sm danger" data-action="noop">Remove</button></div>
+    <div class="row" style="margin-bottom:8px;flex-wrap:wrap"><span class="mono">ghcr.io/lab</span><span class="sub">user lab-reader &middot; saved 8 d ago</span><span class="badge green" id="reg-t-ghcr.io/lab" style="display:none">verified</span><div class="spacer"></div>
+      <button class="btn sm" data-action="reg-test" data-r="ghcr.io/lab">Test</button><button class="btn sm" data-action="reg-edit" data-r="ghcr.io" data-s="lab" data-u="lab-reader">Update</button><button class="btn sm danger" data-action="noop">Remove</button></div>
+    <div class="row" style="margin-bottom:8px;flex-wrap:wrap"><span class="mono">registry.example.com</span><span class="sub">user deploy-bot &middot; saved 12 d ago</span><span class="badge red" id="reg-t-registry.example.com" style="display:none">credentials rejected: registry returned 401</span><div class="spacer"></div>
+      <button class="btn sm" data-action="reg-test" data-r="registry.example.com" data-fail="1">Test</button><button class="btn sm" data-action="reg-edit" data-r="registry.example.com" data-u="deploy-bot">Update</button><button class="btn sm danger" data-action="noop">Remove</button></div>
+  </div></div></div></section>
 
   <section class="sec" id="s-about"><div class="sec-head"><h2>About</h2><p>This build, the instance it runs on, and where the project lives.</p></div>
   <div class="sec-grid"><div class="sec-col"><div class="card"><div class="card-h"><div class="spacer"></div><span class="badge green">on the latest release</span></div><div class="card-b">
@@ -1269,6 +1272,23 @@ document.addEventListener('click', e => {
   else if (a === 'sec') { const t = document.getElementById(el.dataset.id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   else if (a === 'open-c') { state.panel = id; state.ptab = 'overview'; renderPanel(); }
   else if (a === 'close-panel') closePanel();
+  else if (a === 'reg-add' || a === 'reg-edit') {
+    const ed = a === 'reg-edit', r = el.dataset.r || '', u = el.dataset.u || '', sc = el.dataset.s || '';
+    $('modal').innerHTML = `<div class="modal-h">${ed ? 'Update credentials for ' + r + (sc ? '/' + sc : '') : 'Add a private registry'}</div><div class="modal-b">
+      <div class="field"><label for="m-reg">Registry</label><input id="m-reg" class="input mono" placeholder="ghcr.io" value="${r}" ${ed ? 'readonly' : ''}></div>
+      <div class="field"><label for="m-scope">Scope (optional)</label><input id="m-scope" class="input mono" placeholder="acme" value="${sc}" ${ed ? 'readonly' : ''}>
+        <div class="sub">An organisation or path inside the registry, for example <span class="mono">acme</span> or <span class="mono">acme/team</span>. Leave empty for a login that covers the whole registry. Images use the most specific login that matches.</div></div>
+      <div class="field"><label for="m-user">Username</label><input id="m-user" class="input" value="${u}"></div>
+      <div class="field"><label for="m-pw">Password or token</label><input id="m-pw" class="input" type="password" placeholder="${ed ? 'Leave blank to keep the saved one' : ''}"></div>
+      <div class="sub">Use a read-only token. It is checked against the registry before it is saved, and stored encrypted.</div></div>
+      <div class="modal-f"><button class="btn" data-action="close-modal">Cancel</button><button class="btn primary" data-action="reg-save">Verify and save</button></div>`;
+    openModal(); setTimeout(() => $(ed ? 'm-pw' : 'm-reg').focus(), 30);
+  }
+  else if (a === 'reg-save') { closeModal(); toast('Credentials verified and saved (demo)'); }
+  else if (a === 'reg-test') {
+    const b = document.getElementById('reg-t-' + el.dataset.r); el.disabled = true; el.textContent = 'Testing...';
+    setTimeout(() => { el.disabled = false; el.textContent = 'Test'; b.style.display = ''; }, 700);
+  }
   else if (a === 'close-modal') closeModal();
   else if (a === 'new-stack') newStackModal();
   else if (a === 'new-container') newContainerModal('image');

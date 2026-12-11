@@ -50,7 +50,7 @@ export interface KubeWorkload {
 }
 export interface KubeData { nodes: KubeNode[]; workloads: KubeWorkload[]; pods: KubePod[] }
 export interface MuteRow { id: number; scope: 'host' | 'stack' | 'container'; hostId: string; hostName?: string; target: string | null; reason: string; startsAt: number; endsAt: number; createdAt: number }
-export interface RegistryRow { registry: string; username: string; updatedAt: number }
+export interface RegistryRow { registry: string; scope: string; username: string; updatedAt: number }
 export interface Point { t: number; cpu: number; mem: number }
 export interface OverviewExtras {
   crashes: { hostId: string; hostName: string; name: string; count: number; lastAt: number }[];

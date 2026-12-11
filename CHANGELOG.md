@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.26.0
+
+- **Private registries are managed from Settings.** The Private registry section lists every saved login with
+  **Test**, **Update** and **Remove**, an **Add registry** dialog and an empty state. **Test** re-verifies the stored
+  login against its registry without changing anything; **Update** changes the username or token, and a blank token
+  keeps the saved one.
+- **Several logins for one registry.** A login can carry a **scope**, an organisation or path such as `acme` or
+  `acme/team`, so one registry can hold more than one account. An image uses the most specific login whose scope
+  contains its repository and falls back to the login with no scope. Existing logins keep working unchanged: the
+  stored table is rebuilt once at startup and every old login becomes the one with no scope.
+- API (additions only): `POST /api/registries/:registry/test` (session-only), an optional `scope` on
+  `PUT /api/registries`, `scope` in `GET /api/registries`, and `?scope=` on `DELETE` and the test route.
+- Upgrade note: after this release the `registry_creds` table has a `scope` column. A database copied back to an
+  older release keeps working only while no registry holds more than one login.
+
 ## 0.25.4
 
 - The page name is printed once. It was in the top bar and again as the page heading; the bar now carries only a

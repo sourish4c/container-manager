@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Container Manager API
-  version: 0.25.4
+  version: 0.26.0
   license: { name: MIT, url: https://github.com/sourish4c/container-manager/blob/main/LICENSE }
   description: |
     The HTTP API behind the interface. The UI is a client of it, so anything the
@@ -807,6 +807,17 @@ paths:
       tags: [registries]
       operationId: deleteRegistriesByRegistry
       summary: 'Remove registry credentials'
+      parameters:
+        - { name: registry, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/registries/{registry}/test:
+    post:
+      tags: [registries]
+      operationId: postRegistriesByRegistryTest
+      summary: 'Re-verify saved registry credentials'
       parameters:
         - { name: registry, in: path, required: true, schema: { type: string } }
       responses:

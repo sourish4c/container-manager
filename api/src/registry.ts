@@ -28,9 +28,29 @@ export class RegistryError extends Error {}
 export interface RegistryCreds { username: string; password: string }
 
 export function normalizeRegistry(input: string): string {
-  let r = input.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  let r = input.trim().toLowerCase().slice(0, 300);
+  if (r.startsWith('http://')) r = r.slice(7); else if (r.startsWith('https://')) r = r.slice(8);
+  const cut = r.indexOf('/');
+  if (cut >= 0) r = r.slice(0, cut);
   if (r === 'index.docker.io' || r === 'registry-1.docker.io' || r === 'hub.docker.com') r = 'docker.io';
   return r;
+}
+/** A scope is a path prefix inside a registry (`acme`, `acme/team`); empty means the whole registry. */
+export function normalizeScope(input: unknown): string {
+  let s = String(input ?? '').trim().toLowerCase().slice(0, 200);
+  while (s.startsWith('/')) s = s.slice(1);
+  while (s.endsWith('/')) s = s.slice(0, -1);
+  if (s && (!/^[a-z0-9._-]+(\/[a-z0-9._-]+)*$/.test(s) || s.split('/').some(x => /^\.+$/.test(x)))) throw new RegistryError('Invalid scope (a path such as acme or acme/team).');
+  return s;
+}
+/** The login for an image repo: the longest scope that is the repo or one of its parents, else the registry-wide one. */
+export function pickScope<T extends { scope: string }>(rows: T[], repo: string): T | undefined {
+  let best: T | undefined;
+  for (const r of rows) {
+    if (r.scope && repo !== r.scope && !repo.startsWith(`${r.scope}/`)) continue;
+    if (!best || r.scope.length > best.scope.length) best = r;
+  }
+  return best;
 }
 const registryHost = (r: string) => (r === 'docker.io' ? 'registry-1.docker.io' : r);
 const basic = (c: RegistryCreds) => `Basic ${Buffer.from(`${c.username}:${c.password}`).toString('base64')}`;
