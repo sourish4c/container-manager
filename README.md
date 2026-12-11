@@ -101,7 +101,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
   or a Dockerfile, as a job with live progress
   ([deploying](docs/containers-and-stacks.md#deploying-a-new-stack)).
 - **Image update checks** against the registry for containers and Kubernetes workloads, with per-registry
-  credentials, a 30-minute cache and an optional daily digest
+  and per-organisation credentials, a 30-minute cache and an optional daily digest
   ([image updates](docs/updates.md#the-registry-check)).
 - **Clean up** dangling images, build cache, stopped containers and unused volumes on a host, or failed
   pods, old ReplicaSets and unused node images on a cluster, with everything in use protected
