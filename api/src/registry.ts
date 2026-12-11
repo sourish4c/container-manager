@@ -28,13 +28,20 @@ export class RegistryError extends Error {}
 export interface RegistryCreds { username: string; password: string }
 
 export function normalizeRegistry(input: string): string {
-  let r = input.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  let r = input.trim().toLowerCase().slice(0, 300);
+  if (r.startsWith('http://')) r = r.slice(7); else if (r.startsWith('https://')) r = r.slice(8);
+  const cut = r.indexOf('/');
+  if (cut >= 0) r = r.slice(0, cut);
   if (r === 'index.docker.io' || r === 'registry-1.docker.io' || r === 'hub.docker.com') r = 'docker.io';
   return r;
 }
+/** The only shape of registry host the app will contact; every route that reaches `testCreds` checks it first. */
+export const isRegistryHost = (r: string): boolean => r.length <= 260 && /^[a-z0-9.-]+(:[0-9]{1,5})?$/.test(r);
 /** A scope is a path prefix inside a registry (`acme`, `acme/team`); empty means the whole registry. */
 export function normalizeScope(input: unknown): string {
-  const s = String(input ?? '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+  let s = String(input ?? '').trim().toLowerCase().slice(0, 200);
+  while (s.startsWith('/')) s = s.slice(1);
+  while (s.endsWith('/')) s = s.slice(0, -1);
   if (s && (!/^[a-z0-9._-]+(\/[a-z0-9._-]+)*$/.test(s) || s.split('/').some(x => /^\.+$/.test(x)))) throw new RegistryError('Invalid scope (a path such as acme or acme/team).');
   return s;
 }

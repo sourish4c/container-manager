@@ -54,6 +54,10 @@ describe('POST /api/registries/:registry/test', () => {
   it('answers 404 for a registry with no saved login, and 401 without a session', async () => {
     const { server, cookies } = await app();
     expect((await server.inject({ method: 'POST', url: '/api/registries/other.example/test', cookies, headers: { 'x-cm-csrf': '1' } })).statusCode).toBe(404);
+    // a name that is not a registry host never reaches the network
+    const fetchSpy = vi.fn(); vi.stubGlobal('fetch', fetchSpy);
+    expect((await server.inject({ method: 'POST', url: '/api/registries/' + encodeURIComponent('a b@evil') + '/test', cookies, headers: { 'x-cm-csrf': '1' } })).statusCode).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect((await server.inject({ method: 'POST', url: '/api/registries/reg.example/test' })).statusCode).toBe(401);
     await server.close();
   });
