@@ -72,6 +72,7 @@ const OPS = [
   ['get', '/api/registries', 'registries', 'Registry credentials used by the update checks'],
   ['put', '/api/registries', 'registries', 'Save registry credentials'],
   ['delete', '/api/registries/:registry', 'registries', 'Remove registry credentials'],
+  ['post', '/api/registries/:registry/test', 'registries', 'Re-verify saved registry credentials'],
   ['get', '/api/incidents', 'incidents', 'Open and recent incidents'],
   ['post', '/api/incidents/:id/resolve', 'incidents', 'Resolve an incident by hand'],
   ['get', '/api/events', 'events', 'Event log (?limit&hostId&tag&audit&category&actor&from&to&q&before)'],

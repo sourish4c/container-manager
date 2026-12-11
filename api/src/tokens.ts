@@ -83,6 +83,7 @@ const SESSION_ONLY_RULES: Array<{ method?: string; pattern: RegExp }> = [
   { method: 'DELETE', pattern: /^\/api\/hosts(\/|$)/ },
   { method: 'PUT', pattern: /^\/api\/registries(\/|$)/ },
   { method: 'DELETE', pattern: /^\/api\/registries(\/|$)/ },
+  { method: 'POST', pattern: /^\/api\/registries(\/|$)/ },
   { method: 'GET', pattern: /^\/api\/stacks\/[^/]+\/[^/]+\/compose(\/|$)/ },
   { method: 'PUT', pattern: /^\/api\/stacks\/[^/]+\/[^/]+\/compose(\/|$)/ },
 ];

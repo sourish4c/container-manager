@@ -20,7 +20,7 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `GET/PUT /api/stacks/:hostId/:name/compose` | Read and edit (`validate`, `save`, `redeploy`) a stack's compose files; add `"async": true` to a redeploy to get `202 {jobId}` and follow it in the progress window |
 | `POST /api/hosts/:id/reset-key`, `GET /api/hosts/:id/history` | Reset the pinned SSH key, host load and memory history |
 | `GET/POST /api/mutes`, `DELETE /api/mutes/:id` | Mutes and maintenance windows |
-| `GET/PUT /api/registries`, `DELETE /api/registries/:registry` | Registry credentials for update checks |
+| `GET/PUT /api/registries`, `DELETE /api/registries/:registry`, `POST /api/registries/:registry/test` | Registry credentials for update checks; the last re-verifies the saved login against its registry (all writes session-only) |
 | `POST /api/updates/check`, `POST /api/updates/digest` | Run an update check (`{hostId}` optional, one host only); send the daily digest now (session-only) |
 | `POST /api/containers/:id/action` | `start`, `stop`, `restart`, `update` (add `"async": true` to `update` to get `202 {jobId}` and follow it) |
 | `POST /api/stacks/:hostId/:name/action` | `start`, `stop`, `restart`, `update` (also accepts `"async": true`; add `"recreate": true` to force-recreate the services whose image changed) |

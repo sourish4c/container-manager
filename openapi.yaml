@@ -813,6 +813,17 @@ paths:
         '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
+  /api/registries/{registry}/test:
+    post:
+      tags: [registries]
+      operationId: postRegistriesByRegistryTest
+      summary: 'Re-verify saved registry credentials'
+      parameters:
+        - { name: registry, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
   /api/restore:
     post:
       tags: [backup]

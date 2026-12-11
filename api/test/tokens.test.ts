@@ -98,6 +98,7 @@ describe('tokens pure helpers', () => {
       ['DELETE', '/api/hosts/h1'],
       ['PUT', '/api/registries'],
       ['DELETE', '/api/registries/reg1'],
+      ['POST', '/api/registries/reg1/test'],
       ['GET', '/api/stacks/h1/mystack/compose'],
       ['PUT', '/api/stacks/h1/mystack/compose'],
     ];

@@ -10,7 +10,7 @@ import {
   WebhookError, getWebhookRow, loadWebhooks, type WebhookInput,
 } from './webhooks.js';
 import { config } from './config.js';
-import { encrypt } from './crypto.js';
+import { decrypt, encrypt } from './crypto.js';
 import { makePlan, newToken, OnboardJobs, parseProbe, PROBE_SCRIPT, buildScript, tokenMatches } from './onboard.js';
 import { loadDigest, saveDigest, sendDigest } from './digest.js';
 import { RANGES, STEPS, type History } from './history.js';
@@ -1393,6 +1393,17 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     db.prepare('DELETE FROM registry_cache WHERE substr(key, 1, ?) = ?').run(registry.length + 1, `${registry}/`);
     monitor.logEvent(null, 'action', registry, `registry credentials ${password ? 'set' : 'updated'} by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
     bus.changed();
+    return { ok: true, registry };
+  });
+  /** Re-verify a saved credential against its registry without changing anything. */
+  app.post('/api/registries/:registry/test', async req => {
+    const registry = normalizeRegistry(decodeURIComponent((req.params as any).registry));
+    const row = db.prepare('SELECT username, secret_enc FROM registry_creds WHERE registry = ?').get(registry) as { username: string; secret_enc: string } | undefined;
+    if (!row) bad('Registry not found', 404);
+    let password: string;
+    try { password = decrypt(row!.secret_enc); } catch { return bad('The stored credentials cannot be decrypted with this installation\'s key. Enter them again.', 400); }
+    try { await testCreds(registry, { username: row!.username, password }); }
+    catch (e) { bad(`Credentials rejected: ${e instanceof RegistryError ? e.message : (e as Error).message.slice(0, 120)}`, 400); }
     return { ok: true, registry };
   });
   app.delete('/api/registries/:registry', async req => {
