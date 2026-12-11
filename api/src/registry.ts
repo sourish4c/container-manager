@@ -35,8 +35,6 @@ export function normalizeRegistry(input: string): string {
   if (r === 'index.docker.io' || r === 'registry-1.docker.io' || r === 'hub.docker.com') r = 'docker.io';
   return r;
 }
-/** The only shape of registry host the app will contact; every route that reaches `testCreds` checks it first. */
-export const isRegistryHost = (r: string): boolean => r.length <= 260 && /^[a-z0-9.-]+(:[0-9]{1,5})?$/.test(r);
 /** A scope is a path prefix inside a registry (`acme`, `acme/team`); empty means the whole registry. */
 export function normalizeScope(input: unknown): string {
   let s = String(input ?? '').trim().toLowerCase().slice(0, 200);

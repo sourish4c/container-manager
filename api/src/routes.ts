@@ -16,7 +16,7 @@ import { loadDigest, saveDigest, sendDigest } from './digest.js';
 import { RANGES, STEPS, type History } from './history.js';
 import { addMute, isMuted, listMutes, removeMute, type MuteScope } from './mutes.js';
 import { checkNote, createNote, deleteNote, deleteNotesForHost, getNote, listNotes, markOrphans, updateNote } from './notes.js';
-import { isRegistryHost, normalizeRegistry, normalizeScope, RegistryError, testCreds } from './registry.js';
+import { normalizeRegistry, normalizeScope, RegistryError, testCreds } from './registry.js';
 import type { DB } from './db.js';
 import { bus } from './bus.js';
 import * as dk from './docker.js';
@@ -1387,7 +1387,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const registry = normalizeRegistry(String(b?.registry ?? ''));
     const scope = scopeOf(b?.scope);
     const username = String(b?.username ?? '').trim();
-    if (!isRegistryHost(registry)) bad('Invalid registry host (for example ghcr.io or docker.io).');
+    if (!/^[a-z0-9.-]+(:[0-9]{1,5})?$/.test(registry)) bad('Invalid registry host (for example ghcr.io or docker.io).');
     if (!username || username.length > 200) bad('Username is required.');
     const existing = db.prepare('SELECT secret_enc FROM registry_creds WHERE registry = ? AND scope = ?').get(registry, scope) as { secret_enc: string } | undefined;
     const password = typeof b?.password === 'string' ? b.password : '';
@@ -1406,7 +1406,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   /** Re-verify a saved credential against its registry without changing anything. `?scope=` picks one of several logins. */
   app.post('/api/registries/:registry/test', async req => {
     const registry = normalizeRegistry(decodeURIComponent((req.params as any).registry));
-    if (!isRegistryHost(registry)) bad('Invalid registry host.');
+    if (!/^[a-z0-9.-]+(:[0-9]{1,5})?$/.test(registry)) bad('Invalid registry host.');
     const scope = scopeOf((req.query as any)?.scope);
     const row = db.prepare('SELECT username, secret_enc FROM registry_creds WHERE registry = ? AND scope = ?').get(registry, scope) as { username: string; secret_enc: string } | undefined;
     if (!row) bad('Registry not found', 404);
