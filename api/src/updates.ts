@@ -3,7 +3,7 @@ import { digestTick } from './digest.js';
 import type { DB } from './db.js';
 import { getHost } from './poller.js';
 import { decrypt } from './crypto.js';
-import { headDigest, parseRef, refKey, RegistryError, type RegistryCreds } from './registry.js';
+import { headDigest, parseRef, pickScope, refKey, RegistryError, type RegistryCreds } from './registry.js';
 import type { SshPool } from './ssh.js';
 
 export type UpdateState = 'up-to-date' | 'update-available' | 'recreate-needed' | 'pinned' | 'local' | 'unknown';
@@ -90,8 +90,9 @@ export class Updates {
 
   isRunning(): boolean { return this.running; }
 
-  private creds(registry: string): RegistryCreds | undefined {
-    const r = this.db.prepare('SELECT username, secret_enc FROM registry_creds WHERE registry = ?').get(registry) as { username: string; secret_enc: string } | undefined;
+  private creds(registry: string, repo: string): RegistryCreds | undefined {
+    const rows = this.db.prepare('SELECT scope, username, secret_enc FROM registry_creds WHERE registry = ?').all(registry) as { scope: string; username: string; secret_enc: string }[];
+    const r = pickScope(rows, repo);
     if (!r) return undefined;
     try { return { username: r.username, password: decrypt(r.secret_enc) }; } catch { return undefined; }
   }
@@ -114,7 +115,7 @@ export class Updates {
     const c = this.db.prepare('SELECT digest, error, checked_at FROM registry_cache WHERE key = ?').get(key) as { digest: string | null; error: string | null; checked_at: number } | undefined;
     if (c && !force && Date.now() - c.checked_at < (c.digest ? OK_TTL : ERR_TTL)) return { digest: c.digest, error: c.error };
     let digest: string | null = null, error: string | null = null;
-    try { digest = await headDigest(parseRef(ref), this.creds(parseRef(ref).registry)); }
+    try { const p = parseRef(ref); digest = await headDigest(p, this.creds(p.registry, p.repo)); }
     catch (e) { error = e instanceof RegistryError ? e.message : `lookup failed: ${(e as Error).message}`.slice(0, 160); }
     this.db.prepare('INSERT INTO registry_cache(key, digest, error, checked_at) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET digest=excluded.digest, error=excluded.error, checked_at=excluded.checked_at')
       .run(key, digest, error, Date.now());

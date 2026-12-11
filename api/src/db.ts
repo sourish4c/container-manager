@@ -142,10 +142,12 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS registry_creds (
-  registry TEXT PRIMARY KEY,
+  registry TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT '',
   username TEXT NOT NULL,
   secret_enc TEXT NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (registry, scope)
 );
 CREATE TABLE IF NOT EXISTS mutes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -291,6 +293,17 @@ function migrate(db: DB): void {
       db.exec('INSERT OR IGNORE INTO series(kind, ref) SELECT DISTINCT kind, ref FROM metrics_old');
       db.exec('INSERT OR IGNORE INTO metrics(sid, ts, cpu, mem) SELECT s.id, o.ts, o.cpu, o.mem FROM metrics_old o JOIN series s ON s.kind = o.kind AND s.ref = o.ref');
       db.exec('DROP TABLE metrics_old');
+    })();
+  }
+  // A registry used to hold one login (registry was the primary key). A scope (a path prefix such as `acme`) lets one registry hold
+  // several; SQLite cannot change a primary key in place, so the table is rebuilt once and every old row becomes the registry-wide login.
+  const credCols = db.prepare("SELECT name FROM pragma_table_info('registry_creds')").all() as { name: string }[];
+  if (credCols.length && !credCols.some(c => c.name === 'scope')) {
+    db.transaction(() => {
+      db.exec('ALTER TABLE registry_creds RENAME TO registry_creds_old');
+      db.exec("CREATE TABLE registry_creds (registry TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '', username TEXT NOT NULL, secret_enc TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (registry, scope))");
+      db.exec("INSERT INTO registry_creds(registry, scope, username, secret_enc, updated_at) SELECT registry, '', username, secret_enc, updated_at FROM registry_creds_old");
+      db.exec('DROP TABLE registry_creds_old');
     })();
   }
   const hostCols = (db.prepare("SELECT name FROM pragma_table_info('hosts')").all() as { name: string }[]).map(c => c.name);

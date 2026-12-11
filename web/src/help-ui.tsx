@@ -395,7 +395,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET / PUT</span></td>
                     <td className="mono">/api/registries</td>
-                    <td>Registry credentials for update checks (write is session-only)</td>
+                    <td>Registry credentials for update checks, one login per registry and optional scope (write is session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>

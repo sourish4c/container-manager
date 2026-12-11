@@ -211,10 +211,12 @@ export function HostKeyRow({ h }: { h: Host }) {
 }
 
 /* ---------- registry credentials ---------- */
+const regLabel = (r: { registry: string; scope: string }) => (r.scope ? `${r.registry}/${r.scope}` : r.registry);
+const regQuery = (r: { registry: string; scope: string }) => `/api/registries/${encodeURIComponent(r.registry)}${r.scope ? `?scope=${encodeURIComponent(r.scope)}` : ''}`;
 type RegistryTest = { ok: boolean; msg: string } | 'busy';
 function RegistryModal({ existing, onClose }: { existing?: RegistryRow; onClose: () => void }) {
   const qc = useQueryClient(); const toast = useToast();
-  const [f, setF] = useState({ registry: existing?.registry ?? '', username: existing?.username ?? '', password: '' });
+  const [f, setF] = useState({ registry: existing?.registry ?? '', scope: existing?.scope ?? '', username: existing?.username ?? '', password: '' });
   const [err, setErr] = useState('');
   const save = useMutation({
     mutationFn: () => api('/api/registries', { method: 'PUT', body: f }),
@@ -224,9 +226,11 @@ function RegistryModal({ existing, onClose }: { existing?: RegistryRow; onClose:
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(s => ({ ...s, [k]: e.target.value }));
   const ready = !!f.registry && !!f.username && (!!f.password || !!existing);
   return (
-    <Modal title={existing ? `Update credentials for ${existing.registry}` : 'Add a private registry'} onClose={onClose}
+    <Modal title={existing ? `Update credentials for ${regLabel(existing)}` : 'Add a private registry'} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={save.isPending || !ready} onClick={() => save.mutate()}>{save.isPending ? 'Verifying...' : 'Verify and save'}</button></>}>
       <div className="field"><label htmlFor="r-reg">Registry</label><input id="r-reg" className="input mono" placeholder="ghcr.io" value={f.registry} onChange={set('registry')} readOnly={!!existing} /></div>
+      <div className="field"><label htmlFor="r-scope">Scope (optional)</label><input id="r-scope" className="input mono" placeholder="acme" value={f.scope} onChange={set('scope')} readOnly={!!existing} />
+        <div className="sub">An organisation or path inside the registry, for example <span className="mono">acme</span> or <span className="mono">acme/team</span>. Leave empty for a login that covers the whole registry. Images use the most specific login that matches.</div></div>
       <div className="field"><label htmlFor="r-user">Username</label><input id="r-user" className="input" autoComplete="off" value={f.username} onChange={set('username')} /></div>
       <div className="field"><label htmlFor="r-pw">Password or token</label><input id="r-pw" className="input" type="password" autoComplete="off" placeholder={existing ? 'Leave blank to keep the saved one' : ''} value={f.password} onChange={set('password')} /></div>
       <div className="sub">Use a read-only token. It is checked against the registry before it is saved, and stored encrypted.</div>
@@ -239,25 +243,26 @@ export function RegistryCard() {
   const q = useRegistries(); const qc = useQueryClient(); const toast = useToast(); const confirm = useConfirm();
   const [modal, setModal] = useState<RegistryRow | 'new' | null>(null);
   const [tests, setTests] = useState<Record<string, RegistryTest>>({});
-  const del = useMutation({ mutationFn: (r: string) => api(`/api/registries/${encodeURIComponent(r)}`, { method: 'DELETE' }), onSuccess: () => { void qc.invalidateQueries(); toast('Credentials removed'); }, onError: (e: Error) => toast(e.message) });
-  const test = async (r: string) => {
+  const del = useMutation({ mutationFn: (r: RegistryRow) => api(regQuery(r), { method: 'DELETE' }), onSuccess: () => { void qc.invalidateQueries(); toast('Credentials removed'); }, onError: (e: Error) => toast(e.message) });
+  const test = async (row: RegistryRow) => {
+    const r = regLabel(row);
     setTests(t => ({ ...t, [r]: 'busy' }));
-    try { await api(`/api/registries/${encodeURIComponent(r)}/test`, { method: 'POST' }); setTests(t => ({ ...t, [r]: { ok: true, msg: 'Verified just now' } })); }
+    try { const u = regQuery(row).split('?'); await api(`${u[0]}/test${u[1] ? `?${u[1]}` : ''}`, { method: 'POST' }); setTests(t => ({ ...t, [r]: { ok: true, msg: 'Verified just now' } })); }
     catch (e) { setTests(t => ({ ...t, [r]: { ok: false, msg: (e as Error).message } })); }
   };
   return (
     <div className="card"><div className="card-h"><h2>Registry credentials</h2><div className="spacer" /><button className="btn sm primary" onClick={() => setModal('new')}><Icon n="plus" s={13} />Add registry</button></div>
       <div className="card-b">
-        <div className="sub" style={{ marginBottom: 10 }}>Used only for image update checks, so private images stop showing as unknown. Add one login per registry. Docker pulls on your hosts use each host's own <span className="mono">docker login</span>. Use a read-only token. Stored encrypted.</div>
+        <div className="sub" style={{ marginBottom: 10 }}>Used only for image update checks, so private images stop showing as unknown. Add a login per registry, or per organisation inside one. Docker pulls on your hosts use each host's own <span className="mono">docker login</span>. Use a read-only token. Stored encrypted.</div>
         {q.data && !q.data.length && <div className="empty">No private registries yet. Public images need no login. Add one to stop private images showing as unknown.</div>}
-        {q.data?.map(r => { const t = tests[r.registry]; return (
-          <div key={r.registry} className="row" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
-            <span className="mono">{r.registry}</span><span className="sub">user {r.username} · saved {ago(r.updatedAt)}</span>
+        {q.data?.map(r => { const t = tests[regLabel(r)]; return (
+          <div key={regLabel(r)} className="row" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
+            <span className="mono">{regLabel(r)}</span><span className="sub">user {r.username} · saved {ago(r.updatedAt)}</span>
             {t && t !== 'busy' && <span className={`badge ${t.ok ? 'green' : 'red'}`} role="status" title={t.msg}>{t.ok ? 'verified' : t.msg}</span>}
             <span className="spacer" />
-            <button className="btn sm" disabled={t === 'busy'} onClick={() => void test(r.registry)}>{t === 'busy' ? 'Testing...' : 'Test'}</button>
+            <button className="btn sm" disabled={t === 'busy'} onClick={() => void test(r)}>{t === 'busy' ? 'Testing...' : 'Test'}</button>
             <button className="btn sm" onClick={() => setModal(r)}>Update</button>
-            <button className="btn sm danger" onClick={async () => { if (await confirm({ title: 'Remove credentials', danger: true, ok: 'Remove', body: <>Remove the saved credentials for <b>{r.registry}</b>?</> })) del.mutate(r.registry); }}><Icon n="trash" s={13} />Remove</button>
+            <button className="btn sm danger" onClick={async () => { if (await confirm({ title: 'Remove credentials', danger: true, ok: 'Remove', body: <>Remove the saved credentials for <b>{regLabel(r)}</b>?</> })) del.mutate(r); }}><Icon n="trash" s={13} />Remove</button>
           </div>); })}
       </div>
       {modal && <RegistryModal existing={modal === 'new' ? undefined : modal} onClose={() => setModal(null)} />}
