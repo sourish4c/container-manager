@@ -1408,11 +1408,11 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const registry = normalizeRegistry(decodeURIComponent((req.params as any).registry));
     if (!/^[a-z0-9.-]+(:[0-9]{1,5})?$/.test(registry)) bad('Invalid registry host.');
     const scope = scopeOf((req.query as any)?.scope);
-    const row = db.prepare('SELECT username, secret_enc FROM registry_creds WHERE registry = ? AND scope = ?').get(registry, scope) as { username: string; secret_enc: string } | undefined;
+    const row = db.prepare('SELECT registry, username, secret_enc FROM registry_creds WHERE registry = ? AND scope = ?').get(registry, scope) as { registry: string; username: string; secret_enc: string } | undefined;
     if (!row) bad('Registry not found', 404);
     let password: string;
     try { password = decrypt(row!.secret_enc); } catch { return bad('The stored credentials cannot be decrypted with this installation\'s key. Enter them again.', 400); }
-    try { await testCreds(registry, { username: row!.username, password }); }
+    try { await testCreds(row!.registry, { username: row!.username, password }); }
     catch (e) { bad(`Credentials rejected: ${e instanceof RegistryError ? e.message : (e as Error).message.slice(0, 120)}`, 400); }
     return { ok: true, registry, scope };
   });
