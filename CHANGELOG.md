@@ -19,8 +19,8 @@
 
 - The page name is printed once. It was in the top bar and again as the page heading; the bar now carries only a
   back link on a host or cluster detail page, and every page keeps its single heading and description.
-- The security policy and the code of conduct use **hello@sourish4c.com**, and the project page's footer links the
-  same address.
+- The security policy points at GitHub's private vulnerability reporting rather than an email address, and the
+  project page's footer links Discussions instead of one.
 - Documentation screenshots regenerated from the demo.
 
 ## 0.25.3
