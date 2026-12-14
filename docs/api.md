@@ -32,6 +32,10 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `GET /api/hosts/:id/terminal` | WebSocket shell on the host itself (`?cols=&rows=`), SSH hosts only |
 | `POST /api/hosts/:hostId/stacks`, `/stacks/validate`, `/stacks/ports` | Create a new compose stack as a job, dry-run its file over SSH, or check its ports without SSH (the dialog calls this while you type) |
 | `POST /api/compose/fetch` | Fetch a compose file from an `http(s)` URL or a GitHub blob link |
+| `GET /api/catalog`, `POST /api/catalog/preview`, `POST /api/hosts/:hostId/catalog/install` | The built-in and custom templates, a render of one with the dialog's values (no host touched), and the install as a job (`{templateId, name, values, acceptRisky}`; session-only) |
+| `GET /api/catalog/:id`, `POST /api/catalog/extract` | One template with its full recipe, and the variable suggestions for a recipe being written in the Add app dialog |
+| `POST /api/catalog/templates`, `PUT /api/catalog/templates/:id`, `DELETE /api/catalog/templates/:id` | Add, edit and delete a custom template; `DELETE` on a built-in hides it instead (session-only; built-in templates cannot be edited) |
+| `POST /api/catalog/templates/:id/restore` | Bring a removed built-in template back to the catalog (session-only) |
 | `POST /api/hosts/:hostId/containers`, `/containers/check` | Create a single container as a job (one-service compose project), or check its name, image, ports and folder writability first |
 | `POST /api/hosts/:hostId/images`, `/images/check` | Build an image from a Dockerfile (clone or pull the code, then `docker build`, optionally run it), or check git, the directory and folder writability first |
 | `GET/POST /api/notes`, `GET/PUT/DELETE /api/notes/:id` | Notes (`?scope=&targetId=&q=`) |

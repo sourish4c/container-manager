@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Container Manager API
-  version: 0.26.0
+  version: 0.27.1
   license: { name: MIT, url: https://github.com/sourish4c/container-manager/blob/main/LICENSE }
   description: |
     The HTTP API behind the interface. The UI is a client of it, so anything the
@@ -35,6 +35,8 @@ tags:
     description: 'Hosts'
   - name: stacks
     description: 'Stacks and compose'
+  - name: catalog
+    description: 'App catalog'
   - name: containers
     description: 'Containers'
   - name: kubernetes
@@ -139,6 +141,87 @@ paths:
         - { name: name, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/catalog:
+    get:
+      tags: [catalog]
+      operationId: getCatalog
+      summary: 'The curated app catalog (templates without their compose text)'
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/catalog/{id}:
+    get:
+      tags: [catalog]
+      operationId: getCatalogById
+      summary: 'One template with its full recipe (built-in or custom)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/catalog/extract:
+    post:
+      tags: [catalog]
+      operationId: postCatalogExtract
+      summary: 'Suggest variables from a compose file, ports and .env text'
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/catalog/preview:
+    post:
+      tags: [catalog]
+      operationId: postCatalogPreview
+      summary: 'Render a template with the dialog values, without touching a host'
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/catalog/templates:
+    post:
+      tags: [catalog]
+      operationId: postCatalogTemplates
+      summary: 'Add a custom template to the catalog (session-only)'
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/catalog/templates/{id}:
+    put:
+      tags: [catalog]
+      operationId: putCatalogTemplatesById
+      summary: 'Edit a custom template (session-only)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+    delete:
+      tags: [catalog]
+      operationId: deleteCatalogTemplatesById
+      summary: 'Remove a template: custom is deleted, built-in is hidden (session-only)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/catalog/templates/{id}/restore:
+    post:
+      tags: [catalog]
+      operationId: postCatalogTemplatesByIdRestore
+      summary: 'Bring a removed built-in template back to the catalog (session-only)'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Result, or a job started' }
+        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/compose/fetch:
@@ -318,6 +401,17 @@ paths:
       tags: [hosts]
       operationId: postHosts
       summary: 'Add a host'
+      responses:
+        '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/hosts/{hostId}/catalog/install:
+    post:
+      tags: [catalog]
+      operationId: postHostsByHostIdCatalogInstall
+      summary: 'Install a template as a stack, container or Dockerfile build (job)'
+      parameters:
+        - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
         '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }

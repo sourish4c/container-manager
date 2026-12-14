@@ -11,6 +11,7 @@ import { Clusters, KubeWorkloads } from './kube-ui';
 import { Alerts, Containers, Events, HostDetail, Hosts, Overview, SettingsPage, Stacks } from './pages';
 import { GlobalNotesPage } from './notes-ui';
 import { HelpApiPage } from './help-ui';
+import { CatalogPage } from './catalog-ui';
 import { AuditPage } from './audit-ui';
 import { PortsPage } from './ports-ui';
 import { NetworksPage } from './networks-ui';
@@ -50,7 +51,7 @@ function Login() {
   );
 }
 
-const TITLES: Record<string, string> = { overview: 'Overview', alerts: 'Alerts', events: 'Events', audit: 'Audit Log', hosts: 'Hosts', stacks: 'Stacks', containers: 'Containers', networks: 'Networks', ports: 'Ports', clusters: 'Clusters', workloads: 'Workloads', notes: 'Notes', help: 'API & Help', settings: 'Settings' };
+const TITLES: Record<string, string> = { overview: 'Overview', alerts: 'Alerts', events: 'Events', audit: 'Audit Log', hosts: 'Hosts', stacks: 'Stacks', containers: 'Containers', networks: 'Networks', ports: 'Ports', clusters: 'Clusters', workloads: 'Workloads', catalog: 'Catalog', notes: 'Notes', help: 'API & Help', settings: 'Settings' };
 
 function Shell() {
   useLiveUpdates();
@@ -88,12 +89,11 @@ function Shell() {
             things an operator reads them from rather than above the hosts they describe. */}
         <div className="nav-label">Monitor</div>
         {link('alerts', 'bell', 'Alerts', n)}{link('events', 'list', 'Events')}{link('audit', 'shield', 'Audit')}
-        <div className="nav-label">Knowledge</div>
-        {link('notes', 'list', 'Notes')}{link('help', 'file', 'API & Help')}
+        {/* The catalog, the notes and the API page are things an operator consults while working, not host lists. */}
+        <div className="nav-label">Operations</div>
+        {link('catalog', 'store', 'Catalog')}{link('notes', 'list', 'Notes')}{link('help', 'file', 'API & Help')}
         <div className="side-foot">
           {link('settings', 'gear', 'Settings')}
-          <button className="nav" onClick={toggle} aria-label="Toggle theme"><Icon n={theme === 'dark' ? 'sun' : 'moon'} /><span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span></button>
-          <button className="nav" onClick={logout}><Icon n="logout" /><span>Sign out</span></button>
           <button className="nav" onClick={toggleSide} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}><Icon n="chevrons" /><span>Collapse menu</span></button>
         </div>
       </aside>
@@ -104,6 +104,8 @@ function Shell() {
           <div className="spacer" />
           <GlobalSearch />
           <button className="btn primary" onClick={() => setAdding(true)}><Icon n="plus" s={14} />Add host</button>
+          <button className="btn icon" onClick={toggle} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}><Icon n={theme === 'dark' ? 'sun' : 'moon'} /></button>
+          <button className="btn icon" onClick={logout} aria-label="Sign out" title="Sign out"><Icon n="logout" /></button>
         </header>
         <main className="content">
           <Routes>
@@ -121,6 +123,7 @@ function Shell() {
             <Route path="/containers" element={<Containers />} />
             <Route path="/networks" element={<NetworksPage />} />
             <Route path="/ports" element={<PortsPage />} />
+            <Route path="/catalog" element={<CatalogPage />} />
             <Route path="/notes" element={<GlobalNotesPage />} />
             <Route path="/help" element={<HelpApiPage />} />
             <Route path="/settings" element={<SettingsPage />} />

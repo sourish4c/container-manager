@@ -9,6 +9,7 @@ follow when something needs attention.
 | [Deploying](../DEPLOY.md) | Prerequisites, install (published image or from source), first host, verification, upgrade, rollback, troubleshooting, the API path |
 | [Hosts](hosts.md) | Adding a machine that has no Docker, editing a host, resetting its key, cleaning up junk |
 | [Stacks and containers](containers-and-stacks.md) | The Compose editor and its history, deploying a new stack, creating a single container, notes |
+| [App catalog](app-catalog.md) | One-click installs from the curated list: stacks, single containers, Dockerfile builds, the safety check and what lands on the host |
 | [Image updates](updates.md) | How the registry comparison works, what the badges mean, what the update buttons do |
 | [Kubernetes](kubernetes.md) | Clusters, workloads, pod logs, cluster clean-up, applying a workload image update |
 | [Alerts](alerts.md) | What fires an alert, what does not, mutes, maintenance windows, Slack and webhooks |

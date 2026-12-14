@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.27.1
+
+- **Any template can be removed from the catalog.** Built-in templates now have the same remove button as custom
+  ones: a built-in is hidden instead of deleted, and a **Removed (N)** chip lists the hidden templates with a
+  **Restore** button. A removed built-in cannot be installed or previewed until it is restored. Stacks already
+  installed from a removed template are not touched.
+- API (additions only): `DELETE /api/catalog/templates/:id` hides a built-in template (custom templates are
+  deleted as before) and `POST /api/catalog/templates/:id/restore` brings a removed built-in back; both are
+  session-only and audited. `GET /api/catalog` returns a `hidden` array of removed built-ins.
+- Upgrade note: a new table, `catalog_hidden`, is created at start-up; no existing table changes.
+
+## 0.27.0
+
+- **App catalog.** A new **Catalog** page under the **Operations** menu group (renamed from Knowledge) installs a
+  curated set of apps on a Docker host in one dialog: Compose stacks, single containers and Dockerfile builds.
+  Every template is rendered with the values you type, checked against the port map (with a one-click move to a
+  free port), scanned for host access (privileged mode, host namespaces, extra capabilities, devices, sensitive
+  bind mounts and the Docker socket) and installed as a normal stack you can edit afterwards. Eleven templates ship
+  with the image and every install records the template id and version.
+- **Add app to the catalog.** Save your own Compose stack, single container or Dockerfile build as a template with a
+  name, category, icon and description. Variables are detected from `${VAR}` references and the `.env` text and
+  can be edited (label, type, default, required, generated, help). Custom templates can be edited, duplicated and
+  deleted, and any built-in template can be duplicated into your own catalog. They live in the SQLite database
+  next to the shipped list. Password variables never store a default value.
+- The theme switcher and **Sign out** moved from the sidebar footer to the top bar, after **Add host**.
+- API (additions only): `GET /api/catalog`, `POST /api/catalog/preview`, `GET /api/catalog/:id`,
+  `POST /api/catalog/extract`, `POST /api/catalog/templates`, `PUT`/`DELETE /api/catalog/templates/:id` and
+  `POST /api/hosts/:hostId/catalog/install`. Template changes and installs are session-only.
+- Upgrade note: two new tables, `catalog_templates` and `catalog_installs`, are created at start-up; no existing
+  table changes.
+
 ## 0.26.0
 
 - **Private registries are managed from Settings.** The Private registry section lists every saved login with
@@ -19,8 +50,9 @@
 
 - The page name is printed once. It was in the top bar and again as the page heading; the bar now carries only a
   back link on a host or cluster detail page, and every page keeps its single heading and description.
-- The security policy and the code of conduct use **hello@sourish4c.com**, and the project page's footer links the
-  same address.
+- The security policy points at GitHub's private vulnerability reporting rather than an email address; the code of
+  conduct sends reports to a contact form, which takes an anonymous report; and the project page's footer links
+  Discussions and a new contact page instead of an address.
 - Documentation screenshots regenerated from the demo.
 
 ## 0.25.3

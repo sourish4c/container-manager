@@ -43,6 +43,12 @@ import type { KubeGc } from './kube-gc.js';
 import { BACKUP_FILE_RE, type VolumeManager } from './volumes.js';
 import { clampSize, hostShellCommand, parseResize, pickShell, sessionAudit, terminalCommand } from './terminal.js';
 import { checkComposeText, checkStackName, DeployError, fetchCompose, MAX_COMPOSE_BYTES } from './stack-deploy.js';
+import {
+  CATALOG_SCHEMA, catalogView, CatalogError, extractVariables, mergeValues, renderInstall, slugify, templateFromInput,
+  validateCatalog, valuesHash, type CatalogKind, type Finding, type Rendered,
+} from './catalog.js';
+import { CURATED } from './catalog-data.js';
+import { deleteUserTemplate, getUserTemplate, hideTemplate, listHiddenTemplates, listUserTemplates, restoreTemplate, saveUserTemplate, userTemplateExists } from './catalog-store.js';
 import { checkForm, FormError, runForBuild, validateBuild, type BuildForm, type ContainerForm } from './container-deploy.js';
 import { JobStore, NO_PROGRESS, type Progress } from './jobs.js';
 import { BackupError, backupDir, KEEP_DAILY, listBackups, MAX_RESTORE_BYTES, stageRestore, writeBackup } from './backup.js';
@@ -917,6 +923,186 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const b = req.body as any;
     try { return await fetchCompose(String(b?.url ?? '')); }
     catch (e) { if (e instanceof DeployError) return bad(e.message, e.status); throw e; }
+  });
+
+  /* ---- app catalog (curated and custom stacks, containers and Dockerfile builds) ---- */
+  const catalogProblem = validateCatalog(CURATED);
+  if (catalogProblem) throw new Error(`The bundled app catalog is invalid: ${catalogProblem}`);
+  const isBuiltin = (id: string) => CURATED.some(t => t.id === id);
+  const findTemplate = (id: string) => {
+    const curated = CURATED.find(t => t.id === id);
+    // A built-in template removed from the catalog cannot be installed or previewed until it is restored.
+    if (curated) return listHiddenTemplates(db).includes(id) ? null : curated;
+    return getUserTemplate(db, id);
+  };
+  const maskedEnv = (t: (typeof CURATED)[number], env: string): string => {
+    const secret = new Set((t.variables ?? []).filter(v => v.type === 'password' || v.generate).map(v => v.key));
+    return env.split('\n').map(line => {
+      const eq = line.indexOf('=');
+      return eq > 0 && secret.has(line.slice(0, eq)) ? `${line.slice(0, eq)}=********` : line;
+    }).join('\n');
+  };
+
+  app.get('/api/catalog', async () => {
+    const hiddenIds = new Set(listHiddenTemplates(db));
+    const visible = (id: string) => !hiddenIds.has(id);
+    return {
+      schema: CATALOG_SCHEMA,
+      // Custom templates come first: the one just added stays in view instead of landing below the built-in list.
+      templates: [...listUserTemplates(db).filter(t => visible(t.id)).map(t => catalogView(t, false)), ...CURATED.filter(t => visible(t.id)).map(t => catalogView(t, true))],
+      // Removed built-in templates, shown under "Removed" so they can be restored.
+      hidden: CURATED.filter(t => hiddenIds.has(t.id)).map(t => catalogView(t, true)),
+    };
+  });
+
+  /** The full recipe of one template (built-in or custom), for editing or duplicating in the Add app dialog. */
+  app.get('/api/catalog/:id', async req => {
+    const id = (req.params as any).id as string;
+    const curated = CURATED.find(t => t.id === id);
+    if (curated) return { ...curated, builtin: true };
+    const user = getUserTemplate(db, id);
+    if (!user) return bad('Template not found', 404);
+    return { ...user, builtin: false };
+  });
+
+  /** Suggests variables from a recipe while the Add app dialog is being filled in. */
+  app.post('/api/catalog/extract', async req => {
+    const b = (req.body ?? {}) as any;
+    const kind: CatalogKind = b.kind === 'container' || b.kind === 'build' ? b.kind : 'stack';
+    const mounts = Array.isArray(b.mounts)
+      ? b.mounts.filter((m: any) => m && typeof m.host === 'string' && typeof m.container === 'string').map((m: any) => ({ host: m.host, container: m.container }))
+      : [];
+    return { variables: extractVariables({
+      kind,
+      compose: typeof b.compose === 'string' ? b.compose : '',
+      env: typeof b.env === 'string' ? b.env : '',
+      ports: typeof b.ports === 'string' ? b.ports : '',
+      image: typeof b.image === 'string' ? b.image : '',
+      mounts,
+    }) };
+  });
+
+  /** Adds a user template to the catalog (a recipe only; nothing is deployed). */
+  app.post('/api/catalog/templates', async (req, reply) => {
+    const b = (req.body ?? {}) as any;
+    try {
+      let id = typeof b.id === 'string' ? b.id.trim() : '';
+      if (id) {
+        if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(id)) return bad('The id must be lowercase letters, digits and dashes, up to 63 characters, starting with a letter or digit');
+        if (isBuiltin(id)) return bad('That id is used by a built-in template', 409);
+        if (userTemplateExists(db, id)) return bad('A template with that id already exists', 409);
+      } else {
+        const base = slugify(b.name);
+        id = base;
+        for (let i = 2; isBuiltin(id) || userTemplateExists(db, id); i++) id = `${base.slice(0, 58)}-${i}`;
+      }
+      const t = templateFromInput(b, id);
+      saveUserTemplate(db, t, req.actor);
+      monitor.logEvent(null, 'action', id, `catalog template "${t.name}" added by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+      bus.changed();
+      return reply.code(201).send({ template: catalogView(t, false) });
+    } catch (e) { if (e instanceof CatalogError) return bad(e.message, e.status); throw e; }
+  });
+
+  app.put('/api/catalog/templates/:id', async req => {
+    const id = (req.params as any).id as string;
+    if (isBuiltin(id)) return bad('Built-in templates cannot be edited; duplicate one to your catalog instead', 400);
+    if (!userTemplateExists(db, id)) return bad('Template not found', 404);
+    try {
+      const t = templateFromInput(req.body, id);
+      saveUserTemplate(db, t, req.actor);
+      monitor.logEvent(null, 'action', id, `catalog template "${t.name}" edited by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+      bus.changed();
+      return { template: catalogView(t, false) };
+    } catch (e) { if (e instanceof CatalogError) return bad(e.message, e.status); throw e; }
+  });
+
+  /** Removes a template from the catalog: a custom one is deleted, a built-in one is hidden until restored. */
+  app.delete('/api/catalog/templates/:id', async req => {
+    const id = (req.params as any).id as string;
+    const curated = CURATED.find(t => t.id === id);
+    if (curated) {
+      if (!hideTemplate(db, id)) return bad('Template not found', 404);
+      monitor.logEvent(null, 'action', id, `catalog template "${curated.name}" removed by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+      bus.changed();
+      return { ok: true, hidden: true };
+    }
+    const t = getUserTemplate(db, id);
+    if (!t) return bad('Template not found', 404);
+    deleteUserTemplate(db, id);
+    monitor.logEvent(null, 'action', id, `catalog template "${t.name}" deleted by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+    bus.changed();
+    return { ok: true };
+  });
+
+  /** Brings a removed built-in template back to the catalog. */
+  app.post('/api/catalog/templates/:id/restore', async req => {
+    const id = (req.params as any).id as string;
+    const curated = CURATED.find(t => t.id === id);
+    if (!curated) return bad('Only built-in templates can be restored', 400);
+    if (!restoreTemplate(db, id)) return bad('Template is not removed', 404);
+    monitor.logEvent(null, 'action', id, `catalog template "${curated.name}" restored by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+    bus.changed();
+    return { ok: true };
+  });
+
+  /** Renders a template with the values the dialog holds, without touching a host. */
+  app.post('/api/catalog/preview', async req => {
+    const b = req.body as any;
+    const t = findTemplate(String(b?.templateId ?? ''));
+    if (!t) return bad('Unknown template', 404);
+    const name = String(b?.name ?? '').trim() || t.id;
+    const nameErr = checkStackName(name);
+    if (nameErr) return bad(nameErr);
+    try {
+      const values = mergeValues(t, b?.values);
+      const r = renderInstall(t, name, values);
+      return { kind: r.kind, name: r.name, compose: r.compose, env: maskedEnv(t, r.env), findings: r.findings, notes: r.notes, recipe: r.recipe };
+    } catch (e) { if (e instanceof CatalogError) return bad(e.message, e.status); throw e; }
+  });
+
+  /** Deploys one template through the same actions as the New stack and New container dialogs. */
+  app.post('/api/hosts/:hostId/catalog/install', async (req, reply) => {
+    const p = req.params as any; const b = req.body as any;
+    const host = getHost(db, p.hostId);
+    if (!host) return bad('Host not found', 404);
+    if (host.orchestrator === 'kubernetes' || host.conn_type === 'kubeconfig') return bad('The app catalog creates Docker stacks; this endpoint is a Kubernetes cluster');
+    const t = findTemplate(String(b?.templateId ?? ''));
+    if (!t) return bad('Unknown template', 404);
+    const name = String(b?.name ?? '').trim() || t.id;
+    const nameErr = checkStackName(name);
+    if (nameErr) return bad(nameErr);
+    let values: Record<string, string>; let r: Rendered;
+    try { values = mergeValues(t, b?.values); r = renderInstall(t, name, values); }
+    catch (e) { if (e instanceof CatalogError) return bad(e.message, e.status); throw e; }
+    const severe = r.findings.filter(f => f.severe);
+    if (severe.length && b?.acceptRisky !== true) {
+      return bad(`This template needs ${[...new Set(severe.map(f => f.label))].join(', ')}. Confirm it in the dialog to install.`, 409);
+    }
+    const auditMessage = `stack ${name} installed from catalog template ${t.id} by ${req.actor} (${viaOf(req.actor)})`;
+    const steps = r.kind === 'build'
+      ? ['Checking the template', 'Checking the host', 'Preparing the build directory', 'Cloning the repository', 'Building the image (docker build)', 'Starting the container from the new image', 'Writing the files', 'Validating the compose file', 'Starting the stack (docker compose up -d)', 'Polling the host']
+      : ['Checking the template', 'Checking the host', 'Writing the files', 'Validating the compose file', 'Starting the stack (docker compose up -d)', 'Polling the host'];
+    const job = jobs.start(`${t.name} on ${host.name}`, steps, async p2 => {
+      const progress = { step: (s: string) => p2.step(s), log: (l: string) => p2.log(l) };
+      let message: string;
+      if (r.kind === 'stack') message = await actions.stackCreate(p.hostId, name, r.compose, r.env, req.actor, progress, { auditMessage });
+      else if (r.kind === 'container') message = await actions.containerCreate(p.hostId, r.form!, req.actor, progress, { auditMessage });
+      else {
+        progress.step('Preparing the build directory');
+        const home = (await pool.get(host).exec('printf %s "$HOME"', 15000)).stdout.trim();
+        if (!/^\/[A-Za-z0-9._/@+ -]+$/.test(home)) throw new ActionError('Could not resolve the home directory on the host', 502);
+        const build: BuildForm = { ...r.build!, dir: `${home}/container-manager-builds/${name}` };
+        try { validateBuild(build); } catch (e) { if (e instanceof FormError) throw new ActionError(e.message); throw e; }
+        message = await actions.buildImage(p.hostId, build, req.actor, r.run ? runForBuild(build, r.run) : null, progress);
+      }
+      try {
+        db.prepare('INSERT INTO catalog_installs(host_id, stack, template_id, template_version, values_hash, created_at) VALUES(?,?,?,?,?,?)')
+          .run(p.hostId, name, t.id, t.version, valuesHash(values), Date.now());
+      } catch { /* provenance is best effort: a failed insert must not report a good deploy as failed */ }
+      return message;
+    });
+    return reply.code(202).send({ jobId: job.id });
   });
 
   /* ---- kubernetes ---- */

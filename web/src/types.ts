@@ -164,3 +164,28 @@ export interface BuildCheck {
   hasDockerfile: boolean;
   folders: { path: string; writable: boolean }[];
 }
+
+/* ---- app catalog ---- */
+export type CatalogKind = 'stack' | 'container' | 'build';
+export type CatalogVariableType = 'text' | 'port' | 'path' | 'password';
+export interface CatalogVariable {
+  key: string; label: string; type: CatalogVariableType;
+  default: string; required: boolean; generate: boolean; help: string;
+}
+export interface CatalogFinding { kind: string; service: string | null; detail: string; label: string; severe: boolean }
+export interface CatalogMount { host: string; container: string; ro?: boolean }
+export interface CatalogTemplate {
+  id: string; name: string; kind: CatalogKind; category: string; description: string; version: string;
+  home: string | null; notes: string | null; variables: CatalogVariable[]; services: number | null;
+  image: string | null; repo: string | null; findings: CatalogFinding[]; risky: boolean; icon?: string;
+  /** true for the templates that ship with the image, false for the ones added with Add app. */
+  builtin?: boolean;
+  /* full recipe, returned by GET /api/catalog/:id (the list endpoint leaves these out) */
+  compose?: string; env?: string; ports?: string; mounts?: CatalogMount[]; restart?: string;
+  ref?: string; subdir?: string; dockerfile?: string; buildArgs?: Record<string, string>;
+}
+export interface CatalogList { schema: number; templates: CatalogTemplate[]; hidden?: CatalogTemplate[] }
+export interface CatalogPreview {
+  kind: CatalogKind; name: string; compose: string; env: string;
+  findings: CatalogFinding[]; notes: string | null; recipe: string | null;
+}

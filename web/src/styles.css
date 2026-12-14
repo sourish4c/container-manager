@@ -453,3 +453,37 @@ a.list-item.attn { text-decoration: none; color: inherit; }
 .about-l a:hover { color: var(--accent); text-decoration: none; }
 .about-l .ic { color: var(--faint); }
 @media (max-width: 640px) { .about-l { flex-direction: column; gap: 2px; } }
+
+/* ---- app catalog ---- */
+.cat-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.cat-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.cat-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cat-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent); }
+.cat-title { min-width: 0; }
+.cat-title h3 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.cat-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-link { color: var(--faint); display: inline-flex; }
+.cat-link:hover { color: var(--accent); }
+.cat-desc { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.cat-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.cat-var { display: grid; gap: 4px; margin-bottom: 10px; }
+.cat-var-label { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cat-var-label label { font-size: 12px; color: var(--muted); }
+.cat-preview-box { display: grid; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.cat-pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--sunken); border: 1px solid var(--border); font-size: 12px; line-height: 1.5; max-height: 260px; overflow: auto; white-space: pre; }
+.cat-env summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.cat-env .cat-pre { margin-top: 8px; }
+@media (max-width: 640px) {
+  .cat-grid { grid-template-columns: minmax(0, 1fr); }
+  .cat-toolbar .input { max-width: none !important; width: 100%; }
+}
+
+/* ---- Add app: icon picker and variable rows ---- */
+.cat-icon-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.cat-ic { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; }
+.cat-ic:hover { border-color: var(--border-strong); color: var(--text); }
+.cat-ic.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.cat-ic:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cat-var-edit { padding: 10px 0; border-top: 1px solid var(--border); }
+.cat-var-edit:first-of-type { border-top: 0; }

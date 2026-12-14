@@ -27,8 +27,8 @@ sandbox for untrusted users are out of scope.
 
 ## Reporting a vulnerability
 
-Email **hello@sourish4c.com** with the details, or use GitHub's private vulnerability reporting on
-the repository (Security → Report a vulnerability). Please do not open a public issue.
+Report it through GitHub's private vulnerability reporting on this repository:
+**Security → Report a vulnerability**. Please do not open a public issue.
 
 Include the version, how the app is deployed, and the smallest reproduction you have. You can expect
 an acknowledgement within a few days and a fix or a written explanation as soon as practical; a

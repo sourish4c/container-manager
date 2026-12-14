@@ -497,6 +497,51 @@ export function HelpApiPage() {
                     <td>Fetch a compose file from an http(s) URL or a GitHub blob link (session only)</td>
                   </tr>
                   <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/catalog</td>
+                    <td>The curated app catalog: stacks, containers and Dockerfile builds with their variables and risk findings</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/catalog/preview</td>
+                    <td>Render a template with <code>{'{templateId, name, values}'}</code>: compose file, masked .env, conflict and risk findings. No host is touched</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/hosts/:id/catalog/install</td>
+                    <td>Install a template as a job; <code>acceptRisky</code> is required for privileged or Docker socket templates (session only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/catalog/:id</td>
+                    <td>One template with its full recipe (built-in or custom), for editing or duplicating</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/catalog/extract</td>
+                    <td>Suggest variables from a compose file, ports, mounts and .env text for the Add app dialog</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/catalog/templates</td>
+                    <td>Add a custom template to the catalog (session only); password variables never keep a default</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">PUT</span></td>
+                    <td className="mono">/api/catalog/templates/:id</td>
+                    <td>Edit a custom template (session only; built-in templates answer 400)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/catalog/templates/:id</td>
+                    <td>Delete a custom template, or hide a built-in one until restored (session only); installed stacks are not touched</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/catalog/templates/:id/restore</td>
+                    <td>Bring a removed built-in template back to the catalog (session only)</td>
+                  </tr>
+                  <tr>
                     <td><span className="badge amber">WS</span></td>
                     <td className="mono">/api/hosts/:id/terminal</td>
                     <td>Shell on the host itself over SSH (Docker hosts and SSH-connected clusters; session only, never a token)</td>
