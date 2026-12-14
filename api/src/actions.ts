@@ -405,7 +405,7 @@ export class Actions {
   /* ---- deploying a standalone container (one-service compose project) ---- */
 
   /** Creates a container from the dialog form: a one-service compose file, so it stays editable and updatable. */
-  async containerCreate(hostId: string, f: ContainerForm, actor: string, progress: { step: (s: string) => void; log: (s: string) => void } = NO_PROGRESS): Promise<string> {
+  async containerCreate(hostId: string, f: ContainerForm, actor: string, progress: { step: (s: string) => void; log: (s: string) => void } = NO_PROGRESS, opts: { auditMessage?: string } = {}): Promise<string> {
     checkForm(f);
     const { h, s } = this.session(hostId);
     const compose = toCompose(f);
@@ -424,7 +424,7 @@ export class Actions {
     progress.log(runPreview(f));
     return this.stackCreate(hostId, f.name, compose, '', actor, progress, {
       pull: f.pull === 'always',
-      auditMessage: `container ${f.name} deployed by ${actor} (${viaOf(actor)}): ${detail}`,
+      auditMessage: opts.auditMessage ?? `container ${f.name} deployed by ${actor} (${viaOf(actor)}): ${detail}`,
     });
   }
 

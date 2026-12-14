@@ -255,6 +255,26 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   expires_at INTEGER,
   revoked_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS catalog_installs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  host_id TEXT NOT NULL,               -- kept when the host is removed, like the audit trail
+  stack TEXT NOT NULL,
+  template_id TEXT NOT NULL,
+  template_version TEXT NOT NULL DEFAULT '',
+  values_hash TEXT NOT NULL,           -- sha256 of the variable names and values; the values themselves are never stored
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_catalog_installs ON catalog_installs(host_id, stack);
+CREATE TABLE IF NOT EXISTS catalog_templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  category TEXT NOT NULL,
+  template_json TEXT NOT NULL,         -- the whole template; only known fields are stored
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  created_by TEXT NOT NULL DEFAULT 'admin'
+);
 `;
 
 export function openDb(file?: string): DB {

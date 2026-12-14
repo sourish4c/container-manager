@@ -100,6 +100,11 @@ audit trail. The full detail for each of these is one click away in [Documentati
 - Deploy a **new stack** from an uploaded file or a URL, or create a **single container** from an image
   or a Dockerfile, as a job with live progress
   ([deploying](docs/containers-and-stacks.md#deploying-a-new-stack)).
+- **App catalog**: install a curated stack, container or Dockerfile build in one dialog. The template is
+  rendered with the values you type, checked for port conflicts and for host access (privileged, the
+  Docker socket), and created as a normal stack you can edit afterwards. **Add app** saves your own
+  recipe to the catalog, with variables picked up from `${VAR}` references and the `.env` text
+  ([catalog](docs/app-catalog.md)).
 - **Image update checks** against the registry for containers and Kubernetes workloads, with per-registry
   and per-organisation credentials, a 30-minute cache and an optional daily digest
   ([image updates](docs/updates.md#the-registry-check)).

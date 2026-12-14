@@ -237,6 +237,19 @@ td.r, th.r { text-align: right; }
 .about-l a{display:inline-flex;align-items:center;gap:6px;color:var(--text);text-decoration:none}
 @media (max-width:900px){.sec-grid{grid-template-columns:minmax(0,1fr)}}
 
+
+.cat-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.cat-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.cat-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cat-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent); }
+.cat-title { min-width: 0; }
+.cat-title h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.cat-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-link { color: var(--faint); display: inline-flex; }
+.cat-desc { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.cat-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+@media (max-width: 640px) { .cat-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
@@ -268,6 +281,7 @@ const P = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   play: '<path d="M7 4v16l13-8L7 4Z"/>',
@@ -278,6 +292,11 @@ const P = {
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  store: '<path d="M4 9h16l-1.2-4.2A2 2 0 0 0 16.9 3H7.1a2 2 0 0 0-1.9 1.8L4 9Z"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M9 20v-6h6v6"/>',
+  activity: '<path d="M3 12h4l3 8 4-16 3 8h4"/>',
+  database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+  home: '<path d="m3 11 9-8 9 8"/><path d="M5 9v11h14V9"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
   slack: '<path d="M14.5 10a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 1.5 1.5V10h-1.5ZM11 8.5V4.5a1.5 1.5 0 1 1 3 0V8.5M9.5 14a1.5 1.5 0 1 1 0 3A1.5 1.5 0 0 1 8 15.5V14h1.5ZM13 15.5v4a1.5 1.5 0 1 1-3 0v-4M10 9.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 1.5-1.5H10v1.5ZM8.5 11h-4a1.5 1.5 0 1 0 0 3h4M14 14.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-1.5 1.5H14v-1.5ZM15.5 13h4a1.5 1.5 0 1 0 0-3h-4"/>'
 };
@@ -486,15 +505,16 @@ function renderChrome() {
     ${item('clusters', 'grid', 'Clusters')}${item('workloads', 'layers', 'Workloads')}
     <div class="nav-label">Monitor</div>
     ${item('alerts', 'bell', 'Alerts', n)}${item('events', 'list', 'Events')}${item('audit', 'check', 'Audit')}
-    <div class="nav-label">Knowledge</div>
-    ${item('notes', 'list', 'Notes')}${item('help', 'file', 'API & Help')}
-    <div class="side-foot">${item('settings', 'gear', 'Settings')}
-      <button class="nav" data-action="theme" aria-label="Toggle theme">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}<span>${document.documentElement.dataset.theme === 'dark' ? 'Light theme' : 'Dark theme'}</span></button></div>`;
+    <div class="nav-label">Operations</div>
+    ${item('catalog', 'store', 'Catalog')}${item('notes', 'list', 'Notes')}${item('help', 'file', 'API & Help')}
+    <div class="side-foot">${item('settings', 'gear', 'Settings')}</div>`;
   /* The page names itself in its own heading; the bar only carries a way back from a detail page. */
   const crumb = r.page === 'hosts' && r.arg ? `<a class="crumb-back" href="#/hosts">${ic('chev', 13)}Hosts</a>` : '';
   $('top').innerHTML = `<div class="crumbs">${crumb}</div><div class="spacer"></div>
     <div class="search">${ic('search', 14)}<input id="q" placeholder="Search containers" aria-label="Search containers" value="${esc(state.filters.q)}"><span class="kbd">/</span></div>
-    <button class="btn primary" data-action="add-host">${ic('plus', 14)}Add host</button>`;
+    <button class="btn primary" data-action="add-host">${ic('plus', 14)}Add host</button>
+    <button class="btn icon" data-action="theme" aria-label="Toggle theme" title="${document.documentElement.dataset.theme === 'dark' ? 'Light theme' : 'Dark theme'}">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
+    <button class="btn icon" data-action="noop" aria-label="Sign out" title="Sign out">${ic('logout')}</button>`;
 }
 
 /* ---------- pages ---------- */
@@ -631,6 +651,27 @@ function pageEvents() {
 }
 function sw(id, label, desc, on) {
   return `<div class="setting"><div class="grow"><div class="name">${label}</div><div class="sub">${desc}</div></div><label class="switch"><input type="checkbox" data-rule="${id}" ${on ? 'checked' : ''} aria-label="${label}"><i></i></label></div>`;
+}
+function pageCatalog() {
+  const cards = [
+    { name: 'My Media App', icon: 'play', sub: '1 service', desc: 'A small demo stack added from the Add app dialog.', cat: 'Media', custom: true },
+    { name: 'Uptime Kuma', icon: 'activity', sub: '1 service', desc: 'Self-hosted uptime monitor with notification channels, status pages and history for every check.', cat: 'Monitoring' },
+    { name: 'Dozzle', icon: 'activity', sub: '1 service', desc: 'Live log viewer for every container on the host. Needs read access to the Docker socket.', cat: 'Monitoring', risky: true },
+    { name: 'Gitea', icon: 'external', sub: '1 service', desc: 'Lightweight self-hosted Git service with issues, pull requests and Actions, backed by SQLite.', cat: 'Development' },
+    { name: 'Grafana', icon: 'activity', sub: '1 service', desc: 'Dashboards and alerting for metrics, logs and traces, with a built-in SQLite store.', cat: 'Monitoring' },
+    { name: 'Jellyfin', icon: 'play', sub: '1 service', desc: 'Free media server for films, series and music with apps for every platform.', cat: 'Media' },
+    { name: 'PostgreSQL', icon: 'database', sub: '1 service', desc: 'PostgreSQL 17 with a generated password, ready for another stack to connect to.', cat: 'Database' },
+    { name: 'nginx', icon: 'external', sub: 'nginx:alpine', desc: 'A single nginx container serving its welcome page. A quick check that ports and pulling work.', cat: 'Web' },
+    { name: 'Welcome to Docker', icon: 'play', sub: 'https://github.com/docker/welcome-to-docker', desc: "Docker's sample React app, cloned from GitHub and built on the host with its own Dockerfile.", cat: 'Development', build: true }
+  ];
+  return `<div class="page-head"><div><h1>Catalog</h1><p>Curated stacks, containers and Dockerfile builds, plus recipes you add yourself. Everything installs as a normal stack you can edit afterwards.</p></div><div class="spacer"></div><span class="badge plain">${cards.length} templates</span><button class="btn primary" data-action="noop">${ic('plus', 14)}Add app</button></div>
+  <div class="cat-toolbar"><input class="input" style="max-width:280px" placeholder="Search templates" aria-label="Search templates"><div class="chips"><button class="chip on">All</button>${['Database', 'Development', 'Files', 'Media', 'Monitoring', 'Networking', 'Tools', 'Web'].map(c => `<button class="chip">${c}</button>`).join('')}</div></div>
+  <div class="cat-grid">${cards.map(c => `<article class="card cat-card">
+    <div class="cat-top"><span class="cat-icon">${ic(c.icon, 18)}</span><div class="cat-title"><h3>${esc(c.name)}</h3><div class="sub mono cat-sub">${esc(c.sub)}</div></div><div class="spacer"></div><a class="cat-link" href="#" data-action="noop" aria-label="Open the ${esc(c.name)} project page">${ic('external', 13)}</a></div>
+    <p class="cat-desc">${esc(c.desc)}</p>
+    <div class="cat-meta"><span class="tag">${esc(c.cat)}</span>${c.custom ? '<span class="badge blue">custom</span>' : ''}${c.risky ? '<span class="badge amber">needs confirm</span>' : ''}${c.build ? '<span class="badge plain">build on host</span>' : ''}<div class="spacer"></div>
+      ${c.custom ? `<button class="btn sm icon" data-action="noop" aria-label="Edit template ${esc(c.name)}">${ic('edit', 13)}</button><button class="btn sm icon" data-action="noop" aria-label="Delete template ${esc(c.name)}">${ic('x', 13)}</button>` : `<button class="btn sm icon" data-action="noop" aria-label="Duplicate ${esc(c.name)} to my catalog">${ic('copy', 13)}</button>`}
+      <button class="btn sm primary" data-action="noop">${ic('plus', 12)}Install</button></div></article>`).join('')}</div>`;
 }
 function pageSettings() {
   const r = state.cfg.rules;
@@ -826,7 +867,7 @@ function pageAudit() {
 function render() {
   renderChrome();
   const r = route();
-  const pages = { overview: pageOverview, hosts: () => pageHosts(r.arg), stacks: pageStacks, containers: pageContainers, alerts: pageAlerts, events: pageEvents, audit: pageAudit, networks: pageNetworks, ports: pagePorts, clusters: pageClusters, workloads: pageWorkloads, settings: pageSettings };
+  const pages = { overview: pageOverview, hosts: () => pageHosts(r.arg), stacks: pageStacks, containers: pageContainers, alerts: pageAlerts, events: pageEvents, audit: pageAudit, networks: pageNetworks, ports: pagePorts, clusters: pageClusters, workloads: pageWorkloads, catalog: pageCatalog, settings: pageSettings };
   $('content').innerHTML = (pages[r.page] || pageOverview)();
   if (state.panel) renderPanel();
 }

@@ -68,6 +68,10 @@ const SESSION_ONLY_RULES: Array<{ method?: string; pattern: RegExp }> = [
   // Creating a stack or a container writes files on the host and starts containers: never a token.
   { pattern: /^\/api\/hosts\/[^/]+\/stacks(\/|$)/ },
   { pattern: /^\/api\/hosts\/[^/]+\/containers(\/|$)/ },
+  // Installing a catalog template deploys a stack, so it is the same capability.
+  { pattern: /^\/api\/hosts\/[^/]+\/catalog(\/|$)/ },
+  // Adding, editing or deleting catalog templates changes what the install dialog offers: session only.
+  { pattern: /^\/api\/catalog\/templates(\/|$)/ },
   // Building an image runs arbitrary code on the host through the Docker builder.
   { pattern: /^\/api\/hosts\/[^/]+\/images(\/|$)/ },
   { pattern: /^\/api\/compose\/fetch(\/|$)/ },
