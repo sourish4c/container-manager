@@ -42,6 +42,8 @@ const P: Record<string, string> = {
   home: '<path d="m3 11 9-8 9 8"/><path d="M5 9v11h14V9"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   note: '<path d="M4 4h16v12l-4 4H4V4Z"/><path d="M16 20v-4h4M8 9h8M8 13h5"/>',
+  archive: '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-.8.6-1.7 1-1.7 2.2"/><path d="M12 17h.01"/>',
 };
 export const Icon = ({ n, s = 16 }: { n: string; s?: number }) => (

@@ -279,6 +279,81 @@ CREATE TABLE IF NOT EXISTS catalog_hidden (
   template_id TEXT PRIMARY KEY,        -- built-in template ids removed from the catalog; they can be restored
   hidden_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS backup_targets (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL,                  -- local | sftp | smb
+  host_id TEXT,                        -- local folder targets belong to one SSH host
+  config TEXT NOT NULL DEFAULT '{}',   -- non-secret target fields
+  secret_enc TEXT,                     -- encrypted password, never returned
+  is_default INTEGER NOT NULL DEFAULT 0,
+  last_test_at INTEGER,
+  last_test_ok INTEGER,
+  last_test_error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS backup_plans (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  target_id TEXT NOT NULL,
+  items TEXT NOT NULL DEFAULT '[]',    -- list of {kind, hostId, name}
+  options TEXT NOT NULL DEFAULT '{}',
+  schedule_kind TEXT NOT NULL DEFAULT 'manual',
+  interval_hours INTEGER NOT NULL DEFAULT 6,
+  schedule_hour INTEGER NOT NULL DEFAULT 2,
+  schedule_minute INTEGER NOT NULL DEFAULT 0,
+  schedule_weekday INTEGER NOT NULL DEFAULT 0,
+  retention_latest INTEGER NOT NULL DEFAULT 3,
+  retention_daily INTEGER NOT NULL DEFAULT 7,
+  retention_weekly INTEGER NOT NULL DEFAULT 4,
+  retention_monthly INTEGER NOT NULL DEFAULT 6,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  next_run_at INTEGER,
+  last_run_at INTEGER,
+  last_run_status TEXT,
+  created_by TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS backup_runs (
+  id TEXT PRIMARY KEY,
+  plan_id TEXT,
+  trigger TEXT NOT NULL DEFAULT 'manual', -- manual | schedule
+  target_id TEXT NOT NULL,
+  contents TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL,                -- running | succeeded | with_warnings | failed
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  snapshot_ids TEXT NOT NULL DEFAULT '[]',
+  warnings TEXT NOT NULL DEFAULT '[]',
+  error TEXT,
+  log TEXT NOT NULL DEFAULT '[]',
+  actor TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_backup_runs_started ON backup_runs(started_at);
+CREATE TABLE IF NOT EXISTS backup_snapshots (
+  id TEXT PRIMARY KEY,
+  target_id TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  plan_id TEXT,
+  source_kind TEXT NOT NULL,           -- stack | container | volume
+  host_id TEXT NOT NULL,
+  host_name TEXT NOT NULL DEFAULT '',
+  source_name TEXT NOT NULL,
+  object_key TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  status TEXT NOT NULL,                -- succeeded | with_warnings
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  checksum TEXT,
+  manifest TEXT NOT NULL DEFAULT '{}',
+  warnings TEXT NOT NULL DEFAULT '[]',
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_backup_snapshots_created ON backup_snapshots(created_at);
+CREATE INDEX IF NOT EXISTS idx_backup_snapshots_source ON backup_snapshots(host_id, source_kind, source_name);
 `;
 
 export function openDb(file?: string): DB {

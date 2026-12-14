@@ -10,13 +10,14 @@ import { updatesFooter } from './links';
 import { AttentionCard, buildAttention, CrashesCard, MutesStrip, QuickActions, TopUsersCard, TrendCard, UpdatesCard } from './overview-ui';
 import { DiskCard, HostHistory, HostKeyRow, MuteModal, MutesCard, RegistryCard } from './features';
 import { AboutCard, ApiTokensCard, BackupCard, PasswordCard } from './maintenance-ui';
+import { BackupWidget } from './backup-ui';
 import { WebhooksCard } from './webhooks-ui';
 import { ALERT_TYPES } from './rules';
 import { GcButton } from './gc-ui';
 import { HostCliButton } from './terminal-ui';
 import { NewStackButton } from './stack-deploy-ui';
 import { NewContainerButton } from './container-deploy-ui';
-import { useAppState, useEvents, useIncidents, useMutes, useOverviewExtras, useSettings } from './hooks';
+import { useAppState, useBackupOverview, useEvents, useIncidents, useMutes, useOverviewExtras, useSettings } from './hooks';
 import { sliceFor, pageCount } from './paging';
 import { PageToolbar, Pager, useListSize, useUrlPage } from './paging-ui';
 import { hasUpdate, type ClusterList, type DigestResult, type Host, type Incident, type Rules, type Settings } from './types';
@@ -55,6 +56,7 @@ export function Overview() {
   const inc = useIncidents('open');
   const ev = useEvents(8);
   const extras = useOverviewExtras();
+  const backupOv = useBackupOverview();
   const nav = useNavigate();
   const kube = useQuery({ queryKey: ['kube', 'all'], queryFn: () => api<ClusterList>('/api/kube'), refetchInterval: 120000 });
   if (!st.data) return <Loading />;
@@ -74,7 +76,7 @@ export function Overview() {
   const updCount = updaters.length;
   const updTo = updatesFooter(updaters).to;
   const uptime = new Map((extras.data?.availability ?? []).map(a => [a.hostId, a]));
-  const attention = buildAttention(st.data, clusters);
+  const attention = buildAttention(st.data, clusters, backupOv.data);
   if (!hosts.length) return (
     <div className="card"><div className="empty">No hosts yet.<div style={{ marginTop: 12 }}><Link className="btn primary" to="/hosts">Add your first host</Link></div></div></div>
   );
@@ -114,6 +116,7 @@ export function Overview() {
         </div>
         <div className="grid">
           <UpdatesCard containers={containers} clusters={clusters} hosts={hosts} />
+          <BackupWidget />
           <TopUsersCard containers={containers} clusters={clusters} hosts={hosts} />
           <CrashesCard extras={extras.data} clusters={clusters} hosts={hosts} />
         </div>
@@ -176,10 +179,10 @@ export function HostDetail() {
   else if (h.status === 'unknown') body = <div className="card"><div className="empty">First poll pending...</div></div>;
   else body = (
     <div className="card tbl-wrap"><table className="ctable">
-      <thead><tr><th>Container</th><th className="c-status">Status</th><th className="c-update">Update</th><th>Stack</th><th>Ports</th><th>Volumes</th><th className="r">Memory</th><th>Uptime</th></tr></thead>
+      <thead><tr><th>Container</th><th className="c-status">Status</th><th className="c-update">Update</th><th>Stack</th><th>Ports</th><th>Volumes</th><th className="r">Memory</th><th>Uptime</th><th className="r">Actions</th></tr></thead>
       <tbody>{keys.map(k => (
         <FragmentRows key={k || '_'} label={k ? `Stack: ${k}` : 'Standalone'} to={k ? stackPath(h.id, k) : undefined} count={groups.get(k)!.length}><ContainerRows list={groups.get(k)!} showHost={false} /></FragmentRows>))}
-        {!cs.length && <tr><td colSpan={8} className="empty">No containers on this host.</td></tr>}</tbody></table></div>
+        {!cs.length && <tr><td colSpan={9} className="empty">No containers on this host.</td></tr>}</tbody></table></div>
   );
   return (
     <>
@@ -257,7 +260,7 @@ export function Stacks() {
                 <div className="sh-actions"><StackActions stackKey={s.key} /></div>
               </div>
               {isOpen && <div className="tbl-wrap"><table className="ctable">
-                <thead><tr><th>Service</th><th className="c-status">Status</th><th className="c-update">Update</th><th className="c-host">Host</th><th>Stack</th><th>Ports</th><th>Volumes</th><th className="r">Memory</th><th>Uptime</th></tr></thead>
+                <thead><tr><th>Service</th><th className="c-status">Status</th><th className="c-update">Update</th><th className="c-host">Host</th><th>Stack</th><th>Ports</th><th>Volumes</th><th className="r">Memory</th><th>Uptime</th><th className="r">Actions</th></tr></thead>
                 <tbody><ContainerRows list={members} showHost /></tbody></table></div>}
             </div>);
         })}</div>

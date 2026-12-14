@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Container Manager API
-  version: 0.27.2
+  version: 0.28.0
   license: { name: MIT, url: https://github.com/sourish4c/container-manager/blob/main/LICENSE }
   description: |
     The HTTP API behind the interface. The UI is a client of it, so anything the
@@ -75,6 +75,8 @@ tags:
     description: 'About this build'
   - name: backup
     description: 'Data'
+  - name: backups
+    description: 'Backups'
   - name: stream
     description: 'Live updates'
 paths:
@@ -141,6 +143,192 @@ paths:
         - { name: name, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/inspect:
+    get:
+      tags: [backups]
+      operationId: getBackupsInspect
+      summary: 'Inspect a source for the backup dialog (?hostId=&kind=&name=)'
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/overview:
+    get:
+      tags: [backups]
+      operationId: getBackupsOverview
+      summary: 'Backup inventory: stacks, containers and named volumes with state'
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/plans:
+    get:
+      tags: [backups]
+      operationId: getBackupsPlans
+      summary: 'List backup plans'
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+    post:
+      tags: [backups]
+      operationId: postBackupsPlans
+      summary: 'Create a backup plan (session-only)'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
+      responses:
+        '200': { description: 'Result, or a job started' }
+        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/plans/{id}:
+    put:
+      tags: [backups]
+      operationId: putBackupsPlansById
+      summary: 'Edit a backup plan (session-only)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+    delete:
+      tags: [backups]
+      operationId: deleteBackupsPlansById
+      summary: 'Delete a backup plan (session-only)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/plans/{id}/run:
+    post:
+      tags: [backups]
+      operationId: postBackupsPlansByIdRun
+      summary: 'Run a backup plan now (session-only)'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Result, or a job started' }
+        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/run:
+    post:
+      tags: [backups]
+      operationId: postBackupsRun
+      summary: 'Start a stack, container or volume snapshot as a job (session-only)'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
+      responses:
+        '200': { description: 'Result, or a job started' }
+        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/runs:
+    get:
+      tags: [backups]
+      operationId: getBackupsRuns
+      summary: 'Backup run history'
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/runs/{id}:
+    get:
+      tags: [backups]
+      operationId: getBackupsRunsById
+      summary: 'One backup run with log and warnings'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/snapshots:
+    get:
+      tags: [backups]
+      operationId: getBackupsSnapshots
+      summary: 'List backup snapshots'
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/snapshots/{id}:
+    delete:
+      tags: [backups]
+      operationId: deleteBackupsSnapshotsById
+      summary: 'Delete a snapshot from its target (session-only)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/snapshots/{id}/download:
+    get:
+      tags: [backups]
+      operationId: getBackupsSnapshotsByIdDownload
+      summary: 'Download a snapshot archive (session-only)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/targets:
+    get:
+      tags: [backups]
+      operationId: getBackupsTargets
+      summary: 'List backup targets (secrets masked)'
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+    post:
+      tags: [backups]
+      operationId: postBackupsTargets
+      summary: 'Add a local, SFTP or SMB backup target (session-only)'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
+      responses:
+        '200': { description: 'Result, or a job started' }
+        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/targets/{id}:
+    put:
+      tags: [backups]
+      operationId: putBackupsTargetsById
+      summary: 'Edit a backup target (session-only)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+    delete:
+      tags: [backups]
+      operationId: deleteBackupsTargetsById
+      summary: 'Delete a backup target (session-only)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/backups/targets/{id}/test:
+    post:
+      tags: [backups]
+      operationId: postBackupsTargetsByIdTest
+      summary: 'Test a backup target connection (session-only)'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Result, or a job started' }
+        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/catalog:

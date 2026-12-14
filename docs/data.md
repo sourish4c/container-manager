@@ -1,12 +1,15 @@
 # Backups: volumes and the database
 
-Archiving a container mount to the host and getting it back, plus the database backup, restore and the automatic daily copies.
+Archiving a container mount to the host and getting it back, the application database backup/restore, and the
+full stack/container backup centre (see [Backups](backups.md)).
 
 [Back to the README](../README.md)
 
 ## Volume backups
 
-The **Volumes** tab in a container's panel lists its mounts and has a **Backup** button on each.
+The **Volumes** tab in a container's panel lists its mounts and has a **Backup** button on each. For complete
+stack/container snapshots with compose files, configuration, database dumps, schedules and SFTP/SMB targets, use
+the **Backups** page ([backups guide](backups.md)); the per-mount archives below stay available.
 
 - Runs `docker run --rm -v <volume>:/source:ro -v ~/container-manager-backups:/dest alpine tar -czf ...` on the host as a job with progress. A bind mount whose source is a single file (for example a mounted `nginx.conf`) is mounted at `/source/<name>` and archived by that name, so the archive contains the file rather than a directory. The `alpine` image must be available or pullable on the host.
 - By default the container is paused during the archive for consistency, and unpaused afterwards.

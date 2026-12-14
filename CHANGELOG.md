@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.28.0
+
+- **Backup centre.** A new **Backups** page under **Operations** with **Overview**, **Backups**, **Plans**,
+  **Runs** and **Targets** tabs, plus **Back up** buttons on stack cards, container tables and the container
+  detail panel.
+- **Portable snapshots.** One archive per stack, container or named volume containing `manifest.json`,
+  `RESTORE.md`, the Compose stack folder, selected volumes and bind mounts, container configuration, and
+  database dumps for detected PostgreSQL, MySQL/MariaDB and Redis services (raw database volumes can also be
+  copied). Snapshots can be downloaded through the app and restored on the same or another host without the
+  database; manual snapshots keep the newest 5 per source.
+- **Scheduled plans and runs.** Plans run manually or on a **Daily**, **Weekly** or **Every N hours** schedule
+  with `3L 7D 4W 6M` retention buckets by default, pause containers while archiving and optionally pause other
+  services during database dumps. Every attempt is recorded in **Runs** with status, size, warnings, logs and
+  retry; runs interrupted by a restart are marked failed.
+- **Storage targets.** **Local folder** on an SSH host, **SFTP over SSH** (shared key or password, host-key
+  pinning) and **SMB / NAS** (credentials encrypted at rest; the app image now includes `smbclient`). Targets can
+  be tested, edited, removed and marked default.
+- **Overview integration.** The Overview page shows the latest five snapshots between Image updates and Top
+  resource users, and a failed backup appears in **Needs attention**.
+- API (additions only): `GET /api/backups/overview`, `/api/backups/inspect`, `/api/backups/snapshots` (with
+  `limit`), `/api/backups/snapshots/:id/download`, `/api/backups/plans`, `/api/backups/runs`,
+  `/api/backups/targets` and their session-only mutations. Snapshots and target credentials are session-only.
+- Upgrade note: five new tables (`backup_targets`, `backup_plans`, `backup_runs`, `backup_snapshots`) are
+  created at start-up; no existing table changes.
+- Not in this version: encryption keys, S3-compatible targets, cron schedules, archive import and automatic
+  restore, and shell hooks (planned for a later release).
+
 ## 0.27.2
 
 - **Icon-only sidebar is readable.** When the menu is collapsed (or in the compact layout below 900 px), hovering

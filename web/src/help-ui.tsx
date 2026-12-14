@@ -498,6 +498,21 @@ export function HelpApiPage() {
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/backups/overview, /api/backups/inspect, /api/backups/snapshots, /api/backups/plans, /api/backups/runs, /api/backups/targets</td>
+                    <td>Backup centre: inventory, source inspection, snapshots, plans, runs and storage targets (target credentials are never returned)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/backups/run, /api/backups/plans/:id/run, /api/backups/targets/:id/test</td>
+                    <td>Start a stack/container/volume snapshot or a plan as a job, or test a backup target</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/backups/snapshots/:id/download</td>
+                    <td>Download a snapshot archive through the app (session only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/catalog</td>
                     <td>The curated app catalog: stacks, containers and Dockerfile builds with their variables and risk findings</td>
                   </tr>

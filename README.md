@@ -155,8 +155,12 @@ audit trail. The full detail for each of these is one click away in [Documentati
 
 **Data and views**
 
-- **Volume backups** archived to the host and downloadable from the UI, plus **database backup and
-  restore** with automatic daily copies ([backups](docs/data.md)).
+- **Backup centre**: portable snapshots of stacks, containers and named volumes (compose folder, volumes,
+  container config, database dumps) with a manual restore outline, scheduled plans (`Daily`, `Weekly`,
+  `Every N hours`) and retention (`3L 7D 4W 6M` for plans, 5 manual per source), run history, and local
+  folder, SFTP and SMB/NAS targets ([backups](docs/backups.md)).
+- Per-mount **volume backups** archived to the host and downloadable from the container panel, plus
+  **database backup and restore** with automatic daily copies ([data](docs/data.md)).
 - **Ports map** across the fleet with conflict detection and a free-port finder, and **Docker networks**
   with subnets, flags and what is attached ([ports and networks](docs/map.md)).
 - Paginated tables (20, 50 or 100 rows) that remember your choice, volume labels next to ports, stack
@@ -169,6 +173,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
 | [Deploying](DEPLOY.md) | Step by step: prerequisites, install, first host, verification, upgrade, rollback, troubleshooting |
 | [Hosts](docs/hosts.md) | Adding a machine without Docker, editing a host, resetting its key, cleaning up junk |
 | [Stacks and containers](docs/containers-and-stacks.md) | Compose editor and history, new stacks, single containers, notes |
+| [Backups](docs/backups.md) | Portable stack, container and volume snapshots, database dumps, restore outline, plans, retention, runs, local/SFTP/SMB targets |
 | [Image updates](docs/updates.md) | How update checks work, what the badges mean, what the update buttons do |
 | [Kubernetes](docs/kubernetes.md) | Clusters, workloads, pod logs, cluster clean-up, workload image updates |
 | [Alerts](docs/alerts.md) | What fires an alert, mutes, maintenance windows, Slack and webhooks |

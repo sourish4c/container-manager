@@ -81,6 +81,62 @@ export interface AboutInfo {
   };
 }
 export interface BackupList { keep: number; files: { name: string; size: number; mtime: number }[] }
+export type BackupSourceKind = 'stack' | 'container' | 'volume';
+export interface BackupSourceRef { kind: BackupSourceKind; hostId: string; name: string }
+export interface BackupVolumeEntry {
+  key: string; type: 'volume' | 'bind'; name: string; source: string; destination: string;
+  usedBy: string[]; anonymous: boolean; insideStackFolder: boolean; selectable: boolean;
+  excludedReason?: string; defaultSelected: boolean;
+}
+export interface BackupDbEntry { service: string; container: string; engine: string; image: string; supported: boolean; reason?: string }
+export interface BackupStackFolder { path: string; exists: boolean; usable: boolean; reason?: string }
+export interface BackupTargetView {
+  id: string; name: string; kind: 'local' | 'sftp' | 'smb'; location: string;
+  hostId: string | null; hostName: string | null; path: string | null;
+  host: string | null; port: number | null; username: string | null; authMethod: 'sharedKey' | 'password' | null; hostKey: string | null;
+  server: string | null; share: string | null; subfolder: string | null; domain: string | null;
+  hasSecret: boolean; isDefault: boolean; lastTestAt: number | null; lastTestOk: boolean | null; lastTestError: string | null;
+  createdAt: number; updatedAt: number;
+}
+export interface BackupInspection {
+  source: BackupSourceRef; hostId: string; hostName: string; sourceKey: string;
+  containers: { name: string; service: string; image: string; digest: string; state: string }[];
+  stackFolder: BackupStackFolder | null; volumes: BackupVolumeEntry[]; databases: BackupDbEntry[];
+  targets: BackupTargetView[]; defaultTargetId: string | null; running: string[];
+}
+export interface BackupOptionsView {
+  volumes: boolean; anonymous: boolean; binds: string[]; volumeKeys?: string[];
+  stackFolder: boolean; config: boolean; dbDumps: boolean; dbRaw: boolean; dbs?: string[];
+  pause: boolean; pauseOthers: boolean;
+}
+export interface BackupScheduleView { kind: 'manual' | 'hourly' | 'daily' | 'weekly'; intervalHours?: number; hour?: number; minute?: number; weekday?: number }
+export interface BackupRetentionView { latest: number; daily: number; weekly: number; monthly: number }
+export interface BackupSnapshotView {
+  id: string; targetId: string; targetName: string | null; targetKind: string | null; runId: string; planId: string | null; planName: string | null;
+  sourceKind: BackupSourceKind; hostId: string; hostName: string; sourceName: string;
+  createdAt: number; finishedAt: number | null; status: string; sizeBytes: number; checksum: string | null;
+  warnings: string[]; manifest: { containerCount?: number; volumes?: unknown[]; databases?: unknown[]; stackFolder?: string | null };
+}
+export interface BackupPlanView {
+  id: string; name: string; targetId: string; targetName: string | null; items: BackupSourceRef[]; options: BackupOptionsView;
+  schedule: BackupScheduleView; retention: BackupRetentionView; retentionLabel: string; enabled: boolean;
+  nextRunAt: number | null; lastRunAt: number | null; lastRunStatus: string | null; createdAt: number; updatedAt: number;
+}
+export interface BackupRunView {
+  id: string; planId: string | null; planName: string | null; trigger: string; targetId: string; targetName: string | null;
+  contents: { kind: BackupSourceKind; hostId: string; hostName: string; name: string }[];
+  status: string; startedAt: number; finishedAt: number | null; sizeBytes: number; snapshotIds: string[];
+  warnings: string[]; error: string | null; log: string[]; actor: string | null;
+}
+export interface BackupOverviewItem {
+  key: string; kind: BackupSourceKind; hostId: string; hostName: string; name: string; usedBy: string[];
+  lastBackupAt: number | null; lastStatus: string | null; planNames: string[]; targetName: string | null;
+  lastSize: number | null; backupCount: number; state: 'protected' | 'unprotected' | 'failing' | 'stale';
+}
+export interface BackupOverview {
+  overview: BackupOverviewItem[];
+  counts: { snapshots: number; plans: number; runs: number; targets: number; all: number; withBackups: number; unprotected: number; failing: number; stale: number };
+}
 export interface ApiTokenItem {
   id: string; name: string; prefix: string; scope: 'read' | 'write'; createdAt: number; lastUsedAt: number | null;
   expiresAt: number | null; revokedAt: number | null; status: 'active' | 'expired' | 'revoked';

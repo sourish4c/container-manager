@@ -21,6 +21,7 @@ password; API tokens (read or write) serve scripts.
 
 - [Hosts](https://github.com/sourish4c/container-manager/blob/main/docs/hosts.md)
 - [Stacks and containers](https://github.com/sourish4c/container-manager/blob/main/docs/containers-and-stacks.md)
+- [Backups](https://github.com/sourish4c/container-manager/blob/main/docs/backups.md)
 - [Image updates](https://github.com/sourish4c/container-manager/blob/main/docs/updates.md)
 - [Kubernetes](https://github.com/sourish4c/container-manager/blob/main/docs/kubernetes.md)
 - [Alerts and webhooks](https://github.com/sourish4c/container-manager/blob/main/docs/alerts.md)
