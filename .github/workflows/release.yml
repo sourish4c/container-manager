@@ -77,8 +77,20 @@ jobs:
             SHA256SUMS
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: attest
         with:
           subject-path: 'dist/release/*'
+
+      - name: Add the provenance to the release assets
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          # The attestation also lives in GitHub's attestation store, but Scorecard's Signed-Releases check only
+          # counts a provenance file attached to the release, recognised by the .intoto.jsonl suffix. The file is
+          # copied after the attest step so it is not one of its own subjects.
+          test -s "$BUNDLE"
+          cp "$BUNDLE" dist/release/provenance.intoto.jsonl
 
       - name: Publish the release
         env:
@@ -96,7 +108,7 @@ jobs:
             printf '`linux/amd64` and `linux/arm64`. Tags `%s`, `%s`, `latest`.\n\n' "$VER" "${VER%.*}"
             printf '### Verifying an asset\n\nEvery file below is listed in `SHA256SUMS`, which is signed by this\n'
             printf 'repository'"'"'s release workflow. Check the signature, then the files:\n\n```bash\n'
-            printf 'cosign verify-blob --certificate SHA256SUMS.pem --signature SHA256SUMS.sig \\\n'
+            printf 'cosign verify-blob --bundle SHA256SUMS.sigstore.json \\\n'
             printf '  --certificate-identity-regexp "^https://github.com/sourish4c/container-manager/" \\\n'
             printf '  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS\n'
             printf 'sha256sum --check SHA256SUMS\n```\n'
