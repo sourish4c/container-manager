@@ -28,6 +28,24 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `GET /api/hosts/:id/gc`, `POST /api/hosts/:id/gc` | Scan a Docker host for junk (`?refresh=1` skips the 5-minute cache) and remove picked `{kind, id}` items as a job |
 | `GET /api/jobs/:id` | Progress of an async update: steps, output lines, result or error (kept for one hour) |
 | `GET /api/containers/:id/volumes`, `/volumes/backups`, `POST /api/containers/:id/volumes/backup`, `GET`/`DELETE /api/containers/:id/volumes/backups/:file` | List mounts, list archives on the host, back up one of the container's mounts as a job (`{volume, pause}`), download or delete an archive |
+| `GET /api/backups/overview` | Backup inventory: stacks, standalone containers and named volumes with last backup, plan, target, size and protection state |
+| `GET /api/backups/inspect` | Inspect a backup source (`?hostId=&kind=&name=`): containers, volumes, bind mounts, stack folder, detected database engines and compatible targets |
+| `POST /api/backups/run` | Start a stack, container or volume snapshot as a job (`{kind, hostId, name, targetId, options}`; session-only) |
+| `GET /api/backups/snapshots` | List snapshots, newest first (`?hostId=&kind=&name=&targetId=&planId=&q=&limit=`) |
+| `GET /api/backups/snapshots/:id/download` | Download a snapshot archive through the app (session-only) |
+| `DELETE /api/backups/snapshots/:id` | Delete a snapshot from its target and its record (session-only) |
+| `GET /api/backups/plans` | List backup plans and their schedules, retention and last run |
+| `POST /api/backups/plans` | Create a backup plan (session-only) |
+| `PUT /api/backups/plans/:id` | Edit a backup plan (session-only) |
+| `DELETE /api/backups/plans/:id` | Delete a backup plan (session-only) |
+| `POST /api/backups/plans/:id/run` | Run a backup plan now (session-only) |
+| `GET /api/backups/runs` | Backup run history, newest first |
+| `GET /api/backups/runs/:id` | One backup run with log, warnings and error |
+| `GET /api/backups/targets` | List backup targets (local folder, SFTP, SMB/NAS; secrets are never returned) |
+| `POST /api/backups/targets` | Add a backup target (session-only) |
+| `PUT /api/backups/targets/:id` | Edit a backup target (session-only; a blank password keeps the saved one) |
+| `DELETE /api/backups/targets/:id` | Delete a backup target (session-only; refused while plans or snapshots use it) |
+| `POST /api/backups/targets/:id/test` | Test a target connection and update its last-test state (session-only) |
 | `GET /api/containers/:id/terminal` | WebSocket shell (`?cols=&rows=&shell=`) |
 | `GET /api/hosts/:id/terminal` | WebSocket shell on the host itself (`?cols=&rows=`), SSH hosts only |
 | `POST /api/hosts/:hostId/stacks`, `/stacks/validate`, `/stacks/ports` | Create a new compose stack as a job, dry-run its file over SSH, or check its ports without SSH (the dialog calls this while you type) |

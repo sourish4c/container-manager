@@ -52,6 +52,15 @@ import { deleteUserTemplate, getUserTemplate, hideTemplate, listHiddenTemplates,
 import { checkForm, FormError, runForBuild, validateBuild, type BuildForm, type ContainerForm } from './container-deploy.js';
 import { JobStore, NO_PROGRESS, type Progress } from './jobs.js';
 import { BackupError, backupDir, KEEP_DAILY, listBackups, MAX_RESTORE_BYTES, stageRestore, writeBackup } from './backup.js';
+import { inspectSource } from './backup-engine.js';
+import {
+  backupSchedulerTick, backupOverview, createPlanRow, getPlanRow, listPlanRows, listRuns, listSnapshotRows, parsePlanInput, recoverInterruptedRuns,
+  serializePlan, serializeRun, serializeSnapshot, startManualBackup, startPlanRun, updatePlanRow,
+} from './backup-runs.js';
+import {
+  createTarget, deleteTargetRow, getDefaultTarget, getTargetRow, listTargetRows, parseTargetInput, serializeTarget, targetCompatibleWithHost, testTarget, updateTarget, downloadObjectToFile, removeObject,
+} from './backup-targets.js';
+import { OBJECT_KEY_RE, validateOptions, validateSource } from './backup-plan.js';
 
 interface Deps { db: DB; pool: SshPool; poller: Poller; monitor: Monitor; actions: Actions; updates: Updates; history: History; gc: Gc; kubeGc: KubeGc; volumes: VolumeManager }
 
@@ -1692,6 +1701,190 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (!ok) return bad('Note not found', 404);
     bus.changed('notes');
     return { ok: true };
+  });
+
+  recoverInterruptedRuns(db);
+  const backupTimer = setInterval(() => {
+    void backupSchedulerTick(db, pool, jobs, monitor).catch(e => app.log.warn(`backup scheduler: ${(e as Error).message}`));
+  }, 60_000);
+  backupTimer.unref();
+  app.addHook('onClose', async () => clearInterval(backupTimer));
+
+  /* ---- backups (stack/container/volume snapshots, plans, runs, targets) ---- */
+  const backupSourceExists = (src: { kind: string; hostId: string; name: string }): boolean => {
+    if (src.kind === 'stack') return !!db.prepare('SELECT 1 FROM containers WHERE host_id = ? AND stack = ?').get(src.hostId, src.name);
+    if (src.kind === 'container') return !!db.prepare('SELECT 1 FROM containers WHERE host_id = ? AND name = ?').get(src.hostId, src.name);
+    const rows = db.prepare('SELECT volumes FROM containers WHERE host_id = ?').all(src.hostId) as { volumes: string }[];
+    return rows.some(r => { try { return (JSON.parse(r.volumes) as string[]).some(v => v.split(':')[0] === src.name); } catch { return false; } });
+  };
+  app.get('/api/backups/overview', async () => backupOverview(db));
+  app.get('/api/backups/inspect', async req => {
+    const q = req.query as any;
+    const v = validateSource({ kind: q.kind, hostId: q.hostId, name: q.name });
+    if (!v.source) bad(v.problem ?? 'Invalid source');
+    return inspectSource(db, pool, v.source!);
+  });
+  app.post('/api/backups/run', async (req, reply) => {
+    const b = req.body as any;
+    const v = validateSource({ kind: b?.kind, hostId: b?.hostId, name: b?.name });
+    if (!v.source) bad(v.problem ?? 'Invalid source');
+    const src = v.source!;
+    const host = getHost(db, src.hostId);
+    if (!host) bad('Host not found', 404);
+    if (!backupSourceExists(src)) bad('That backup source was not found on the host.', 404);
+    const opt = validateOptions(b?.options);
+    if (opt.problem) bad(opt.problem);
+    const targetId = b?.targetId ? String(b.targetId) : getDefaultTarget(db, host.id)?.id ?? '';
+    const target = getTargetRow(db, targetId);
+    if (!target) bad('Pick a backup target first.');
+    if (!targetCompatibleWithHost(target!, host.id)) bad('This local folder target belongs to a different host. Pick another target.');
+    let started: { jobId: string; runId: string };
+    try {
+      started = startManualBackup(db, pool, jobs, monitor, { source: src, options: opt.options, targetId: target!.id, actor: req.actor, hostName: host.name });
+    } catch (e) {
+      if (e instanceof ActionError) return reply.code(e.status).send({ error: e.message });
+      throw e;
+    }
+    monitor.logEvent(host.id, 'action', src.name, `backup of ${src.kind} "${src.name}" started by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return reply.code(202).send({ ok: true, ...started });
+  });
+  app.get('/api/backups/snapshots', async req => {
+    const q = req.query as any;
+    const limit = Math.min(500, Math.max(1, Number(q.limit) || 500));
+    const rows = listSnapshotRows(db, { hostId: q.hostId, kind: q.kind, name: q.name, targetId: q.targetId, planId: q.planId, q: q.q });
+    return rows.slice(0, limit).map(serializeSnapshot);
+  });
+  app.get('/api/backups/snapshots/:id/download', async (req, reply) => {
+    const id = (req.params as any).id as string;
+    const row = db.prepare('SELECT * FROM backup_snapshots WHERE id = ?').get(id) as any;
+    if (!row) bad('Backup snapshot not found', 404);
+    if (!OBJECT_KEY_RE.test(String(row.object_key ?? ''))) bad('Invalid snapshot object key', 500);
+    const target = getTargetRow(db, row.target_id);
+    if (!target) bad('The target for this backup no longer exists.', 404);
+    const host = db.prepare('SELECT * FROM hosts WHERE id = ?').get(row.host_id) as HostRow | undefined;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-bk-dl-'));
+    const dest = path.join(tmpDir, path.posix.basename(row.object_key));
+    try {
+      await downloadObjectToFile(db, pool, target!, host!, row.object_key, dest);
+    } catch (e) {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      bad(`Could not download the snapshot: ${(e as Error).message.slice(0, 160)}`, 400);
+    }
+    const cleanup = () => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ } };
+    reply.raw.on('close', cleanup);
+    reply.raw.on('finish', cleanup);
+    monitor.logEvent(row.host_id, 'action', row.source_name, `backup snapshot ${path.posix.basename(row.object_key)} downloaded by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    const size = fs.statSync(dest).size;
+    reply.header('Content-Type', 'application/gzip').header('Content-Length', size).header('Content-Disposition', `attachment; filename="${path.posix.basename(row.object_key)}"`).header('Cache-Control', 'no-store');
+    return reply.send(fs.createReadStream(dest));
+  });
+  app.delete('/api/backups/snapshots/:id', async req => {
+    const id = (req.params as any).id as string;
+    const row = db.prepare('SELECT * FROM backup_snapshots WHERE id = ?').get(id) as any;
+    if (!row) bad('Backup snapshot not found', 404);
+    const target = getTargetRow(db, row.target_id);
+    if (target) await removeObject(db, pool, target, row.object_key).catch(e => { throw new ActionError(`Could not delete the snapshot: ${(e as Error).message.slice(0, 160)}`, 400); });
+    db.prepare('DELETE FROM backup_snapshots WHERE id = ?').run(id);
+    monitor.logEvent(row.host_id, 'action', row.source_name, `backup snapshot ${row.source_name} deleted by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return { ok: true };
+  });
+  app.get('/api/backups/plans', async () => listPlanRows(db).map(row => serializePlan(db, row)));
+  app.post('/api/backups/plans', async (req, reply) => {
+    const parsed = parsePlanInput(db, req.body);
+    if (parsed.problem) bad(parsed.problem);
+    const row = createPlanRow(db, parsed.data!, req.actor);
+    monitor.logEvent(null, 'action', row.name, `backup plan "${row.name}" created by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return reply.code(201).send(serializePlan(db, row));
+  });
+  app.put('/api/backups/plans/:id', async req => {
+    const existing = getPlanRow(db, (req.params as any).id);
+    if (!existing) bad('Backup plan not found', 404);
+    const parsed = parsePlanInput(db, req.body, existing);
+    if (parsed.problem) bad(parsed.problem);
+    const row = updatePlanRow(db, existing!, parsed.data!);
+    monitor.logEvent(null, 'action', row.name, `backup plan "${row.name}" edited by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return serializePlan(db, row);
+  });
+  app.delete('/api/backups/plans/:id', async req => {
+    const existing = getPlanRow(db, (req.params as any).id);
+    if (!existing) bad('Backup plan not found', 404);
+    db.prepare('DELETE FROM backup_plans WHERE id = ?').run(existing!.id);
+    monitor.logEvent(null, 'action', existing!.name, `backup plan "${existing!.name}" deleted by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return { ok: true };
+  });
+  app.post('/api/backups/plans/:id/run', async (req, reply) => {
+    const existing = getPlanRow(db, (req.params as any).id);
+    if (!existing) bad('Backup plan not found', 404);
+    let started: { jobId: string; runId: string };
+    try { started = startPlanRun(db, pool, jobs, monitor, existing!.id, 'manual', req.actor); }
+    catch (e) { if (e instanceof ActionError) return reply.code(e.status).send({ error: e.message }); throw e; }
+    monitor.logEvent(null, 'action', existing!.name, `backup plan "${existing!.name}" started by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return reply.code(202).send({ ok: true, ...started });
+  });
+  app.get('/api/backups/runs', async req => {
+    const limit = Math.min(500, Math.max(1, Number((req.query as any).limit) || 100));
+    return listRuns(db, limit);
+  });
+  app.get('/api/backups/runs/:id', async req => {
+    const row = db.prepare(`SELECT r.*, p.name plan_name, t.name target_name FROM backup_runs r LEFT JOIN backup_plans p ON p.id = r.plan_id LEFT JOIN backup_targets t ON t.id = r.target_id WHERE r.id = ?`).get((req.params as any).id) as any;
+    if (!row) bad('Backup run not found', 404);
+    return serializeRun(row);
+  });
+  app.get('/api/backups/targets', async () => listTargetRows(db).map(row => serializeTarget(row, db)));
+  app.post('/api/backups/targets', async (req, reply) => {
+    const parsed = parseTargetInput(db, req.body);
+    if (parsed.problem) bad(parsed.problem);
+    const row = createTarget(db, parsed.data!);
+    monitor.logEvent(null, 'action', row.name, `backup target "${row.name}" added by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return reply.code(201).send(serializeTarget(row, db));
+  });
+  app.put('/api/backups/targets/:id', async req => {
+    const existing = getTargetRow(db, (req.params as any).id);
+    if (!existing) bad('Backup target not found', 404);
+    // An edit form leaves secrets blank to keep the saved one.
+    const body = { ...(req.body as any) };
+    if (existing!.kind === 'sftp' && body.authMethod === undefined) body.authMethod = JSON.parse(existing!.config || '{}').authMethod;
+    const parsed = parseTargetInput(db, body, existing);
+    if (parsed.problem) bad(parsed.problem);
+    const row = updateTarget(db, existing!.id, parsed.data!);
+    monitor.logEvent(null, 'action', row.name, `backup target "${row.name}" edited by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return serializeTarget(row, db);
+  });
+  app.delete('/api/backups/targets/:id', async req => {
+    const existing = getTargetRow(db, (req.params as any).id);
+    if (!existing) bad('Backup target not found', 404);
+    const plan = db.prepare('SELECT name FROM backup_plans WHERE target_id = ? LIMIT 1').get(existing!.id) as { name: string } | undefined;
+    if (plan) bad(`Target is used by plan "${plan.name}". Change or delete that plan first.`, 400);
+    const snap = db.prepare('SELECT 1 FROM backup_snapshots WHERE target_id = ? LIMIT 1').get(existing!.id);
+    if (snap) bad('Target still has backups. Delete those snapshots first.', 400);
+    deleteTargetRow(db, existing!.id);
+    if (existing!.is_default) {
+      const next = db.prepare('SELECT id FROM backup_targets ORDER BY name LIMIT 1').get() as { id: string } | undefined;
+      if (next) db.prepare('UPDATE backup_targets SET is_default = 1 WHERE id = ?').run(next.id);
+    }
+    monitor.logEvent(null, 'action', existing!.name, `backup target "${existing!.name}" deleted by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return { ok: true };
+  });
+  app.post('/api/backups/targets/:id/test', async req => {
+    const existing = getTargetRow(db, (req.params as any).id);
+    if (!existing) bad('Backup target not found', 404);
+    try {
+      const r = await testTarget(db, pool, existing!);
+      bus.changed('backups');
+      return r;
+    } catch (e) {
+      bus.changed('backups');
+      bad(`Target test failed: ${(e as Error).message.slice(0, 220)}`, 400);
+    }
   });
 
   /* ---- live updates ---- */

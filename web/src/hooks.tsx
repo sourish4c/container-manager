@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { AppState, EventRow, Incident, MuteRow, OverviewExtras, RegistryRow, Settings } from './types';
+import type { AppState, BackupOverview, EventRow, Incident, MuteRow, OverviewExtras, RegistryRow, Settings } from './types';
 
 export const useAppState = () => useQuery({ queryKey: ['state'], queryFn: () => api<AppState>('/api/state'), refetchInterval: 120000 }); // SSE pushes changes; the interval is only a fallback if the stream drops
 export const useIncidents = (state: 'open' | 'resolved' | 'all') =>
@@ -10,6 +10,7 @@ export const useEvents = (limit = 100, hostId?: string, tag?: string) => useQuer
 export const useMutes = () => useQuery({ queryKey: ['mutes'], queryFn: () => api<MuteRow[]>('/api/mutes'), refetchInterval: 120000 });
 export const useRegistries = () => useQuery({ queryKey: ['registries'], queryFn: () => api<RegistryRow[]>('/api/registries') });
 export const useOverviewExtras = () => useQuery({ queryKey: ['overview'], queryFn: () => api<OverviewExtras>('/api/overview'), refetchInterval: 120000 });
+export const useBackupOverview = () => useQuery({ queryKey: ['backups', 'overview'], queryFn: () => api<BackupOverview>('/api/backups/overview'), refetchInterval: 120000 });
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/api/settings') });
 
 /** Live updates: the server pushes "changed"; refetch everything except settings. */
@@ -18,7 +19,7 @@ export function useLiveUpdates(): void {
   useEffect(() => {
     const es = new EventSource('/api/stream');
     const on = () => {
-      for (const k of ['state', 'incidents', 'events', 'mutes', 'kube', 'overview', 'ports']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['state', 'incidents', 'events', 'mutes', 'kube', 'overview', 'ports', 'backups']) void qc.invalidateQueries({ queryKey: [k] });
     };
     es.addEventListener('changed', on);
     return () => es.close();

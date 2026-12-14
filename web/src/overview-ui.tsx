@@ -7,7 +7,7 @@ import { LineChart, RangeTabs } from './features';
 import type { Range } from './history-ranges';
 import { useMutes, usePanel } from './hooks';
 import { updatesFooter, updatePath } from './links';
-import { hasUpdate, type AppState, type ClusterData, type Container, type Host, type OverviewExtras, type Point } from './types';
+import { hasUpdate, type AppState, type BackupOverview, type ClusterData, type Container, type Host, type OverviewExtras, type Point } from './types';
 import { ago, hostPath, Icon, mb, UpdateBadge, useToast } from './ui';
 
 const BAD_POD = /Back|Err|Error|OOM|Evicted|Failed|Invalid/;
@@ -16,7 +16,7 @@ const BAD_POD = /Back|Err|Error|OOM|Evicted|Failed|Invalid/;
 export interface Attn { sev: 'red' | 'amber' | 'gray'; title: string; sub: string; to: string }
 
 /** Everything that is not fine right now, worst first. Containers inside an unhealthy stack are folded into the stack. */
-export function buildAttention(st: AppState, clusters: ClusterData[]): Attn[] {
+export function buildAttention(st: AppState, clusters: ClusterData[], backups?: BackupOverview): Attn[] {
   const out: Attn[] = [];
   for (const h of st.hosts) {
     if (h.onboarding && h.status !== 'online') out.push({ sev: 'amber', title: `${h.name} is waiting for setup`, sub: `Run ${h.onboarding.command} on the host`, to: hostPath(h) });
@@ -53,6 +53,12 @@ export function buildAttention(st: AppState, clusters: ClusterData[]): Attn[] {
     }
     const covered = new Set(cl.workloads.flatMap(w => cl.pods.filter(p => p.ns === w.ns && p.owner === w.name && p.ownerKind === w.kind).map(p => `${p.ns}/${p.name}`)));
     for (const p of cl.pods) if (!covered.has(`${p.ns}/${p.name}`) && BAD_POD.test(p.reason)) out.push({ sev: 'amber', title: `Pod ${p.name} is ${p.reason}`, sub: `${host.name} · ${p.ns}`, to });
+  }
+  for (const b of backups?.overview ?? []) {
+    if (b.state !== 'failing') continue;
+    const kind = b.kind === 'stack' ? 'Stack' : b.kind === 'volume' ? 'Volume' : 'Container';
+    const plan = b.planNames[0];
+    out.push({ sev: 'red', title: `Backup failed: ${b.name}`, sub: `${kind} on ${b.hostName}${plan ? ` · ${plan}` : ''}`, to: '/backups?tab=overview' });
   }
   const rank = { red: 0, amber: 1, gray: 2 } as const;
   return out.sort((a, b) => rank[a.sev] - rank[b.sev]);

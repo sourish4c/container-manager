@@ -10,6 +10,7 @@ import { OnboardPanel, ComposeButton } from './compose-ui';
 import { ContainerHistory, MuteModal } from './features';
 import { useEvents, useAppState } from './hooks';
 import { summarizeVolumes } from './volumes';
+import { useBackup } from './backup-ui';
 
 /* ---------- container table ---------- */
 /** Stacks page URL for one stack: the page filters to it and opens its card. Carries the host, because two hosts can run a stack with the same name. */
@@ -25,10 +26,11 @@ const wrapAt = (text: string) => text.split(/([/:@])/).map((part, i) => <span ke
 
 export function ContainerRows({ list, showHost }: { list: Container[]; showHost: boolean }) {
   const panel = usePanel();
+  const backup = useBackup();
   // The Host column carries the address in small type under the name: on these pages the host is a
   // reference (which box to SSH to), and the name alone does not say it.
   const addr = new Map((useAppState().data?.hosts ?? []).map(h => [h.id, h.address]));
-  if (!list.length) return <tr><td colSpan={showHost ? 9 : 8} className="empty">No containers match.</td></tr>;
+  if (!list.length) return <tr><td colSpan={showHost ? 10 : 9} className="empty">No containers match.</td></tr>;
   return (
     <>
       {list.map(c => {
@@ -52,6 +54,9 @@ export function ContainerRows({ list, showHost }: { list: Container[]; showHost:
               <span className="mono muted">{mb(c.memBytes)}</span>
             </td>
             <td className="muted">{c.statusText}</td>
+            <td className="r nowrap" onClick={e => e.stopPropagation()}>
+              <button className="btn sm" title={`Back up ${c.name}`} onClick={() => backup.open({ kind: 'container', hostId: c.hostId, name: c.name })}><Icon n="archive" s={13} />Back up</button>
+            </td>
           </tr>
         );
       })}
@@ -63,7 +68,7 @@ export function ContainerTable({ list, showHost = true }: { list: Container[]; s
   return (
     <div className="card tbl-wrap">
       <table className="ctable">
-        <thead><tr><th>Container</th><th className="c-status">Status</th><th className="c-update">Update</th>{showHost && <th className="c-host">Host</th>}<th>Stack</th><th>Ports</th><th>Volumes</th><th className="r">Memory</th><th>Uptime</th></tr></thead>
+        <thead><tr><th>Container</th><th className="c-status">Status</th><th className="c-update">Update</th>{showHost && <th className="c-host">Host</th>}<th>Stack</th><th>Ports</th><th>Volumes</th><th className="r">Memory</th><th>Uptime</th><th className="r">Actions</th></tr></thead>
         <tbody><ContainerRows list={list} showHost={showHost} /></tbody>
       </table>
     </div>
@@ -152,6 +157,7 @@ function useContainerAction(c: Container) {
 
 function PanelHead({ c, onClose }: { c: Container; onClose: () => void }) {
   const { run, busy } = useContainerAction(c);
+  const backup = useBackup();
   const [muting, setMuting] = useState(false);
   const running = c.state === 'running';
   return (
@@ -169,6 +175,7 @@ function PanelHead({ c, onClose }: { c: Container; onClose: () => void }) {
         </>}
         <button className={`btn sm ${hasUpdate(c) && !c.stack ? 'primary' : ''}`} disabled={busy || !!c.stack} title={c.stack ? 'Stack members update through their stack' : ''} onClick={() => run('update')}><Icon n="down" s={13} />Update image</button>
         <button className="btn sm" onClick={() => setMuting(true)} title="Stop Slack alerts for this container for a while"><Icon n="bell" s={13} />Mute</button>
+        <button className="btn sm" onClick={() => backup.open({ kind: 'container', hostId: c.hostId, name: c.name })} title={`Back up ${c.name}`}><Icon n="archive" s={13} />Back up</button>
         {busy && <span className="sub">working...</span>}
       </div>
       {muting && <MuteModal onClose={() => setMuting(false)} hostId={c.hostId} scope="container" target={c.name} />}
@@ -314,7 +321,7 @@ export function AddHostModal({ onClose, host, initialKind, title }: { onClose: (
 export function StackActions({ stackKey }: { stackKey: string }) {
   const state = useAppState().data;
   const s = state?.stacks.find(x => x.key === stackKey);
-  const qc = useQueryClient(); const toast = useToast(); const confirm = useConfirm();
+  const qc = useQueryClient(); const toast = useToast(); const confirm = useConfirm(); const backup = useBackup();
   const m = useMutation({
     mutationFn: (action: string) => api<ActionMessage>(`/api/stacks/${encodeURIComponent(s!.hostId)}/${encodeURIComponent(s!.name)}/action`, { method: 'POST', body: { action } }),
     onSuccess: (r, a) => { toast(`Stack ${s!.name}: ${a} - ${r.message}`); void qc.invalidateQueries(); },
@@ -352,6 +359,7 @@ export function StackActions({ stackKey }: { stackKey: string }) {
         title={`Notes for the ${s.name} stack (${noteCount})`}
         aria-label={`Notes for the ${s.name} stack`}
       ><Icon n="file" s={13} />Notes{noteCount > 0 && <span className="badge plain" style={{ marginLeft: 4, height: 16, padding: '0 5px', fontSize: 11 }}>{noteCount}</span>}</button>
+      <button className="btn sm" onClick={() => backup.open({ kind: 'stack', hostId: s.hostId, name: s.name })} title={`Back up stack ${s.name}`}><Icon n="archive" s={13} />Back up</button>
       <button
         className={`btn sm ${pending || stale.length ? 'primary' : ''}`}
         disabled={m.isPending || upd.starting}
