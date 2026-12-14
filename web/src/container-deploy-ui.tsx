@@ -175,7 +175,7 @@ function NewContainerModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      wide
+      medium
       title="New container"
       onClose={onClose}
       footer={
@@ -238,15 +238,15 @@ function NewContainerModal({ onClose }: { onClose: () => void }) {
             </div>
             {source === 'git' ? (
               <>
-                <div className="field" style={{ flex: '2 1 260px' }}>
+                <div className="field" style={{ flex: '2 1 200px' }}>
                   <label htmlFor="nc-url">Repository URL</label>
                   <input id="nc-url" className="input mono" placeholder="https://github.com/owner/repo.git" value={url} onChange={e => setUrl(e.target.value)} />
                 </div>
-                <div className="field" style={{ width: 110 }}>
+                <div className="field" style={{ flex: '0 1 115px' }}>
                   <label htmlFor="nc-ref">Branch/tag</label>
                   <input id="nc-ref" className="input mono" value={ref} onChange={e => setRef(e.target.value)} />
                 </div>
-                <div className="field" style={{ width: 130 }}>
+                <div className="field" style={{ flex: '0 1 130px' }}>
                   <label htmlFor="nc-sub">Subfolder</label>
                   <input id="nc-sub" className="input mono" placeholder="optional" value={subdir} onChange={e => setSubdir(e.target.value)} />
                 </div>
@@ -289,19 +289,19 @@ function NewContainerModal({ onClose }: { onClose: () => void }) {
         </>
       )}
 
+      <div className="field">
+        <label htmlFor="nc-ports">Ports <span className="faint">(host:container per line)</span></label>
+        <textarea id="nc-ports" className="editor" style={{ minHeight: 62 }} spellCheck={false} value={ports} onChange={e => setPorts(e.target.value)} />
+      </div>
       <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <div className="field" style={{ flex: '1 1 140px' }}>
-          <label htmlFor="nc-ports">Ports <span className="faint">(host:container per line)</span></label>
-          <textarea id="nc-ports" className="editor" style={{ minHeight: 62 }} spellCheck={false} value={ports} onChange={e => setPorts(e.target.value)} />
-        </div>
-        <div className="field" style={{ width: 160 }}>
           <label htmlFor="nc-restart">Restart policy</label>
           <select id="nc-restart" className="input" value={restart} onChange={e => setRestart(e.target.value)}>
             {['unless-stopped', 'always', 'on-failure', 'no'].map(r => <option key={r} value={r}>{r}</option>)}
           </select>
         </div>
         {mode === 'image' && (
-          <div className="field" style={{ width: 160 }}>
+          <div className="field" style={{ flex: '1 1 140px' }}>
             <label htmlFor="nc-pull">Image pull</label>
             <select id="nc-pull" className="input" value={pull} onChange={e => setPull(e.target.value as typeof pull)}>
               <option value="missing">Only if missing</option>
@@ -310,7 +310,7 @@ function NewContainerModal({ onClose }: { onClose: () => void }) {
             </select>
           </div>
         )}
-        <div className="field" style={{ width: 170 }}>
+        <div className="field" style={{ flex: '1.4 1 180px' }}>
           <label htmlFor="nc-net">Network <span className="faint">(optional)</span></label>
           <input id="nc-net" className="input mono" placeholder="existing name or host" value={network} onChange={e => setNetwork(e.target.value)} />
         </div>

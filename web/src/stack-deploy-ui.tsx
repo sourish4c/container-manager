@@ -112,7 +112,7 @@ function NewStackModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      wide
+      medium
       title="New compose stack"
       onClose={onClose}
       footer={

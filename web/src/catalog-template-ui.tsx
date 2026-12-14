@@ -205,7 +205,7 @@ export function TemplateDialog({ initial, duplicate, categories, onClose, onSave
 
   return (
     <Modal
-      wide
+      medium
       title={editingId ? `Edit ${initial?.name ?? 'template'}` : 'Add app to catalog'}
       onClose={onClose}
       footer={
