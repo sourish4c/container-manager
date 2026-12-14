@@ -14,6 +14,7 @@ export const TEMPLATE_ID_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 /** The sprite icons a template may pick; an empty name falls back to the category icon. */
 export const CATALOG_ICONS = ['box', 'grid', 'store', 'activity', 'database', 'home', 'play', 'gear', 'cli', 'lan', 'file', 'server', 'layers', 'shield'] as const;
 const VAR_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const MAX_VALUE = 4096;
 
 export type CatalogKind = 'stack' | 'container' | 'build';
@@ -98,7 +99,7 @@ export function templateProblem(t: unknown): string | null {
   const keys = new Set<string>();
   for (const v of vars as Record<string, unknown>[]) {
     if (!v || typeof v !== 'object') return `${x.id}: a variable must be an object`;
-    if (typeof v.key !== 'string' || !VAR_KEY_RE.test(v.key)) return `${x.id}: "${String(v.key)}" is not a variable name`;
+    if (typeof v.key !== 'string' || !VAR_KEY_RE.test(v.key) || FORBIDDEN_KEYS.has(v.key)) return `${x.id}: "${String(v.key)}" is not a variable name`;
     if (keys.has(v.key)) return `${x.id}: variable ${v.key} is listed twice`;
     keys.add(v.key);
     if (typeof v.label !== 'string' || !v.label.trim()) return `${x.id}: variable ${v.key} needs a label`;
@@ -173,7 +174,7 @@ export function buildSpecProblem(t: { repo?: unknown; ref?: unknown; subdir?: un
   if (t.buildArgs != null) {
     if (typeof t.buildArgs !== 'object' || Array.isArray(t.buildArgs)) return 'build arguments must be an object';
     for (const [k, v] of Object.entries(t.buildArgs as Record<string, unknown>)) {
-      if (!BUILD_ARG_RE.test(k) || typeof v !== 'string' || v.length > MAX_VALUE || /[\r\n\0]/.test(v)) return `build argument ${k} is not usable`;
+      if (!BUILD_ARG_RE.test(k) || FORBIDDEN_KEYS.has(k) || typeof v !== 'string' || v.length > MAX_VALUE || /[\r\n\0]/.test(v)) return `build argument ${k} is not usable`;
     }
   }
   return null;
@@ -331,7 +332,7 @@ export function renderInstall(t: CatalogTemplate, name: string, rawValues: unkno
   const run = runForm(t, name, values);
   try { checkForm({ ...run, image: build.tag }); } catch (e) { if (e instanceof FormError) throw new CatalogError(`${t.name}: ${e.message}`); throw e; }
   const compose = toCompose({ ...run, image: build.tag });
-  const args = Object.keys(build.buildArgs ? parseArgNames(build.buildArgs) : {});
+  const args = build.buildArgs ? parseArgNames(build.buildArgs) : [];
   const recipe = [
     `git clone --depth 1${build.ref ? ` --branch ${build.ref}` : ''} ${build.url}`,
     `docker build -t ${build.tag}${args.length ? ` ${args.map(a => `--build-arg ${a}=***`).join(' ')}` : ''} ${build.subdir ? `${build.subdir}` : '.'}${build.dockerfile && build.dockerfile !== 'Dockerfile' ? ` -f ${build.dockerfile}` : ''}`,
@@ -340,11 +341,11 @@ export function renderInstall(t: CatalogTemplate, name: string, rawValues: unkno
   return { kind: 'build', name, compose, env: renderEnv(t, values), findings: composeFindings(compose), notes, form: null, build, run, recipe };
 }
 
-function parseArgNames(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
+function parseArgNames(text: string): string[] {
+  const out: string[] = [];
   for (const line of text.split(/\r?\n/)) {
     const eq = line.indexOf('=');
-    if (eq > 0) out[line.slice(0, eq)] = line.slice(eq + 1);
+    if (eq > 0) out.push(line.slice(0, eq));
   }
   return out;
 }
@@ -459,9 +460,18 @@ export function valuesHash(values: Record<string, string>): string {
 
 /* ---- user-added templates ---- */
 
-/** A stable id for a template created from its display name. */
+/** A stable id for a template created from its display name. Scanned by hand, so no regex runs over the input. */
 export function slugify(name: string): string {
-  const out = String(name ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 62);
+  const cleaned = String(name ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  const parts: string[] = [];
+  let cur = '';
+  for (const ch of cleaned) {
+    if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) cur += ch;
+    else if (cur) { parts.push(cur); cur = ''; }
+  }
+  if (cur) parts.push(cur);
+  let out = parts.join('-').slice(0, 62);
+  while (out.endsWith('-')) out = out.slice(0, -1);
   return out && TEMPLATE_ID_RE.test(out) ? out : 'app';
 }
 
@@ -593,9 +603,8 @@ export function templateFromInput(input: unknown, id: string): CatalogTemplate {
       const sub = asString(b.subdir, 200).trim(); if (sub) t.subdir = sub;
       t.dockerfile = asString(b.dockerfile, 200).trim() || 'Dockerfile';
       if (b.buildArgs && typeof b.buildArgs === 'object' && !Array.isArray(b.buildArgs)) {
-        const args: Record<string, string> = {};
-        for (const [k, v] of Object.entries(b.buildArgs as Record<string, unknown>)) if (typeof v === 'string') args[k] = v;
-        if (Object.keys(args).length) t.buildArgs = args;
+        const entries = Object.entries(b.buildArgs as Record<string, unknown>).filter(([, v]) => typeof v === 'string') as [string, string][];
+        if (entries.length) t.buildArgs = Object.fromEntries(entries);
       }
     }
   }

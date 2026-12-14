@@ -7,7 +7,7 @@ import { registerRoutes } from '../src/routes.js';
 import { createSession } from '../src/auth.js';
 import { CURATED } from '../src/catalog-data.js';
 import {
-  buildSpecProblem, CatalogError, catalogView, composeFindings, extractVariables, mergeValues, renderInstall, slugify,
+  buildSpecProblem, catalogView, composeFindings, extractVariables, mergeValues, renderInstall, slugify,
   templateFindings, templateFromInput, templateProblem, validateCatalog, valuesHash, type CatalogTemplate,
 } from '../src/catalog.js';
 import { createToken } from '../src/tokens.js';
@@ -350,6 +350,9 @@ describe('building a template from Add app input', () => {
     const t = templateFromInput({ ...base, icon: 'database', evil: 'dropped' }, 'x');
     expect(t.icon).toBe('database');
     expect((t as Record<string, unknown>).evil).toBeUndefined();
+    expect(() => templateFromInput({ ...base, variables: [{ key: '__proto__', label: 'x', type: 'text' }] }, 'x')).toThrow(/not a variable name/);
+    const protoArgs = JSON.parse('{"__proto__":"x"}');
+    expect(() => templateFromInput({ kind: 'build', name: 'b', category: 'Tools', description: 'd', repo: 'https://github.com/a/b', buildArgs: protoArgs }, 'x')).toThrow(/not usable/);
   });
 
   it('makes slugs from display names', () => {

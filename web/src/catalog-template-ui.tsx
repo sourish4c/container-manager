@@ -79,7 +79,6 @@ export function TemplateDialog({ initial, duplicate, categories, onClose, onSave
   const editingId = initial && !duplicate ? initial.id : '';
   const [kind, setKind] = useState<CatalogKind>(initial?.kind ?? 'stack');
   const [name, setName] = useState(initial ? (duplicate ? `${initial.name} copy` : initial.name) : '');
-  const [id, setId] = useState(editingId);
   const [category, setCategory] = useState(initial?.category ?? '');
   const [icon, setIcon] = useState(initial?.icon ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
