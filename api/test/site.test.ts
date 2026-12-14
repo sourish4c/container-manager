@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 // The project page is published from a GitHub Pages subpath (/container-manager/), so a single absolute URL
 // breaks it: "./style.css" resolves, "/style.css" does not. These are the only rules the static page has.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PAGES = ['index.html', 'api.html', '404.html'].map(f => ({ file: f, html: readFileSync(join(root, 'site', f), 'utf8') }));
+const PAGES = ['index.html', 'api.html', '404.html', 'contact.html'].map(f => ({ file: f, html: readFileSync(join(root, 'site', f), 'utf8') }));
 const SITE = join(root, 'site');
 const SITE_URL = 'https://sourish4c.github.io/container-manager';
 const staticFile = (name: string) => readFileSync(join(SITE, name), 'utf8');

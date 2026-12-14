@@ -45,9 +45,14 @@ applies when an individual is officially representing the community in public sp
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behaviour may be reported to the maintainer
-at **hello@sourish4c.com**. All complaints will be reviewed and investigated promptly and fairly, and
-the maintainer will respect the privacy and security of the reporter of any incident.
+Instances of abusive, harassing, or otherwise unacceptable behaviour may be reported privately to the
+maintainer through the contact form, choosing **Code of Conduct incident**:
+<https://forms.gle/KQ1SkeukSpTTjzHS6>. All complaints will be reviewed and investigated promptly and
+fairly, and the maintainer will respect the privacy and security of the reporter of any incident.
+
+The form is a Google Form, so a report is stored by Google until the maintainer reads it. Name and
+email are optional: a report can be made without them, and a reporter who leaves no address will not
+be contacted about the outcome.
 
 ## Enforcement guidelines
 
