@@ -59,6 +59,7 @@ function Shell() {
   const loc = useLocation(); const nav = useNavigate();
   const [adding, setAdding] = useState(false);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('cm-side') === '1'; } catch { return false; } });
+  const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null);
   const toggleSide = () => setCollapsed(c => { const n = !c; try { localStorage.setItem('cm-side', n ? '1' : '0'); } catch { /* ignore */ } return n; });
   const [theme, setTheme] = useState(() => document.documentElement.getAttribute('data-theme') ?? 'dark');
   const open = useIncidents('open');
@@ -67,18 +68,33 @@ function Shell() {
   const sub = loc.pathname.split('/')[2];
   const toggle = () => { const n = theme === 'dark' ? 'light' : 'dark'; setTheme(n); document.documentElement.setAttribute('data-theme', n); try { localStorage.setItem('cm-theme', n); } catch { /* ignore */ } };
   const logout = async () => { await api('/api/logout', { method: 'POST' }).catch(() => undefined); qc.clear(); qc.setQueryData(['session'], { authenticated: false }); };
+  useEffect(() => { setTip(null); }, [loc.pathname]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement?.tagName ?? ''))) { e.preventDefault(); document.getElementById('q')?.focus(); } };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
   const n = open.data?.length ?? 0;
-  const link = (to: string, icon: string, label: string, count?: number) => (
-    <NavLink key={to} to={`/${to}`} className={({ isActive }) => `nav ${isActive ? 'active' : ''}`}><Icon n={icon} /><span>{label}</span>{count ? <em className="count" style={{ fontStyle: 'normal' }}>{count}</em> : null}</NavLink>
-  );
+  // Labels are hidden in the icon-only rail (collapsed, or the compact layout under 900 px), so every link needs
+  // a name for assistive tech and a hover/focus tooltip so an icon can be identified without guessing.
+  const showTip = (el: HTMLElement, text: string) => {
+    if (!collapsed && !window.matchMedia('(max-width: 900px)').matches) return;
+    const r = el.getBoundingClientRect();
+    setTip({ text, top: r.top + r.height / 2, left: r.right + 10 });
+  };
+  const link = (to: string, icon: string, label: string, count?: number) => {
+    const tip = count ? `${label} · ${count} open` : label;
+    return (
+      <NavLink key={to} to={`/${to}`} className={({ isActive }) => `nav ${isActive ? 'active' : ''}`} aria-label={tip}
+        onMouseEnter={e => showTip(e.currentTarget, tip)} onMouseLeave={() => setTip(null)}
+        onFocus={e => showTip(e.currentTarget, tip)} onBlur={() => setTip(null)}>
+        <Icon n={icon} /><span>{label}</span>{count ? <em className="count" style={{ fontStyle: 'normal' }}>{count}</em> : null}
+      </NavLink>
+    );
+  };
   return (
     <div className={`app ${collapsed ? 'collapsed' : ''}`}>
-      <aside className="side">
+      <aside className="side" onScroll={() => setTip(null)}>
         <div className="brand"><div className="brand-mark"><Icon n="box" s={14} /></div><span>Container Manager</span></div>
         {link('overview', 'grid', 'Overview')}
         <div className="nav-label">Docker</div>
@@ -91,7 +107,7 @@ function Shell() {
         {link('alerts', 'bell', 'Alerts', n)}{link('events', 'list', 'Events')}{link('audit', 'shield', 'Audit')}
         {/* The catalog, the notes and the API page are things an operator consults while working, not host lists. */}
         <div className="nav-label">Operations</div>
-        {link('catalog', 'store', 'Catalog')}{link('notes', 'list', 'Notes')}{link('help', 'file', 'API & Help')}
+        {link('catalog', 'store', 'Catalog')}{link('notes', 'note', 'Notes')}{link('help', 'help', 'API & Help')}
         <div className="side-foot">
           {link('settings', 'gear', 'Settings')}
           <button className="nav" onClick={toggleSide} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}><Icon n="chevrons" /><span>Collapse menu</span></button>
@@ -135,6 +151,7 @@ function Shell() {
       <ContainerPanel />
       <UpdateJobHost />
       {adding && <AddHostModal onClose={() => setAdding(false)} />}
+      {tip && <div className="nav-tip" role="tooltip" style={{ top: tip.top, left: tip.left }}>{tip.text}</div>}
     </div>
   );
 }

@@ -41,6 +41,8 @@ const P: Record<string, string> = {
   database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   home: '<path d="m3 11 9-8 9 8"/><path d="M5 9v11h14V9"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  note: '<path d="M4 4h16v12l-4 4H4V4Z"/><path d="M16 20v-4h4M8 9h8M8 13h5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-.8.6-1.7 1-1.7 2.2"/><path d="M12 17h.01"/>',
 };
 export const Icon = ({ n, s = 16 }: { n: string; s?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: P[n] ?? '' }} />
@@ -171,7 +173,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 /* ---- modal + confirm ---- */
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function Modal({ title, children, footer, onClose, wide }: { title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; wide?: boolean }) {
+export function Modal({ title, children, footer, onClose, wide, medium }: { title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; wide?: boolean; medium?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -197,7 +199,7 @@ export function Modal({ title, children, footer, onClose, wide }: { title: strin
   return (
     <>
       <div className="overlay top open" onClick={onClose} />
-      <div ref={box} tabIndex={-1} onKeyDown={trap} className={`modal open ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} tabIndex={-1} onKeyDown={trap} className={`modal open ${wide ? 'wide' : ''} ${medium ? 'medium' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-h">{title}</div>
         <div className="modal-b">{children}</div>
         {footer && <div className="modal-f">{footer}</div>}

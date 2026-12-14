@@ -149,8 +149,9 @@ audit trail. The full detail for each of these is one click away in [Documentati
 
 **Interface**
 
-- Live updates over Server-Sent Events, light and dark theme, a collapsible sidebar, and an in-app **Help**
-  page with the user guide, the REST reference and curl examples.
+- Live updates over Server-Sent Events, light and dark theme, a collapsible sidebar (icon-only items keep
+  tooltips, accessible names and group dividers), and an in-app **Help** page with the user guide, the REST
+  reference and curl examples.
 
 **Data and views**
 

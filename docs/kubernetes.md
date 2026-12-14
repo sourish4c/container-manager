@@ -4,7 +4,7 @@ Clusters reached over kubeconfig or through the k3s API, workload restarts and s
 
 [Back to the README](../README.md)
 
-The sidebar puts **Overview** on its own at the top, then **Docker** (Hosts, Stacks, Containers, Networks, Ports), **Clusters** (Clusters, Workloads), **Monitor** (Alerts, Events, Audit) and **Operations** (Catalog, Notes, API & Help). Docker hosts live under Hosts and Kubernetes clusters under Clusters, even though both are added the same way.
+The sidebar puts **Overview** on its own at the top, then **Docker** (Hosts, Stacks, Containers, Networks, Ports), **Clusters** (Clusters, Workloads), **Monitor** (Alerts, Events, Audit) and **Operations** (Catalog, Notes, API & Help). When the sidebar is collapsed, hovering or focusing an icon shows its name and the group headings become dividers. Docker hosts live under Hosts and Kubernetes clusters under Clusters, even though both are added the same way.
 
 Add a cluster in two ways, both from **Add host**:
 

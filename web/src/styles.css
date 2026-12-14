@@ -250,14 +250,18 @@ table.ctable .bar { width: 48px; }
 .toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 100; }
 .toast { background: var(--text); color: var(--bg); padding: 9px 14px; border-radius: 8px; box-shadow: var(--shadow); max-width: 360px; }
 .sticky-save { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+/* Label for an icon in the collapsed rail; fixed so the sidebar's scroll container cannot clip it. */
+.nav-tip { position: fixed; z-index: 120; transform: translateY(-50%); pointer-events: none; background: var(--side-bg); color: var(--side-fg-strong); border: 1px solid var(--side-line); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 500; white-space: nowrap; box-shadow: var(--pop-shadow); }
 .setting { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
 .setting:last-child { border-bottom: 0; }
 .setting .grow { flex: 1; min-width: 0; }
 
 .app { transition: grid-template-columns .15s ease; }
 .app.collapsed { grid-template-columns: 56px 1fr; }
+/* Icon-only rail: keep the group structure as dividers and label each icon from the hover/focus tooltip. */
 .app.collapsed .side { padding: 12px 6px; align-items: center; }
-.app.collapsed .nav span, .app.collapsed .brand span, .app.collapsed .nav-label { display: none; }
+.app.collapsed .nav span, .app.collapsed .brand span { display: none; }
+.app.collapsed .nav-label { display: block; width: 24px; height: 1px; min-height: 1px; margin: 10px 0; padding: 0; background: var(--side-line); color: transparent; font-size: 0; line-height: 0; letter-spacing: 0; overflow: hidden; white-space: nowrap; }
 .app.collapsed .nav .count { position: absolute; margin: -14px 0 0 14px; }
 .app.collapsed .nav { width: 40px; justify-content: center; position: relative; }
 .app.collapsed .brand { padding-left: 0; padding-right: 0; }
@@ -268,7 +272,8 @@ td .name { overflow-wrap: anywhere; }
 @media (max-width: 900px) {
   .app { grid-template-columns: 56px 1fr; }
   .side { padding: 12px 6px; align-items: center; }
-  .nav span, .brand span, .nav-label { display: none; }
+  .nav span, .brand span { display: none; }
+  .nav-label { display: block; width: 24px; height: 1px; min-height: 1px; margin: 10px 0; padding: 0; background: var(--side-line); color: transparent; font-size: 0; line-height: 0; letter-spacing: 0; overflow: hidden; white-space: nowrap; }
   .nav .count { position: absolute; margin: -14px 0 0 14px; }
   .nav { width: 40px; justify-content: center; position: relative; }
   .stats, .stats.six { grid-template-columns: repeat(2, 1fr); }
@@ -334,6 +339,9 @@ textarea.input { height: auto; min-height: 64px; padding: 8px 10px; line-height:
 /* compose editor and onboarding */
 .modal.wide { width: min(980px, calc(100vw - 32px)); top: 6vh; }
 .modal.wide .modal-b { max-height: 74vh; }
+/* Creation dialogs (stack, container, app recipe) stay readable without spanning the whole page. */
+.modal.medium { width: min(720px, calc(100vw - 32px)); top: 8vh; }
+.modal.medium .modal-b { max-height: 78vh; }
 .editor { width: 100%; min-height: 52vh; resize: vertical; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--sunken); color: var(--text); outline: none; white-space: pre; overflow: auto; }
 .editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .editor[readonly] { opacity: .8; }
