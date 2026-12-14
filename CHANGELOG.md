@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.2
+
+- **Icon-only sidebar is readable.** When the menu is collapsed (or in the compact layout below 900 px), hovering
+  or focusing any icon shows its name in a floating label, every link keeps an accessible name, and the group
+  headings become separators between sections. Alerts includes the open count in its label; Notes and API & Help
+  have their own icons.
+- **Narrower creation dialogs.** New stack, New container and Add app no longer stretch across the page. In the
+  New container dialog the ports field spans the full width and the restart, image pull and network controls sit
+  in one aligned row.
+
 ## 0.27.1
 
 - **Any template can be removed from the catalog.** Built-in templates now have the same remove button as custom
