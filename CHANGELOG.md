@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.27.0
+
+- **App catalog.** A new **Catalog** page under the **Operations** menu group (renamed from Knowledge) installs a
+  curated set of apps on a Docker host in one dialog: Compose stacks, single containers and Dockerfile builds.
+  Every template is rendered with the values you type, checked against the port map (with a one-click move to a
+  free port), scanned for host access (privileged mode, host namespaces, extra capabilities, devices, sensitive
+  bind mounts and the Docker socket) and installed as a normal stack you can edit afterwards. Eleven templates ship
+  with the image and every install records the template id and version.
+- **Add app to the catalog.** Save your own Compose stack, single container or Dockerfile build as a template with a
+  name, category, icon and description. Variables are detected from `${VAR}` references and the `.env` text and
+  can be edited (label, type, default, required, generated, help). Custom templates can be edited, duplicated and
+  deleted, and any built-in template can be duplicated into your own catalog. They live in the SQLite database
+  next to the shipped list. Password variables never store a default value.
+- The theme switcher and **Sign out** moved from the sidebar footer to the top bar, after **Add host**.
+- API (additions only): `GET /api/catalog`, `POST /api/catalog/preview`, `GET /api/catalog/:id`,
+  `POST /api/catalog/extract`, `POST /api/catalog/templates`, `PUT`/`DELETE /api/catalog/templates/:id` and
+  `POST /api/hosts/:hostId/catalog/install`. Template changes and installs are session-only.
+- Upgrade note: two new tables, `catalog_templates` and `catalog_installs`, are created at start-up; no existing
+  table changes.
+
 ## 0.26.0
 
 - **Private registries are managed from Settings.** The Private registry section lists every saved login with
