@@ -103,7 +103,8 @@ audit trail. The full detail for each of these is one click away in [Documentati
 - **App catalog**: install a curated stack, container or Dockerfile build in one dialog. The template is
   rendered with the values you type, checked for port conflicts and for host access (privileged, the
   Docker socket), and created as a normal stack you can edit afterwards. **Add app** saves your own
-  recipe to the catalog, with variables picked up from `${VAR}` references and the `.env` text
+  recipe to the catalog, with variables picked up from `${VAR}` references and the `.env` text; any
+  template can be removed from the catalog, and removed built-ins come back from the Removed chip
   ([catalog](docs/app-catalog.md)).
 - **Image update checks** against the registry for containers and Kubernetes workloads, with per-registry
   and per-organisation credentials, a 30-minute cache and an optional daily digest

@@ -184,7 +184,7 @@ export interface CatalogTemplate {
   compose?: string; env?: string; ports?: string; mounts?: CatalogMount[]; restart?: string;
   ref?: string; subdir?: string; dockerfile?: string; buildArgs?: Record<string, string>;
 }
-export interface CatalogList { schema: number; templates: CatalogTemplate[] }
+export interface CatalogList { schema: number; templates: CatalogTemplate[]; hidden?: CatalogTemplate[] }
 export interface CatalogPreview {
   kind: CatalogKind; name: string; compose: string; env: string;
   findings: CatalogFinding[]; notes: string | null; recipe: string | null;

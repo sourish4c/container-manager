@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Container Manager API
-  version: 0.27.0
+  version: 0.27.1
   license: { name: MIT, url: https://github.com/sourish4c/container-manager/blob/main/LICENSE }
   description: |
     The HTTP API behind the interface. The UI is a client of it, so anything the
@@ -204,11 +204,24 @@ paths:
     delete:
       tags: [catalog]
       operationId: deleteCatalogTemplatesById
-      summary: 'Delete a custom template (session-only)'
+      summary: 'Remove a template: custom is deleted, built-in is hidden (session-only)'
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200': { $ref: '#/components/responses/Json' }
+        '401': { $ref: '#/components/responses/Unauthorised' }
+        '4XX': { $ref: '#/components/responses/Failed' }
+  /api/catalog/templates/{id}/restore:
+    post:
+      tags: [catalog]
+      operationId: postCatalogTemplatesByIdRestore
+      summary: 'Bring a removed built-in template back to the catalog (session-only)'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Result, or a job started' }
+        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/compose/fetch:

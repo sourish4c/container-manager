@@ -87,10 +87,12 @@ On each card:
 - **Duplicate** copies any template (built-in or custom) into a new custom entry — the easy way to tweak
   a curated one.
 - **Edit** changes a custom template; built-in ones cannot be edited or deleted (the API answers `400`).
-- **Delete** removes the recipe; stacks already installed from it are not touched.
+- **Delete / Remove** takes any template out of the catalog. A custom template is deleted; a built-in one is
+  hidden instead and appears under the **Removed (N)** chip with a **Restore** button. A removed built-in cannot
+  be installed or previewed until it is restored. Stacks already installed from a template are never touched.
 
-If the name is taken, the id gets a suffix (`-2`, `-3`, ...); a built-in id is refused. Add, edit and
-delete are session-only and written to the audit log (`catalog template "..." added|edited|deleted`).
+If the name is taken, the id gets a suffix (`-2`, `-3`, ...); a built-in id is refused. Add, edit, remove and
+restore are session-only and written to the audit log (`catalog template "..." added|edited|deleted|removed|restored`).
 
 ## What is recorded
 

@@ -41,3 +41,18 @@ export function saveUserTemplate(db: DB, t: CatalogTemplate, actor: string): { c
 export function deleteUserTemplate(db: DB, id: string): boolean {
   return db.prepare('DELETE FROM catalog_templates WHERE id = ?').run(id).changes > 0;
 }
+
+/** Built-in templates removed from the catalog. They stay in the image, so restoring one is just dropping the row. */
+export function listHiddenTemplates(db: DB): string[] {
+  return (db.prepare('SELECT template_id FROM catalog_hidden ORDER BY hidden_at DESC').all() as { template_id: string }[]).map(r => r.template_id);
+}
+
+export function hideTemplate(db: DB, id: string): boolean {
+  if (db.prepare('SELECT 1 FROM catalog_hidden WHERE template_id = ?').get(id)) return false;
+  db.prepare('INSERT INTO catalog_hidden(template_id, hidden_at) VALUES(?,?)').run(id, Date.now());
+  return true;
+}
+
+export function restoreTemplate(db: DB, id: string): boolean {
+  return db.prepare('DELETE FROM catalog_hidden WHERE template_id = ?').run(id).changes > 0;
+}
