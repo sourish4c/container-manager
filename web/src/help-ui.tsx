@@ -534,7 +534,12 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge red">DELETE</span></td>
                     <td className="mono">/api/catalog/templates/:id</td>
-                    <td>Delete a custom template (session only); installed stacks are not touched</td>
+                    <td>Delete a custom template, or hide a built-in one until restored (session only); installed stacks are not touched</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/catalog/templates/:id/restore</td>
+                    <td>Bring a removed built-in template back to the catalog (session only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge amber">WS</span></td>

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.27.1
+
+- **Any template can be removed from the catalog.** Built-in templates now have the same remove button as custom
+  ones: a built-in is hidden instead of deleted, and a **Removed (N)** chip lists the hidden templates with a
+  **Restore** button. A removed built-in cannot be installed or previewed until it is restored. Stacks already
+  installed from a removed template are not touched.
+- API (additions only): `DELETE /api/catalog/templates/:id` hides a built-in template (custom templates are
+  deleted as before) and `POST /api/catalog/templates/:id/restore` brings a removed built-in back; both are
+  session-only and audited. `GET /api/catalog` returns a `hidden` array of removed built-ins.
+- Upgrade note: a new table, `catalog_hidden`, is created at start-up; no existing table changes.
+
 ## 0.27.0
 
 - **App catalog.** A new **Catalog** page under the **Operations** menu group (renamed from Knowledge) installs a

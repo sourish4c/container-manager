@@ -407,7 +407,7 @@ describe('user template routes', () => {
     await server.close();
   });
 
-  it('edits and deletes only custom templates', async () => {
+  it('edits and deletes custom templates, and leaves built-ins alone on edit', async () => {
     const { server, cookies } = await app();
     await server.inject({ method: 'POST', url: '/api/catalog/templates', cookies, headers: { 'x-cm-csrf': '1' }, payload: newTemplate });
     const put = await server.inject({ method: 'PUT', url: '/api/catalog/templates/my-stack', cookies, headers: { 'x-cm-csrf': '1' }, payload: { ...newTemplate, name: 'Renamed', description: 'Edited' } });
@@ -415,10 +415,45 @@ describe('user template routes', () => {
     expect(put.json().template).toMatchObject({ id: 'my-stack', name: 'Renamed', description: 'Edited' });
     expect((await server.inject({ method: 'PUT', url: '/api/catalog/templates/uptime-kuma', cookies, headers: { 'x-cm-csrf': '1' }, payload: newTemplate })).statusCode).toBe(400);
     expect((await server.inject({ method: 'PUT', url: '/api/catalog/templates/nope', cookies, headers: { 'x-cm-csrf': '1' }, payload: newTemplate })).statusCode).toBe(404);
-    expect((await server.inject({ method: 'DELETE', url: '/api/catalog/templates/uptime-kuma', cookies, headers: { 'x-cm-csrf': '1' } })).statusCode).toBe(400);
     expect((await server.inject({ method: 'DELETE', url: '/api/catalog/templates/my-stack', cookies, headers: { 'x-cm-csrf': '1' } })).statusCode).toBe(200);
     expect((await server.inject({ method: 'DELETE', url: '/api/catalog/templates/my-stack', cookies, headers: { 'x-cm-csrf': '1' } })).statusCode).toBe(404);
     expect((await server.inject({ method: 'POST', url: '/api/catalog/preview', cookies, headers: { 'x-cm-csrf': '1' }, payload: { templateId: 'my-stack' } })).statusCode).toBe(404);
+    await server.close();
+  });
+
+  it('removes a built-in template, keeps it out of the list and preview, and restores it', async () => {
+    const { server, cookies } = await app();
+    const del = await server.inject({ method: 'DELETE', url: '/api/catalog/templates/dozzle', cookies, headers: { 'x-cm-csrf': '1' } });
+    expect(del.statusCode).toBe(200);
+    expect(del.json()).toEqual({ ok: true, hidden: true });
+
+    const list = (await server.inject({ method: 'GET', url: '/api/catalog', cookies })).json();
+    expect(list.templates.find((x: any) => x.id === 'dozzle')).toBeUndefined();
+    expect(list.hidden.map((x: any) => x.id)).toEqual(['dozzle']);
+
+    // A removed template cannot be installed or previewed by id until it comes back.
+    expect((await server.inject({ method: 'POST', url: '/api/catalog/preview', cookies, headers: { 'x-cm-csrf': '1' }, payload: { templateId: 'dozzle', values: { PORT: '8888', TZ: 'UTC' } } })).statusCode).toBe(404);
+    expect((await server.inject({ method: 'POST', url: '/api/hosts/h1/catalog/install', cookies, headers: { 'x-cm-csrf': '1' }, payload: { templateId: 'dozzle', name: 'dozzle', values: { PORT: '8888', TZ: 'UTC' }, acceptRisky: true } })).statusCode).toBe(404);
+    // Removing it twice is a 404; it is not in the list to remove again.
+    expect((await server.inject({ method: 'DELETE', url: '/api/catalog/templates/dozzle', cookies, headers: { 'x-cm-csrf': '1' } })).statusCode).toBe(404);
+
+    const back = await server.inject({ method: 'POST', url: '/api/catalog/templates/dozzle/restore', cookies, headers: { 'x-cm-csrf': '1' } });
+    expect(back.statusCode).toBe(200);
+    const after = (await server.inject({ method: 'GET', url: '/api/catalog', cookies })).json();
+    expect(after.templates.find((x: any) => x.id === 'dozzle')).toMatchObject({ builtin: true });
+    expect(after.hidden).toHaveLength(0);
+    expect((await server.inject({ method: 'POST', url: '/api/catalog/templates/dozzle/restore', cookies, headers: { 'x-cm-csrf': '1' } })).statusCode).toBe(404);
+    expect((await server.inject({ method: 'POST', url: '/api/catalog/templates/uptime-kuma/restore', cookies, headers: { 'x-cm-csrf': '1' } })).statusCode).toBe(404);
+    await server.close();
+  });
+
+  it('refuses to restore a custom template and to change or restore templates without a session', async () => {
+    const { server, cookies } = await app();
+    await server.inject({ method: 'POST', url: '/api/catalog/templates', cookies, headers: { 'x-cm-csrf': '1' }, payload: newTemplate });
+    expect((await server.inject({ method: 'POST', url: '/api/catalog/templates/my-stack/restore', cookies, headers: { 'x-cm-csrf': '1' } })).statusCode).toBe(400);
+    // Removing a built-in and restoring it are session-only, like the rest of the template writes.
+    expect((await server.inject({ method: 'POST', url: '/api/catalog/templates/dozzle/restore', payload: {} })).statusCode).toBe(401);
+    expect((await server.inject({ method: 'DELETE', url: '/api/catalog/templates/dozzle', payload: {} })).statusCode).toBe(401);
     await server.close();
   });
 

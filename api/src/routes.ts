@@ -48,7 +48,7 @@ import {
   validateCatalog, valuesHash, type CatalogKind, type Finding, type Rendered,
 } from './catalog.js';
 import { CURATED } from './catalog-data.js';
-import { deleteUserTemplate, getUserTemplate, listUserTemplates, saveUserTemplate, userTemplateExists } from './catalog-store.js';
+import { deleteUserTemplate, getUserTemplate, hideTemplate, listHiddenTemplates, listUserTemplates, restoreTemplate, saveUserTemplate, userTemplateExists } from './catalog-store.js';
 import { checkForm, FormError, runForBuild, validateBuild, type BuildForm, type ContainerForm } from './container-deploy.js';
 import { JobStore, NO_PROGRESS, type Progress } from './jobs.js';
 import { BackupError, backupDir, KEEP_DAILY, listBackups, MAX_RESTORE_BYTES, stageRestore, writeBackup } from './backup.js';
@@ -929,7 +929,12 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   const catalogProblem = validateCatalog(CURATED);
   if (catalogProblem) throw new Error(`The bundled app catalog is invalid: ${catalogProblem}`);
   const isBuiltin = (id: string) => CURATED.some(t => t.id === id);
-  const findTemplate = (id: string) => CURATED.find(t => t.id === id) ?? getUserTemplate(db, id);
+  const findTemplate = (id: string) => {
+    const curated = CURATED.find(t => t.id === id);
+    // A built-in template removed from the catalog cannot be installed or previewed until it is restored.
+    if (curated) return listHiddenTemplates(db).includes(id) ? null : curated;
+    return getUserTemplate(db, id);
+  };
   const maskedEnv = (t: (typeof CURATED)[number], env: string): string => {
     const secret = new Set((t.variables ?? []).filter(v => v.type === 'password' || v.generate).map(v => v.key));
     return env.split('\n').map(line => {
@@ -938,11 +943,17 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     }).join('\n');
   };
 
-  app.get('/api/catalog', async () => ({
-    schema: CATALOG_SCHEMA,
-    // Custom templates come first: the one just added stays in view instead of landing below the built-in list.
-    templates: [...listUserTemplates(db).map(t => catalogView(t, false)), ...CURATED.map(t => catalogView(t, true))],
-  }));
+  app.get('/api/catalog', async () => {
+    const hiddenIds = new Set(listHiddenTemplates(db));
+    const visible = (id: string) => !hiddenIds.has(id);
+    return {
+      schema: CATALOG_SCHEMA,
+      // Custom templates come first: the one just added stays in view instead of landing below the built-in list.
+      templates: [...listUserTemplates(db).filter(t => visible(t.id)).map(t => catalogView(t, false)), ...CURATED.filter(t => visible(t.id)).map(t => catalogView(t, true))],
+      // Removed built-in templates, shown under "Removed" so they can be restored.
+      hidden: CURATED.filter(t => hiddenIds.has(t.id)).map(t => catalogView(t, true)),
+    };
+  });
 
   /** The full recipe of one template (built-in or custom), for editing or duplicating in the Add app dialog. */
   app.get('/api/catalog/:id', async req => {
@@ -1006,13 +1017,31 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     } catch (e) { if (e instanceof CatalogError) return bad(e.message, e.status); throw e; }
   });
 
+  /** Removes a template from the catalog: a custom one is deleted, a built-in one is hidden until restored. */
   app.delete('/api/catalog/templates/:id', async req => {
     const id = (req.params as any).id as string;
-    if (isBuiltin(id)) return bad('Built-in templates cannot be deleted', 400);
+    const curated = CURATED.find(t => t.id === id);
+    if (curated) {
+      if (!hideTemplate(db, id)) return bad('Template not found', 404);
+      monitor.logEvent(null, 'action', id, `catalog template "${curated.name}" removed by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+      bus.changed();
+      return { ok: true, hidden: true };
+    }
     const t = getUserTemplate(db, id);
     if (!t) return bad('Template not found', 404);
     deleteUserTemplate(db, id);
     monitor.logEvent(null, 'action', id, `catalog template "${t.name}" deleted by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+    bus.changed();
+    return { ok: true };
+  });
+
+  /** Brings a removed built-in template back to the catalog. */
+  app.post('/api/catalog/templates/:id/restore', async req => {
+    const id = (req.params as any).id as string;
+    const curated = CURATED.find(t => t.id === id);
+    if (!curated) return bad('Only built-in templates can be restored', 400);
+    if (!restoreTemplate(db, id)) return bad('Template is not removed', 404);
+    monitor.logEvent(null, 'action', id, `catalog template "${curated.name}" restored by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
     bus.changed();
     return { ok: true };
   });

@@ -32,10 +32,14 @@ export function CatalogPage() {
   const [cat, setCat] = useState('all');
   const [installing, setInstalling] = useState<CatalogTemplate | null>(null);
   const [form, setForm] = useState<{ detail: CatalogTemplate | null; duplicate: boolean } | null>(null);
+  const [removedView, setRemovedView] = useState(false);
   const list = q.data?.templates ?? [];
+  const hidden = q.data?.hidden ?? [];
+  const removedMode = removedView && hidden.length > 0;
+  const source = removedMode ? hidden : list;
   const cats = [...new Set(list.map(t => t.category))].sort();
   const needle = text.trim().toLowerCase();
-  const shown = list.filter(t => (cat === 'all' || t.category === cat)
+  const shown = source.filter(t => (cat === 'all' || t.category === cat)
     && (!needle || [t.name, t.description, t.category, t.image ?? '', t.repo ?? ''].join(' ').toLowerCase().includes(needle)));
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['catalog'] }); };
 
@@ -47,11 +51,26 @@ export function CatalogPage() {
   };
 
   const remove = async (t: CatalogTemplate) => {
-    const ok = await confirm({ title: `Delete template "${t.name}"?`, body: 'The recipe is removed from the catalog. Stacks already installed from it are not touched.', ok: 'Delete', danger: true });
+    const builtin = t.builtin !== false;
+    const ok = await confirm({
+      title: builtin ? `Remove "${t.name}" from the catalog?` : `Delete template "${t.name}"?`,
+      body: builtin
+        ? 'This built-in template is hidden from the catalog; it can be brought back from the Removed chip at any time. Stacks already installed from it are not touched.'
+        : 'The recipe is removed from the catalog. Stacks already installed from it are not touched.',
+      ok: builtin ? 'Remove' : 'Delete', danger: true,
+    });
     if (!ok) return;
     try {
       await api(`/api/catalog/templates/${encodeURIComponent(t.id)}`, { method: 'DELETE' });
-      toast(`Template "${t.name}" deleted`);
+      toast(builtin ? `Template "${t.name}" removed` : `Template "${t.name}" deleted`);
+      refresh();
+    } catch (e) { toast((e as Error).message); }
+  };
+
+  const restore = async (t: CatalogTemplate) => {
+    try {
+      await api(`/api/catalog/templates/${encodeURIComponent(t.id)}/restore`, { method: 'POST' });
+      toast(`Template "${t.name}" restored`);
       refresh();
     } catch (e) { toast((e as Error).message); }
   };
@@ -61,29 +80,32 @@ export function CatalogPage() {
       <div className="page-head">
         <div><h1>Catalog</h1><p>Curated stacks, containers and Dockerfile builds, plus recipes you add yourself. Everything installs as a normal stack you can edit afterwards.</p></div>
         <div className="spacer" />
-        <span className="badge plain">{list.length} templates</span>
+        <span className="badge plain">{list.length} templates{hidden.length > 0 ? ` · ${hidden.length} removed` : ''}</span>
         <button className="btn primary" onClick={() => setForm({ detail: null, duplicate: false })}><Icon n="plus" s={14} />Add app</button>
       </div>
       <div className="cat-toolbar">
         <input className="input" style={{ maxWidth: 280 }} placeholder="Search templates" aria-label="Search templates" value={text} onChange={e => setText(e.target.value)} />
         <div className="chips">
-          <button className={`chip ${cat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>All</button>
-          {cats.map(c => <button key={c} className={`chip ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>{c}</button>)}
+          <button className={`chip ${!removedMode && cat === 'all' ? 'on' : ''}`} onClick={() => { setRemovedView(false); setCat('all'); }}>All</button>
+          {cats.map(c => <button key={c} className={`chip ${!removedMode && cat === c ? 'on' : ''}`} onClick={() => { setRemovedView(false); setCat(c); }}>{c}</button>)}
+          {hidden.length > 0 && <button className={`chip ${removedMode ? 'on' : ''}`} onClick={() => setRemovedView(v => !v)}>Removed ({hidden.length})</button>}
         </div>
       </div>
       {q.isLoading && <div className="loading">Loading the catalog...</div>}
       {!q.isLoading && shown.length > 0 && (
         <div className="cat-grid">
-          {shown.map(t => (
-            <CatalogCard key={t.id} t={t} onInstall={() => setInstalling(t)}
-              onDuplicate={() => void openDetail(t, true)}
-              onEdit={t.builtin === false ? () => void openDetail(t, false) : undefined}
-              onDelete={t.builtin === false ? () => void remove(t) : undefined}
-            />
-          ))}
+          {shown.map(t => removedMode
+            ? <CatalogCard key={t.id} t={t} removed onInstall={() => undefined} onDuplicate={() => undefined} onRestore={() => void restore(t)} />
+            : (
+              <CatalogCard key={t.id} t={t} onInstall={() => setInstalling(t)}
+                onDuplicate={() => void openDetail(t, true)}
+                onEdit={t.builtin === false ? () => void openDetail(t, false) : undefined}
+                onDelete={() => void remove(t)}
+              />
+            ))}
         </div>
       )}
-      {!q.isLoading && !shown.length && <div className="card"><div className="empty">No template matches this search.</div></div>}
+      {!q.isLoading && !shown.length && <div className="card"><div className="empty">{removedMode ? 'No removed template matches this search.' : 'No template matches this search.'}</div></div>}
       {installing && <InstallDialog t={installing} onClose={() => setInstalling(null)} />}
       {form && (
         <TemplateDialog
@@ -96,10 +118,12 @@ export function CatalogPage() {
   );
 }
 
-function CatalogCard({ t, onInstall, onDuplicate, onEdit, onDelete }: {
+function CatalogCard({ t, onInstall, onDuplicate, onEdit, onDelete, removed, onRestore }: {
   t: CatalogTemplate; onInstall: () => void; onDuplicate: () => void; onEdit?: () => void; onDelete?: () => void;
+  removed?: boolean; onRestore?: () => void;
 }) {
   const severe = t.findings.filter(f => f.severe);
+  const custom = t.builtin === false;
   return (
     <article className="card cat-card">
       <div className="cat-top">
@@ -114,14 +138,21 @@ function CatalogCard({ t, onInstall, onDuplicate, onEdit, onDelete }: {
       <p className="cat-desc">{t.description}</p>
       <div className="cat-meta">
         <span className="tag">{t.category}</span>
-        {t.builtin === false && <span className="badge blue">custom</span>}
+        {custom && <span className="badge blue">custom</span>}
+        {removed && <span className="badge amber">removed</span>}
         {severe.length > 0 && <span className="badge amber" title={severe.map(f => f.label).join(', ')}>needs confirm</span>}
         {t.kind === 'build' && <span className="badge plain">build on host</span>}
         <div className="spacer" />
-        <button className="btn sm icon" onClick={onDuplicate} aria-label={`Duplicate ${t.name} to my catalog`} title="Duplicate to my catalog"><Icon n="copy" s={13} /></button>
-        {onEdit && <button className="btn sm icon" onClick={onEdit} aria-label={`Edit template ${t.name}`} title="Edit template"><Icon n="edit" s={13} /></button>}
-        {onDelete && <button className="btn sm icon" onClick={onDelete} aria-label={`Delete template ${t.name}`} title="Delete template"><Icon n="trash" s={13} /></button>}
-        <button className="btn sm primary" onClick={onInstall}><Icon n="plus" s={12} />Install</button>
+        {removed
+          ? <button className="btn sm primary" onClick={onRestore}><Icon n="restart" s={12} />Restore</button>
+          : (
+            <>
+              <button className="btn sm icon" onClick={onDuplicate} aria-label={`Duplicate ${t.name} to my catalog`} title="Duplicate to my catalog"><Icon n="copy" s={13} /></button>
+              {onEdit && <button className="btn sm icon" onClick={onEdit} aria-label={`Edit template ${t.name}`} title="Edit template"><Icon n="edit" s={13} /></button>}
+              {onDelete && <button className="btn sm icon" onClick={onDelete} aria-label={custom ? `Delete template ${t.name}` : `Remove template ${t.name} from the catalog`} title={custom ? 'Delete template' : 'Remove from the catalog'}><Icon n="trash" s={13} /></button>}
+              <button className="btn sm primary" onClick={onInstall}><Icon n="plus" s={12} />Install</button>
+            </>
+          )}
       </div>
     </article>
   );

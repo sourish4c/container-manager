@@ -275,6 +275,10 @@ CREATE TABLE IF NOT EXISTS catalog_templates (
   updated_at INTEGER NOT NULL,
   created_by TEXT NOT NULL DEFAULT 'admin'
 );
+CREATE TABLE IF NOT EXISTS catalog_hidden (
+  template_id TEXT PRIMARY KEY,        -- built-in template ids removed from the catalog; they can be restored
+  hidden_at INTEGER NOT NULL
+);
 `;
 
 export function openDb(file?: string): DB {
