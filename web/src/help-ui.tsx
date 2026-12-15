@@ -512,6 +512,21 @@ export function HelpApiPage() {
                     <td>Download a snapshot archive through the app (session only)</td>
                   </tr>
                   <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/backups/snapshots/:id/verify, /api/backups/snapshots/:id/restore</td>
+                    <td>Verify a snapshot checksum, or restore a stack/volume snapshot to a Docker host (session only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">POST</span></td>
+                    <td className="mono">/api/backups/import, /api/backups/import/:id/finish</td>
+                    <td>Import a snapshot archive in chunks and validate its manifest (session only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/backups/keys, /api/backups/keys/:id</td>
+                    <td>List or delete optional encryption keys; create with POST and use a key per backup or plan (session only)</td>
+                  </tr>
+                  <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/catalog</td>
                     <td>The curated app catalog: stacks, containers and Dockerfile builds with their variables and risk findings</td>

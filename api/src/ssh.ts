@@ -1,6 +1,8 @@
 import { Client, type ConnectConfig, type ClientChannel } from 'ssh2';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { config } from './config.js';
 import { decrypt } from './crypto.js';
 import type { DB } from './db.js';
@@ -121,6 +123,25 @@ export class SshSession {
         resolve({ close: () => { try { ch.close(); } catch { /* ignore */ } } });
       });
     });
+  }
+
+  /** Upload a local file to the host over SFTP, creating parent directories first. Used by restore/import. */
+  async putFile(localPath: string, remotePath: string): Promise<void> {
+    const c = await this.connect();
+    const sftp = await new Promise<any>((resolve, reject) => c.sftp((err, s) => err ? reject(err) : resolve(s)));
+    const stat = (p: string) => new Promise<any>((resolve, reject) => sftp.stat(p, (err: Error | null, st: any) => err ? reject(err) : resolve(st)));
+    const mkdir = (p: string) => new Promise<void>((resolve, reject) => sftp.mkdir(p, (err: Error | null) => err ? reject(err) : resolve()));
+    const dir = path.posix.dirname(remotePath);
+    const parts = dir.replace(/^\/+/, '').split('/').filter(Boolean);
+    let cur = dir.startsWith('/') ? '' : '';
+    for (const part of parts) {
+      cur += `/${part}`;
+      try { await stat(cur); }
+      catch { try { await mkdir(cur); } catch (e) { try { await stat(cur); } catch { throw e; } } }
+    }
+    try { await stat(remotePath); } catch { /* target does not exist yet */ }
+    const ws = sftp.createWriteStream(remotePath, { mode: 0o600 });
+    await pipeline(fs.createReadStream(localPath), ws);
   }
 
   async execPty(

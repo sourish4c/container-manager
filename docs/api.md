@@ -32,6 +32,14 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `GET /api/backups/inspect` | Inspect a backup source (`?hostId=&kind=&name=`): containers, volumes, bind mounts, stack folder, detected database engines and compatible targets |
 | `POST /api/backups/run` | Start a stack, container or volume snapshot as a job (`{kind, hostId, name, targetId, options}`; session-only) |
 | `GET /api/backups/snapshots` | List snapshots, newest first (`?hostId=&kind=&name=&targetId=&planId=&q=&limit=`) |
+| `POST /api/backups/snapshots/:id/verify` | Download the archive (decrypting it when needed), compare its SHA-256 and record the verification (session-only) |
+| `POST /api/backups/snapshots/:id/restore` | Restore a stack or volume snapshot to a Docker host (`{hostId, dir, replace}`; session-only) |
+| `POST /api/backups/import` | Start a chunked upload of a snapshot archive (`{filename, targetId}` → `{importId, chunkSize}`; session-only) |
+| `PUT /api/backups/import/:id` | Append one chunk (`?offset=`, `application/octet-stream`; session-only) |
+| `POST /api/backups/import/:id/finish` | Validate the uploaded manifest and create the snapshot record (session-only) |
+| `GET /api/backups/keys` | List backup encryption keys (name, fingerprint and usage counts; key material is never returned) |
+| `POST /api/backups/keys` | Create an app-managed AES-256-GCM backup key (session-only) |
+| `DELETE /api/backups/keys/:id` | Delete a backup key when no plan or snapshot uses it (session-only) |
 | `GET /api/backups/snapshots/:id/download` | Download a snapshot archive through the app (session-only) |
 | `DELETE /api/backups/snapshots/:id` | Delete a snapshot from its target and its record (session-only) |
 | `GET /api/backups/plans` | List backup plans and their schedules, retention and last run |

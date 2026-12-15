@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.29.0
+
+- **Backup encryption.** Optional app-managed AES-256-GCM keys (`Targets > Backup keys`) can be selected per
+  manual backup or plan. Archives are encrypted while streaming to the target and downloaded decrypted through
+  the app; key material is protected by `CM_ENCRYPTION_KEY` and never returned by the API.
+- **S3-compatible targets.** Add an S3 target with endpoint, region, bucket, prefix, access key, secret (and optional
+  session token) and path-style addressing; SigV4 signing is built in with `node:crypto` and `fetch`. Single PUT up
+  to 5 GB; link-local and loopback endpoints are refused.
+- **Cron schedules.** Plans accept five-field cron expressions in addition to Manual, Daily, Weekly and Every N
+  hours, with next-run calculation and validation.
+- **Chunked import and automatic restore.** The Backups tab has **Import** for upload of a Container Manager
+  `.tar.gz` in 4 MB chunks. Stack and volume snapshots expose **Restore** to a chosen Docker SSH host with an
+  explicit **Replace** gate; compose folders, volumes, bind mounts and PostgreSQL/MySQL/MariaDB/Redis dumps are
+  restored and the stack is started as a job. Container snapshots remain manual (`RESTORE.md`).
+- **Verification and retention badges.** Snapshots can be checksum-verified (on download or with the shield action)
+  and show **Verified**/key/imported/`L D W M` retention badges; the Backups list has a wider action column and the
+  plan dialog has a **Retention** heading.
+- **Files and images.** Rebuilt the demo mockup with the Backups page, backup widget in Overview, failed backup in
+  the open incidents/attention list, refreshed all README/site screenshots, added `docs/backups-light.png` and
+  `docs/backups-targets-light.png`, refreshed `site/og.png`, and added the screenshots to the project page.
+- API (additions only): `/api/backups/keys`, `/api/backups/snapshots/:id/verify`,
+  `/api/backups/snapshots/:id/restore`, `/api/backups/import` (+ chunk/finish). All backup routes remain session-only.
+- Upgrade note: new table `backup_keys` and additive columns on `backup_plans`/`backup_snapshots` are created at
+  start-up; no existing table is rebuilt.
+- Not in this version: passphrase-protected keys, S3 multipart over 5 GB, automatic restore of container snapshots,
+  pre/post shell hooks.
+
 ## 0.28.0
 
 - **Backup centre.** A new **Backups** page under **Operations** with **Overview**, **Backups**, **Plans**,

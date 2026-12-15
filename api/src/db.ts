@@ -279,6 +279,13 @@ CREATE TABLE IF NOT EXISTS catalog_hidden (
   template_id TEXT PRIMARY KEY,        -- built-in template ids removed from the catalog; they can be restored
   hidden_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS backup_keys (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  key_enc TEXT NOT NULL,               -- random data key encrypted with CM_ENCRYPTION_KEY
+  fingerprint TEXT NOT NULL,           -- short SHA-256 of the key, for display
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS backup_targets (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
@@ -297,9 +304,11 @@ CREATE TABLE IF NOT EXISTS backup_plans (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
   target_id TEXT NOT NULL,
+  key_id TEXT,
   items TEXT NOT NULL DEFAULT '[]',    -- list of {kind, hostId, name}
   options TEXT NOT NULL DEFAULT '{}',
   schedule_kind TEXT NOT NULL DEFAULT 'manual',
+  schedule_cron TEXT,
   interval_hours INTEGER NOT NULL DEFAULT 6,
   schedule_hour INTEGER NOT NULL DEFAULT 2,
   schedule_minute INTEGER NOT NULL DEFAULT 0,
@@ -338,6 +347,8 @@ CREATE TABLE IF NOT EXISTS backup_snapshots (
   target_id TEXT NOT NULL,
   run_id TEXT NOT NULL,
   plan_id TEXT,
+  key_id TEXT,
+  origin TEXT NOT NULL DEFAULT 'backup', -- backup | import
   source_kind TEXT NOT NULL,           -- stack | container | volume
   host_id TEXT NOT NULL,
   host_name TEXT NOT NULL DEFAULT '',
@@ -348,6 +359,8 @@ CREATE TABLE IF NOT EXISTS backup_snapshots (
   status TEXT NOT NULL,                -- succeeded | with_warnings
   size_bytes INTEGER NOT NULL DEFAULT 0,
   checksum TEXT,
+  verified_at INTEGER,
+  verify_error TEXT,
   manifest TEXT NOT NULL DEFAULT '{}',
   warnings TEXT NOT NULL DEFAULT '[]',
   error TEXT
@@ -425,6 +438,14 @@ function migrate(db: DB): void {
   if (!webhookCols.includes('paused_until')) db.exec('ALTER TABLE webhooks ADD COLUMN paused_until INTEGER');
   const contCols = (db.prepare("SELECT name FROM pragma_table_info('containers')").all() as { name: string }[]).map(c => c.name);
   if (!contCols.includes('port_map')) db.exec("ALTER TABLE containers ADD COLUMN port_map TEXT NOT NULL DEFAULT '[]'");
+  const planCols = (db.prepare("SELECT name FROM pragma_table_info('backup_plans')").all() as { name: string }[]).map(c => c.name);
+  if (!planCols.includes('key_id')) db.exec('ALTER TABLE backup_plans ADD COLUMN key_id TEXT');
+  if (!planCols.includes('schedule_cron')) db.exec('ALTER TABLE backup_plans ADD COLUMN schedule_cron TEXT');
+  const snapCols = (db.prepare("SELECT name FROM pragma_table_info('backup_snapshots')").all() as { name: string }[]).map(c => c.name);
+  if (!snapCols.includes('key_id')) db.exec('ALTER TABLE backup_snapshots ADD COLUMN key_id TEXT');
+  if (!snapCols.includes('origin')) db.exec("ALTER TABLE backup_snapshots ADD COLUMN origin TEXT NOT NULL DEFAULT 'backup'");
+  if (!snapCols.includes('verified_at')) db.exec('ALTER TABLE backup_snapshots ADD COLUMN verified_at INTEGER');
+  if (!snapCols.includes('verify_error')) db.exec('ALTER TABLE backup_snapshots ADD COLUMN verify_error TEXT');
   // Notes used to hang off containers and pods; those are deleted and recreated. Move them to stacks
   // and workloads once, on the first start after the upgrade.
   migrateNoteScopes(db);

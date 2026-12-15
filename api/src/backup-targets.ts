@@ -12,10 +12,13 @@ import { loadSharedKey, type HostRow, type SshPool } from './ssh.js';
 import { config } from './config.js';
 import { sq } from './util.js';
 import { HOST_RE, SMB_SHARE_RE, SMB_USER_RE, TARGET_NAME_RE, USER_RE, cleanSubpath, isProtectedPath, safeSlug, validRemotePath } from './backup-plan.js';
+import { s3Delete, s3GetFile, s3PutFile, s3Test, type S3Config } from './backup-s3.js';
+import { encryptFile } from './backup-crypto.js';
+import { keyMaterialById } from './backup-keys.js';
 
 const execFileP = promisify(execFile);
 
-export type TargetKind = 'local' | 'sftp' | 'smb';
+export type TargetKind = 'local' | 'sftp' | 'smb' | 's3';
 export interface TargetRow {
   id: string; name: string; kind: TargetKind; host_id: string | null; config: string; secret_enc: string | null;
   is_default: number; last_test_at: number | null; last_test_ok: number | null; last_test_error: string | null;
@@ -24,6 +27,7 @@ export interface TargetRow {
 interface LocalConfig { hostId?: string; path?: string }
 interface SftpConfig { host?: string; port?: number; username?: string; authMethod?: 'sharedKey' | 'password'; path?: string; hostKey?: string }
 interface SmbConfig { server?: string; share?: string; subfolder?: string; username?: string; domain?: string }
+interface S3TargetConfig { endpoint?: string; region?: string; bucket?: string; prefix?: string; accessKeyId?: string; pathStyle?: boolean }
 
 const cfg = <T>(row: TargetRow): T => { try { return JSON.parse(row.config) as T; } catch { return {} as T; } };
 const secretOf = (row: TargetRow): Record<string, string> => {
@@ -49,6 +53,7 @@ export function targetLocation(row: TargetRow, db: DB): string {
     return `${h?.name ?? c.hostId ?? 'host'}:${c.path ?? ''}`;
   }
   if (row.kind === 'sftp') return `${c.username ?? 'user'}@${c.host ?? 'host'}:${c.port ?? 22}${c.path ?? ''}`;
+  if (row.kind === 's3') return `${c.bucket ?? 'bucket'}${c.prefix ? `/${c.prefix}` : ''} @ ${c.endpoint ?? 'S3'}`;
   return `//${c.server ?? 'server'}/${c.share ?? 'share'}${c.subfolder ? `/${c.subfolder}` : ''}`;
 }
 
@@ -69,6 +74,12 @@ export function serializeTarget(row: TargetRow, db: DB) {
     share: row.kind === 'smb' ? c.share ?? null : null,
     subfolder: row.kind === 'smb' ? c.subfolder ?? '' : null,
     domain: row.kind === 'smb' ? c.domain ?? '' : null,
+    endpoint: row.kind === 's3' ? c.endpoint ?? null : null,
+    region: row.kind === 's3' ? c.region ?? null : null,
+    bucket: row.kind === 's3' ? c.bucket ?? null : null,
+    prefix: row.kind === 's3' ? c.prefix ?? '' : null,
+    accessKeyId: row.kind === 's3' ? c.accessKeyId ?? null : null,
+    pathStyle: row.kind === 's3' ? c.pathStyle !== false : null,
     hasSecret: !!row.secret_enc,
     isDefault: !!row.is_default,
     lastTestAt: row.last_test_at, lastTestOk: row.last_test_ok == null ? null : !!row.last_test_ok, lastTestError: row.last_test_error,
@@ -84,7 +95,7 @@ export function parseTargetInput(db: DB, body: any, existing?: TargetRow): Targe
   const dup = db.prepare('SELECT id FROM backup_targets WHERE name = ?').get(name) as { id: string } | undefined;
   if (dup && dup.id !== existing?.id) return { problem: 'A target with that name already exists.' };
   const kind = String(body?.kind ?? existing?.kind ?? '') as TargetKind;
-  if (!['local', 'sftp', 'smb'].includes(kind)) return { problem: 'Target type must be local, sftp or smb.' };
+  if (!['local', 'sftp', 'smb', 's3'].includes(kind)) return { problem: 'Target type must be local, sftp, smb or s3.' };
   if (existing && existing.kind !== kind) return { problem: 'The target type cannot be changed; add a new target instead.' };
   const isDefault = body?.isDefault === true;
   const oldSecret = existing ? secretOf(existing) : {};
@@ -114,6 +125,26 @@ export function parseTargetInput(db: DB, body: any, existing?: TargetRow): Targe
     const moved = existing && (oldCfg.host !== host || Number(oldCfg.port ?? 22) !== port);
     const hostKey = moved ? '' : typeof body?.hostKey === 'string' ? body.hostKey.replace(/^SHA256:/, '').trim() : oldCfg.hostKey ?? '';
     return { data: { name, kind, hostId: null, config: { host, port, username, authMethod, path: remotePath, hostKey }, secret: authMethod === 'password' ? { password: pw } : {}, isDefault } };
+  }
+  if (kind === 's3') {
+    const endpoint = String(body?.endpoint ?? oldCfg.endpoint ?? '').trim();
+    let url: URL;
+    try { url = new URL(endpoint); } catch { return { problem: 'Endpoint must be an http(s) URL.' }; }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return { problem: 'S3 endpoint must use http or https.' };
+    if (/^(169\.254\.|127\.|0\.)/.test(url.hostname) || url.hostname === 'localhost') return { problem: 'S3 endpoint cannot be a link-local/loopback address.' };
+    const region = String(body?.region ?? oldCfg.region ?? 'us-east-1').trim();
+    if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(region)) return { problem: 'Invalid S3 region.' };
+    const bucket = String(body?.bucket ?? oldCfg.bucket ?? '').trim();
+    if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) return { problem: 'Invalid S3 bucket name.' };
+    const prefix = cleanSubpath(String(body?.prefix ?? oldCfg.prefix ?? ''));
+    if (prefix === null) return { problem: 'Invalid S3 prefix.' };
+    const accessKeyId = String(body?.accessKeyId ?? oldCfg.accessKeyId ?? '').trim();
+    if (!/^[A-Za-z0-9_-]{3,128}$/.test(accessKeyId)) return { problem: 'Invalid S3 access key id.' };
+    const secretAccessKey = typeof body?.secretAccessKey === 'string' && body.secretAccessKey !== '' ? body.secretAccessKey : oldSecret.secretAccessKey ?? '';
+    if (!secretAccessKey || /[\r\n\0]/.test(secretAccessKey)) return { problem: 'S3 secret access key is required.' };
+    const sessionToken = typeof body?.sessionToken === 'string' && body.sessionToken !== '' ? body.sessionToken : oldSecret.sessionToken ?? '';
+    const pathStyle = body?.pathStyle === undefined ? oldCfg.pathStyle !== false : body.pathStyle !== false;
+    return { data: { name, kind, hostId: null, config: { endpoint, region, bucket, prefix, accessKeyId, pathStyle }, secret: { secretAccessKey, ...(sessionToken ? { sessionToken } : {}) }, isDefault } };
   }
   const server = String(body?.server ?? oldCfg.server ?? '').trim();
   if (!HOST_RE.test(server)) return { problem: 'Invalid SMB server name or address.' };
@@ -367,6 +398,13 @@ async function smbUploadLocal(row: TargetRow, localFile: string, objectKey: stri
   catch (e) { await smbRun(row, smbScript([`del ${smbQuote(part)}`]), 60000).catch(() => undefined); throw e; }
 }
 
+function s3TargetConfig(row: TargetRow): S3Config {
+  const c = cfg<S3TargetConfig>(row);
+  const secret = secretOf(row);
+  if (!c.endpoint || !c.bucket || !c.accessKeyId || !secret.secretAccessKey) throw new Error('The S3 target is incomplete.');
+  return { endpoint: c.endpoint, region: c.region ?? 'us-east-1', bucket: c.bucket, prefix: c.prefix ?? '', accessKeyId: c.accessKeyId, secretAccessKey: secret.secretAccessKey, sessionToken: secret.sessionToken, pathStyle: c.pathStyle !== false };
+}
+
 /* ---- test / upload / download / delete across drivers ---- */
 
 export async function testTarget(db: DB, pool: SshPool, row: TargetRow): Promise<{ ok: boolean; detail: string }> {
@@ -390,6 +428,8 @@ export async function testTarget(db: DB, pool: SshPool, row: TargetRow): Promise
         await sftpCall(sftp, 'unlink', probe);
         detail = `Wrote a test file in ${base}`;
       } finally { client.end(); }
+    } else if (row.kind === 's3') {
+      detail = await s3Test(s3TargetConfig(row));
     } else {
       const c = cfg<SmbConfig>(row);
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-smb-test-'));
@@ -413,9 +453,29 @@ export async function testTarget(db: DB, pool: SshPool, row: TargetRow): Promise
   }
 }
 
-/** Moves/streams a freshly built archive on the source host into the target at objectKey. */
-export async function uploadArchive(db: DB, pool: SshPool, row: TargetRow, sourceHost: HostRow, hostArchivePath: string, objectKey: string): Promise<void> {
+export async function uploadLocalFile(db: DB, pool: SshPool, row: TargetRow, localFile: string, objectKey: string): Promise<void> {
   if (row.kind === 'local') {
+    const { host, dir } = await localRoot(db, pool, row);
+    const dest = `${dir}/${objectKey}`;
+    const finalDir = path.posix.dirname(dest);
+    const s = pool.get(host);
+    const mk = await s.exec(`mkdir -p ${sq(finalDir)} && chmod 700 ${sq(finalDir)}`, 20000);
+    if (mk.code !== 0) throw new Error(`Cannot create ${finalDir} on ${host.name}`);
+    const tmp = `${dest}.part`;
+    try { await s.putFile(localFile, tmp); }
+    catch (e) { await s.exec(`rm -f -- ${sq(tmp)}`, 10000).catch(() => undefined); throw e; }
+    const mv = await s.exec(`mv -- ${sq(tmp)} ${sq(dest)}`, 60000);
+    if (mv.code !== 0) { await s.exec(`rm -f -- ${sq(tmp)}`, 10000).catch(() => undefined); throw new Error(`Could not save the archive to ${finalDir}`); }
+    return;
+  }
+  if (row.kind === 'sftp') await sftpUploadLocal(db, row, localFile, objectKey);
+  else if (row.kind === 'smb') await smbUploadLocal(row, localFile, objectKey);
+  else await s3PutFile(s3TargetConfig(row), localFile, objectKey);
+}
+
+/** Moves/streams a freshly built archive on the source host into the target at objectKey. */
+export async function uploadArchive(db: DB, pool: SshPool, row: TargetRow, sourceHost: HostRow, hostArchivePath: string, objectKey: string, keyId?: string | null): Promise<void> {
+  if (row.kind === 'local' && !keyId) {
     const target = targetHost(row, db);
     if (!target || target.id !== sourceHost.id) throw new Error('A local folder target can only hold backups from its own host.');
     const { host, dir } = await localRoot(db, pool, row);
@@ -431,16 +491,17 @@ export async function uploadArchive(db: DB, pool: SshPool, row: TargetRow, sourc
     return;
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-bk-up-'));
-  const localTmp = path.join(tmpDir, 'archive.tar.gz');
+  const plainTmp = path.join(tmpDir, 'archive.tar.gz');
+  const uploadPath = path.join(tmpDir, keyId ? 'archive.tar.gz.cmenc' : 'archive.tar.gz');
   try {
-    await fetchHostFileToLocal(pool, sourceHost, hostArchivePath, localTmp);
-    if (row.kind === 'sftp') await sftpUploadLocal(db, row, localTmp, objectKey);
-    else await smbUploadLocal(row, localTmp, objectKey);
+    await fetchHostFileToLocal(pool, sourceHost, hostArchivePath, plainTmp);
+    if (keyId) await encryptFile(plainTmp, uploadPath, keyMaterialById(db, keyId));
+    await uploadLocalFile(db, pool, row, keyId ? uploadPath : plainTmp, objectKey);
   } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
 }
 
 /** Writes the object from the target into a local temp file (mode 600) for download streaming. */
-export async function downloadObjectToFile(db: DB, pool: SshPool, row: TargetRow, sourceHost: HostRow, objectKey: string, destFile: string): Promise<void> {
+export async function downloadObjectToFile(db: DB, pool: SshPool, row: TargetRow, objectKey: string, destFile: string): Promise<void> {
   if (row.kind === 'local') {
     const { host, dir } = await localRoot(db, pool, row);
     const remote = `${dir}/${objectKey}`;
@@ -467,6 +528,7 @@ export async function downloadObjectToFile(db: DB, pool: SshPool, row: TargetRow
     } finally { client.end(); }
     return;
   }
+  if (row.kind === 's3') { await s3GetFile(s3TargetConfig(row), objectKey, destFile); return; }
   const c = cfg<SmbConfig>(row);
   const remote = smbRemote(c.subfolder, objectKey);
   await smbRun(row, smbScript([`get ${smbQuote(remote)} ${smbQuote(destFile)}`]));
@@ -489,6 +551,7 @@ export async function removeObject(db: DB, pool: SshPool, row: TargetRow, object
     } finally { client.end(); }
     return;
   }
+  if (row.kind === 's3') { await s3Delete(s3TargetConfig(row), objectKey); return; }
   const c = cfg<SmbConfig>(row);
   const remote = smbRemote(c.subfolder, objectKey);
   await smbRun(row, smbScript([`del ${smbQuote(remote)}`]), 60000);

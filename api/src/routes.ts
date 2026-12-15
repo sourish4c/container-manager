@@ -54,13 +54,17 @@ import { JobStore, NO_PROGRESS, type Progress } from './jobs.js';
 import { BackupError, backupDir, KEEP_DAILY, listBackups, MAX_RESTORE_BYTES, stageRestore, writeBackup } from './backup.js';
 import { inspectSource } from './backup-engine.js';
 import {
-  backupSchedulerTick, backupOverview, createPlanRow, getPlanRow, listPlanRows, listRuns, listSnapshotRows, parsePlanInput, recoverInterruptedRuns,
+  backupSchedulerTick, backupOverview, annotateSnapshotRetention, createPlanRow, getPlanRow, listPlanRows, listRuns, listSnapshotRows, parsePlanInput, recoverInterruptedRuns,
   serializePlan, serializeRun, serializeSnapshot, startManualBackup, startPlanRun, updatePlanRow,
 } from './backup-runs.js';
 import {
   createTarget, deleteTargetRow, getDefaultTarget, getTargetRow, listTargetRows, parseTargetInput, serializeTarget, targetCompatibleWithHost, testTarget, updateTarget, downloadObjectToFile, removeObject,
 } from './backup-targets.js';
 import { OBJECT_KEY_RE, validateOptions, validateSource } from './backup-plan.js';
+import { createKey, deleteKey, getKeyRow, keyInUse, keyMaterialById, listKeyRows, serializeKey } from './backup-keys.js';
+import { decryptFile, sha256File } from './backup-crypto.js';
+import { importArchive, importTempFile } from './backup-import.js';
+import { executeRestore } from './backup-restore.js';
 
 interface Deps { db: DB; pool: SshPool; poller: Poller; monitor: Monitor; actions: Actions; updates: Updates; history: History; gc: Gc; kubeGc: KubeGc; volumes: VolumeManager }
 
@@ -108,6 +112,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     setInterval(() => void updateCheck.refresh(), 6 * 3600_000).unref();
   }
   const jobs = new JobStore();
+  const backupImports = new Map<string, { file: string; dir: string; targetId: string; actor: string; offset: number; createdAt: number }>();
   const ip = (req: FastifyRequest) => req.ip;
 
   /* ---- auth gate ---- */
@@ -1738,9 +1743,11 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const target = getTargetRow(db, targetId);
     if (!target) bad('Pick a backup target first.');
     if (!targetCompatibleWithHost(target!, host.id)) bad('This local folder target belongs to a different host. Pick another target.');
+    const keyId = b?.keyId ? String(b.keyId) : null;
+    if (keyId && !getKeyRow(db, keyId)) bad('Backup key not found', 404);
     let started: { jobId: string; runId: string };
     try {
-      started = startManualBackup(db, pool, jobs, monitor, { source: src, options: opt.options, targetId: target!.id, actor: req.actor, hostName: host.name });
+      started = startManualBackup(db, pool, jobs, monitor, { source: src, options: opt.options, targetId: target!.id, keyId, actor: req.actor, hostName: host.name });
     } catch (e) {
       if (e instanceof ActionError) return reply.code(e.status).send({ error: e.message });
       throw e;
@@ -1753,31 +1760,120 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const q = req.query as any;
     const limit = Math.min(500, Math.max(1, Number(q.limit) || 500));
     const rows = listSnapshotRows(db, { hostId: q.hostId, kind: q.kind, name: q.name, targetId: q.targetId, planId: q.planId, q: q.q });
-    return rows.slice(0, limit).map(serializeSnapshot);
+    return annotateSnapshotRetention(db, rows.slice(0, limit)).map(serializeSnapshot);
   });
-  app.get('/api/backups/snapshots/:id/download', async (req, reply) => {
-    const id = (req.params as any).id as string;
+  async function fetchSnapshotPlain(id: string): Promise<{ row: any; file: string; dir: string; checksum: string }> {
     const row = db.prepare('SELECT * FROM backup_snapshots WHERE id = ?').get(id) as any;
     if (!row) bad('Backup snapshot not found', 404);
     if (!OBJECT_KEY_RE.test(String(row.object_key ?? ''))) bad('Invalid snapshot object key', 500);
     const target = getTargetRow(db, row.target_id);
     if (!target) bad('The target for this backup no longer exists.', 404);
-    const host = db.prepare('SELECT * FROM hosts WHERE id = ?').get(row.host_id) as HostRow | undefined;
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-bk-dl-'));
-    const dest = path.join(tmpDir, path.posix.basename(row.object_key));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-bk-dl-'));
+    const stored = path.join(dir, path.posix.basename(row.object_key));
     try {
-      await downloadObjectToFile(db, pool, target!, host!, row.object_key, dest);
+      await downloadObjectToFile(db, pool, target, row.object_key, stored);
+      let plain = stored;
+      if (row.key_id) {
+        const key = getKeyRow(db, row.key_id);
+        if (!key) throw new Error('The backup key for this snapshot no longer exists.');
+        plain = path.join(dir, 'archive.tar.gz');
+        await decryptFile(stored, plain, keyMaterialById(db, key.id));
+      }
+      const checksum = await sha256File(plain);
+      if (row.checksum && checksum !== row.checksum) throw new Error('The snapshot checksum does not match the recorded SHA-256.');
+      return { row, file: plain, dir, checksum };
     } catch (e) {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-      bad(`Could not download the snapshot: ${(e as Error).message.slice(0, 160)}`, 400);
+      fs.rmSync(dir, { recursive: true, force: true });
+      bad(`Could not read the snapshot: ${(e as Error).message.slice(0, 180)}`, 400);
     }
-    const cleanup = () => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ } };
+  }
+  app.get('/api/backups/snapshots/:id/download', async (req, reply) => {
+    const id = (req.params as any).id as string;
+    const got = await fetchSnapshotPlain(id);
+    const cleanup = () => { try { fs.rmSync(got.dir, { recursive: true, force: true }); } catch { /* ignore */ } };
     reply.raw.on('close', cleanup);
     reply.raw.on('finish', cleanup);
-    monitor.logEvent(row.host_id, 'action', row.source_name, `backup snapshot ${path.posix.basename(row.object_key)} downloaded by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
-    const size = fs.statSync(dest).size;
-    reply.header('Content-Type', 'application/gzip').header('Content-Length', size).header('Content-Disposition', `attachment; filename="${path.posix.basename(row.object_key)}"`).header('Cache-Control', 'no-store');
-    return reply.send(fs.createReadStream(dest));
+    db.prepare('UPDATE backup_snapshots SET verified_at = ?, verify_error = NULL WHERE id = ?').run(Date.now(), id);
+    bus.changed('backups');
+    monitor.logEvent(got.row.host_id, 'action', got.row.source_name, `backup snapshot ${got.row.source_name} downloaded by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    const name = path.posix.basename(got.row.object_key).replace(/\.cmenc$/, '');
+    reply.header('Content-Type', 'application/gzip').header('Content-Length', fs.statSync(got.file).size).header('Content-Disposition', `attachment; filename="${name}"`).header('Cache-Control', 'no-store');
+    return reply.send(fs.createReadStream(got.file));
+  });
+  app.post('/api/backups/snapshots/:id/verify', async (req, reply) => {
+    const id = (req.params as any).id as string;
+    const row = db.prepare('SELECT * FROM backup_snapshots WHERE id = ?').get(id) as any;
+    if (!row) bad('Backup snapshot not found', 404);
+    try {
+      const got = await fetchSnapshotPlain(id);
+      fs.rmSync(got.dir, { recursive: true, force: true });
+      db.prepare('UPDATE backup_snapshots SET verified_at = ?, verify_error = NULL WHERE id = ?').run(Date.now(), id);
+      monitor.logEvent(row.host_id, 'action', row.source_name, `backup snapshot ${row.source_name} verified by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+      bus.changed('backups');
+      return { ok: true, checksum: got.checksum };
+    } catch (e) {
+      const msg = (e as Error).message.slice(0, 200);
+      db.prepare('UPDATE backup_snapshots SET verified_at = NULL, verify_error = ? WHERE id = ?').run(msg, id);
+      bus.changed('backups');
+      return reply.code(400).send({ error: msg });
+    }
+  });
+  app.post('/api/backups/snapshots/:id/restore', async (req, reply) => {
+    const id = (req.params as any).id as string;
+    const row = db.prepare('SELECT * FROM backup_snapshots WHERE id = ?').get(id) as any;
+    if (!row) bad('Backup snapshot not found', 404);
+    const b = req.body as any;
+    const host = getHost(db, String(b?.hostId ?? ''));
+    if (!host) bad('Destination Docker host not found.', 404);
+    if (host.orchestrator === 'kubernetes' || host.conn_type === 'kubeconfig') bad('Restore needs a Docker host reached over SSH.');
+    if (row.source_kind === 'container') bad('Automatic restore is available for stack and volume snapshots; restore a container snapshot manually from its archive.');
+    const dir = typeof b?.dir === 'string' ? b.dir.trim() : undefined;
+    if (dir && dir.length > 400) bad('Restore folder is too long.');
+    const job = jobs.start(`Restore ${row.source_name} to ${host.name}`, ['Reading the snapshot manifest', 'Uploading the snapshot to the destination host', 'Restoring the stack folder', 'Restoring volumes and bind mounts', 'Starting the restored stack', 'Restoring databases', 'Refreshing host state'], p => executeRestore(db, pool, poller, monitor, { snapshotId: id, hostId: host.id, dir, replace: b?.replace === true, actor: req.actor, p }).then(r => {
+      bus.changed('backups');
+      return r.warnings.length ? `${r.message}. Warnings: ${r.warnings.join(' · ')}` : r.message;
+    }));
+    monitor.logEvent(host.id, 'action', row.source_name, `restore from snapshot ${row.source_name} started by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    return reply.code(202).send({ ok: true, jobId: job.id });
+  });
+  app.post('/api/backups/import', async (req, reply) => {
+    const b = req.body as any;
+    const target = getTargetRow(db, String(b?.targetId ?? ''));
+    if (!target) bad('Backup target not found', 404);
+    const originalName = String(b?.filename ?? 'snapshot.tar.gz');
+    if (!/\.(tar\.gz|tgz)$/i.test(originalName)) bad('Upload a .tar.gz snapshot archive.');
+    const tmp = importTempFile();
+    const id = crypto.randomUUID();
+    backupImports.set(id, { file: tmp.file, dir: tmp.dir, targetId: target.id, actor: req.actor, offset: 0, createdAt: Date.now() });
+    return reply.code(201).send({ importId: id, chunkSize: 4 * 1024 * 1024 });
+  });
+  app.put('/api/backups/import/:id', async (req, reply) => {
+    const id = (req.params as any).id;
+    const state = backupImports.get(id);
+    if (!state) bad('Import not found or expired', 404);
+    const offset = Number((req.query as any)?.offset);
+    if (!Number.isInteger(offset) || offset !== state.offset) bad('Import offset mismatch', 400);
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || !body.length) bad('Send the file chunk as application/octet-stream.');
+    if (state.offset + body.length > 5 * 1024 * 1024 * 1024) bad('Snapshot is larger than 5 GB.');
+    fs.appendFileSync(state.file, body);
+    state.offset += body.length;
+    return { ok: true, received: state.offset };
+  });
+  app.post('/api/backups/import/:id/finish', async (req, reply) => {
+    const id = (req.params as any).id;
+    const state = backupImports.get(id);
+    if (!state) bad('Import not found or expired', 404);
+    if (!state.offset) { backupImports.delete(id); fs.rmSync(state.dir, { recursive: true, force: true }); bad('No data was uploaded.'); }
+    try {
+      const r = await importArchive(db, pool, { file: state.file, targetId: state.targetId, originalName: 'snapshot.tar.gz', actor: state.actor });
+      monitor.logEvent(null, 'action', 'snapshot', `snapshot imported by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+      bus.changed('backups');
+      return reply.code(201).send({ ok: true, ...r });
+    } finally {
+      backupImports.delete(id);
+      fs.rmSync(state.dir, { recursive: true, force: true });
+    }
   });
   app.delete('/api/backups/snapshots/:id', async req => {
     const id = (req.params as any).id as string;
@@ -1835,6 +1931,26 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const row = db.prepare(`SELECT r.*, p.name plan_name, t.name target_name FROM backup_runs r LEFT JOIN backup_plans p ON p.id = r.plan_id LEFT JOIN backup_targets t ON t.id = r.target_id WHERE r.id = ?`).get((req.params as any).id) as any;
     if (!row) bad('Backup run not found', 404);
     return serializeRun(row);
+  });
+  app.get('/api/backups/keys', async () => listKeyRows(db).map(row => serializeKey(db, row)));
+  app.post('/api/backups/keys', async (req, reply) => {
+    const b = req.body as any;
+    try {
+      const row = createKey(db, String(b?.name ?? ''));
+      monitor.logEvent(null, 'action', row.name, `backup key "${row.name}" created by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+      bus.changed('backups');
+      return reply.code(201).send(serializeKey(db, row));
+    } catch (e) { bad((e as Error).message); }
+  });
+  app.delete('/api/backups/keys/:id', async req => {
+    const row = getKeyRow(db, (req.params as any).id);
+    if (!row) bad('Backup key not found', 404);
+    const use = keyInUse(db, row.id);
+    if (use.plans || use.snapshots) bad(`Key is still used by ${use.plans} plan(s) and ${use.snapshots} snapshot(s).`, 400);
+    deleteKey(db, row.id);
+    monitor.logEvent(null, 'action', row.name, `backup key "${row.name}" deleted by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
+    bus.changed('backups');
+    return { ok: true };
   });
   app.get('/api/backups/targets', async () => listTargetRows(db).map(row => serializeTarget(row, db)));
   app.post('/api/backups/targets', async (req, reply) => {

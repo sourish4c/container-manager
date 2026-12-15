@@ -102,10 +102,58 @@ The backup centre is session-only (API tokens cannot reach `/api/backups/...`, s
 secrets). See [docs/api.md](api.md) for the endpoint list and every response field; all changes are written to the
 audit log under the `backup` category.
 
+## Encryption keys
+
+**Targets > Backup keys** creates optional app-managed AES-256-GCM keys. The key material is random, stored in
+SQLite encrypted with `CM_ENCRYPTION_KEY`, and only its short fingerprint is shown by the API. Select a key for a
+manual backup (in the backup dialog) or a plan; the archive is encrypted while streaming to the target
+(`.tar.gz.cmenc`) and downloaded decrypted through the app. Losing `secrets/encryption_key` or the key record makes
+encrypted snapshots unreadable, so keep `data/` and `secrets/` together. Keys cannot be deleted while a plan or
+snapshot uses them. Passphrase-protected keys are not part of this version.
+
+## S3-compatible targets
+
+Add an **S3-compatible** target with endpoint URL, region, bucket, optional prefix, access key id, secret access
+key (and optional session token), and path-style/VirtualHost addressing. Requests are signed with SigV4 in the app
+(`node:crypto` + `fetch`); uploads use single PUT up to 5 GB. Link-local/loopback endpoints are refused. Credentials
+are encrypted at rest and never returned by the API. Uploads over 5 GB are refused with a clear error.
+
+## Cron schedules
+
+Plans can use a five-field cron expression (`minute hour day-of-month month day-of-week`) in addition to Manual,
+Daily, Weekly and Every N hours. Lists, ranges and steps are supported (for example `*/30 1-5 * * 1-5`); day-of-week
+accepts 0–7 with Sunday as 0. Expressions run in the server timezone and show the computed next run.
+
+## Import, verification and retention badges
+
+- **Import** in the Backups tab uploads a Container Manager `.tar.gz` snapshot in 4 MB chunks, validates its
+  manifest, uploads it to a chosen target and records a snapshot with an import run. It appears in Backups and can
+  be restored like any other stack/volume snapshot.
+- **Verify** (shield button on a snapshot row) downloads the archive, decrypts it if needed, compares its SHA-256
+  with the recorded checksum and marks it **Verified** (or **Verify failed** with the reason). Downloads also verify
+  the checksum and mark the snapshot verified.
+- **Retention badges** (`L`, `D`, `W`, `M`) show which plan retention bucket a snapshot occupies: latest, daily,
+  weekly or monthly.
+
+## Restore
+
+A snapshot's **Restore** button (stack and volume snapshots) uploads it to a chosen Docker SSH host and runs as a
+job:
+
+- **Stack**: extracts the compose folder (default: the original folder when restoring to the same host, otherwise
+  `~/container-manager-stacks/<name>`), restores selected named volumes and bind mounts, starts the stack with
+  Compose and runs PostgreSQL/MySQL/MariaDB dumps (Redis RDB is copied into its volume). An existing folder, volume
+  or bind mount requires **Replace**; without it restore stops before writing. Bind mounts outside the stack folder
+  are restored to their recorded host paths.
+- **Volume**: creates the named volume (or requires Replace if it exists) and extracts its archive.
+- **Container** snapshots do not carry a Compose file and are not restored automatically; download the archive and
+  follow `RESTORE.md`.
+- Restore always writes an audit event; destructive/sensitive routes stay session-only. Test restores on a
+  throwaway stack first.
+
 ## Not in this version
 
-- Backup encryption keys and passphrase-protected backups (planned next).
-- S3-compatible targets (planned next).
-- Cron expression schedules (planned next).
-- Import of an external archive and automated restore from the UI; restore is manual with `RESTORE.md`.
+- Passphrase-protected backup keys (app-managed keys are supported above).
+- S3 multipart uploads over 5 GB.
+- Automatic restore of container snapshots, and archive import into a running stack without stopping it.
 - Pre/post shell hooks.
