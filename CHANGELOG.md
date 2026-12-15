@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.1
+
+- **Sign out returns to the login screen.** The top-bar sign-out button now updates the session query before
+  clearing the other cached queries, so the login form appears immediately instead of leaving the old page mounted
+  until a reload.
+
 ## 0.29.0
 
 - **Backup encryption.** Optional app-managed AES-256-GCM keys (`Targets > Backup keys`) can be selected per
