@@ -91,10 +91,11 @@ export interface BackupVolumeEntry {
 export interface BackupDbEntry { service: string; container: string; engine: string; image: string; supported: boolean; reason?: string }
 export interface BackupStackFolder { path: string; exists: boolean; usable: boolean; reason?: string }
 export interface BackupTargetView {
-  id: string; name: string; kind: 'local' | 'sftp' | 'smb'; location: string;
+  id: string; name: string; kind: 'local' | 'sftp' | 'smb' | 's3'; location: string;
   hostId: string | null; hostName: string | null; path: string | null;
   host: string | null; port: number | null; username: string | null; authMethod: 'sharedKey' | 'password' | null; hostKey: string | null;
   server: string | null; share: string | null; subfolder: string | null; domain: string | null;
+  endpoint: string | null; region: string | null; bucket: string | null; prefix: string | null; accessKeyId: string | null; pathStyle: boolean | null;
   hasSecret: boolean; isDefault: boolean; lastTestAt: number | null; lastTestOk: boolean | null; lastTestError: string | null;
   createdAt: number; updatedAt: number;
 }
@@ -109,16 +110,18 @@ export interface BackupOptionsView {
   stackFolder: boolean; config: boolean; dbDumps: boolean; dbRaw: boolean; dbs?: string[];
   pause: boolean; pauseOthers: boolean;
 }
-export interface BackupScheduleView { kind: 'manual' | 'hourly' | 'daily' | 'weekly'; intervalHours?: number; hour?: number; minute?: number; weekday?: number }
+export interface BackupScheduleView { kind: 'manual' | 'hourly' | 'daily' | 'weekly' | 'cron'; intervalHours?: number; hour?: number; minute?: number; weekday?: number; cron?: string }
+export interface BackupKeyView { id: string; name: string; fingerprint: string; createdAt: number; plans: number; snapshots: number }
 export interface BackupRetentionView { latest: number; daily: number; weekly: number; monthly: number }
 export interface BackupSnapshotView {
   id: string; targetId: string; targetName: string | null; targetKind: string | null; runId: string; planId: string | null; planName: string | null;
   sourceKind: BackupSourceKind; hostId: string; hostName: string; sourceName: string;
+  keyId: string | null; keyName: string | null; origin: 'backup' | 'import'; verifiedAt: number | null; verifyError: string | null; retention?: string[];
   createdAt: number; finishedAt: number | null; status: string; sizeBytes: number; checksum: string | null;
   warnings: string[]; manifest: { containerCount?: number; volumes?: unknown[]; databases?: unknown[]; stackFolder?: string | null };
 }
 export interface BackupPlanView {
-  id: string; name: string; targetId: string; targetName: string | null; items: BackupSourceRef[]; options: BackupOptionsView;
+  id: string; name: string; targetId: string; targetName: string | null; keyId: string | null; keyName: string | null; items: BackupSourceRef[]; options: BackupOptionsView;
   schedule: BackupScheduleView; retention: BackupRetentionView; retentionLabel: string; enabled: boolean;
   nextRunAt: number | null; lastRunAt: number | null; lastRunStatus: string | null; createdAt: number; updatedAt: number;
 }

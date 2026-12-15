@@ -250,6 +250,22 @@ td.r, th.r { text-align: right; }
 .cat-desc { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .cat-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; }
 @media (max-width: 640px) { .cat-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- backups ---- */
+.backup-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.backup-tabs .chip { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; gap: 7px; }
+.backup-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.backup-toolbar .chip { display: inline-flex; align-items: center; gap: 6px; }
+.tab-count { font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
+table.backup-table { table-layout: fixed; width: 100%; min-width: 900px; border-collapse: collapse; }
+table.backup-table th, table.backup-table td { overflow-wrap: anywhere; word-break: break-word; vertical-align: top; }
+table.backup-table th { white-space: normal; }
+table.backup-table td { padding-top: 10px; padding-bottom: 10px; }
+table.backup-table .badge { max-width: 100%; white-space: nowrap; }
+table.backup-table .row-actions { flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+table.backup-table .sub { overflow-wrap: anywhere; }
+table.backup-table .ret-badge { height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+@media (max-width: 640px) { table.backup-table { min-width: 720px; } .backup-toolbar .search { width: 100% !important; } }
 </style>
 </head>
 <body>
@@ -299,6 +315,8 @@ const P = {
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
+  archive: '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   slack: '<path d="M14.5 10a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 1.5 1.5V10h-1.5ZM11 8.5V4.5a1.5 1.5 0 1 1 3 0V8.5M9.5 14a1.5 1.5 0 1 1 0 3A1.5 1.5 0 0 1 8 15.5V14h1.5ZM13 15.5v4a1.5 1.5 0 1 1-3 0v-4M10 9.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 1.5-1.5H10v1.5ZM8.5 11h-4a1.5 1.5 0 1 0 0 3h4M14 14.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-1.5 1.5H14v-1.5ZM15.5 13h4a1.5 1.5 0 1 0 0-3h-4"/>'
 };
 const ic = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
@@ -313,6 +331,7 @@ const state = {
   ],
   containers: [],
   incidents: [
+    { id: 'INC-1043', sev: 'critical', type: 'Backup failed', target: 'uptime-kuma', host: 'lab-01', stack: null, opened: '2 h ago', state: 'open', summary: 'Backup run failed: target is unreachable.' },
     { id: 'INC-1042', sev: 'critical', type: 'Restart loop', target: 'immich-ml', host: 'media-01', stack: 'immich', opened: '14 min ago', state: 'open', summary: '14 restarts in the last 10 min. Exit code 137 (OOM killed).' },
     { id: 'INC-1041', sev: 'warning',  type: 'Stack degraded', target: 'media', host: 'nas-01', stack: 'media', opened: '52 min ago', state: 'open', summary: 'radarr exited with code 137. 3 of 4 services running.' },
     { id: 'INC-1040', sev: 'critical', type: 'Host unreachable', target: 'edge-01', host: 'edge-01', opened: '2 h ago', state: 'open', summary: 'SSH connection timed out. Polling backed off to 5 min.' },
@@ -358,6 +377,38 @@ const state = {
   C('media-01', 'node-exporter', 'prom/node-exporter:1.8', null, 'running', { ports: ['8080:8080'], cpu: 2, mem: 420, memLimit: 1024, up: '5 days' });
   ['jellyfin', 'prowlarr', 'immich-server', 'vaultwarden'].forEach(n => { const c = state.containers.find(x => x.name === n); if (c) c.upd = n === 'immich-server' ? 'recreate' : 'available'; });
 })();
+
+state.backups = {
+  overview: [
+    { name: 'uptime-kuma', kind: 'Container', host: 'lab-01', last: '2 d ago', plan: 'No plan', target: 'NAS SFTP', size: '2 MB', count: 1, state: 'protected' },
+    { name: 'newsletter', kind: 'Stack', host: 'lab-01', last: '6 h ago', plan: 'Nightly newsletter', target: 'lab-01 folder', size: '48 MB', count: 2, state: 'protected' },
+    { name: 'newsletter_data', kind: 'Volume', host: 'lab-01', last: 'Never', plan: 'No plan', target: '-', size: '-', count: 0, state: 'unprotected' },
+    { name: 'newsletter_pgdata', kind: 'Volume', host: 'lab-01', last: '3 h ago', plan: 'Encrypted cron backup', target: 'Cloud S3', size: '8 MB', count: 1, state: 'protected' },
+    { name: 'uptime_data', kind: 'Volume', host: 'lab-01', last: 'Never', plan: 'No plan', target: '-', size: '-', count: 0, state: 'unprotected' }
+  ],
+  snapshots: [
+    { source: 'newsletter_pgdata', kind: 'Volume', host: 'lab-01', plan: 'Encrypted cron backup', age: '3 h ago', when: 'Dec 15, 09:37 AM', target: 'Cloud S3', targetKind: 's3', size: '8 MB', status: 'Succeeded', key: 'Demo key', verified: false, retention: ['L','D','W','M'], origin: null },
+    { source: 'newsletter', kind: 'Stack', host: 'lab-01', plan: 'Nightly newsletter', age: '6 h ago', when: 'Dec 15, 06:37 AM', target: 'lab-01 folder', targetKind: 'local', size: '48 MB', status: 'With Warnings', key: null, verified: true, retention: ['L','D','W','M'], origin: null },
+    { source: 'uptime-kuma', kind: 'Container', host: 'lab-01', plan: 'Manual', age: '2 d ago', when: 'Dec 13, 12:37 PM', target: 'NAS SFTP', targetKind: 'sftp', size: '2 MB', status: 'Succeeded', key: null, verified: false, retention: [], origin: 'imported' },
+    { source: 'newsletter', kind: 'Stack', host: 'lab-01', plan: 'Nightly newsletter', age: '7 d ago', when: 'Dec 8, 12:37 PM', target: 'lab-01 folder', targetKind: 'local', size: '47 MB', status: 'Succeeded', key: null, verified: true, retention: ['L','D','W'], origin: null }
+  ],
+  plans: [
+    { name: 'Nightly newsletter', target: 'lab-01 folder', key: '', items: 'newsletter', schedule: 'weekly Monday 02:30', next: 'next Dec 16, 2026, 4:01 AM', retention: '3L 7D 4W 6M', last: 'With Warnings', age: '6 h ago' },
+    { name: 'Encrypted cron backup', target: 'Cloud S3', key: 'Demo key', items: 'newsletter_pgdata', schedule: 'cron */30 1 * * 1-5', next: 'next Dec 15, 2026, 1:30 PM', retention: '3L 7D 4W 6M', last: 'Succeeded', age: '3 h ago' }
+  ],
+  runs: [
+    { status: 'Succeeded', plan: 'Encrypted cron backup', trigger: 'schedule', items: 'newsletter_pgdata', target: 'Cloud S3', size: '8 MB', age: '3 h ago', dur: '85 s' },
+    { status: 'With Warnings', plan: 'Nightly newsletter', trigger: 'schedule', items: 'newsletter', target: 'lab-01 folder', size: '48 MB', age: '6 h ago', dur: '85 s', warnings: '1 warning' },
+    { status: 'Failed', plan: 'Nightly newsletter', trigger: 'schedule', items: 'uptime-kuma', target: 'lab-01 folder', size: '0 kB', age: '2 d ago', dur: '85 s', warnings: 'Target is unreachable' }
+  ],
+  targets: [
+    { name: 'lab-01 folder', kind: 'local', type: 'Local folder', location: 'lab-01:~/container-manager-backups', test: 'Reachable', age: '1 h ago', def: true },
+    { name: 'Cloud S3', kind: 's3', type: 'S3-compatible', location: 'backup-bucket/container-manager @ https://s3.example.com', test: 'Failed', age: '', def: false },
+    { name: 'NAS SFTP', kind: 'sftp', type: 'SFTP over SSH', location: 'backup@nas.example.com:22/backups/container-manager', test: 'Reachable', age: '1 h ago', def: false },
+    { name: 'Office NAS (SMB)', kind: 'smb', type: 'SMB / NAS', location: '//nas.example.com/backups/container-manager', test: 'Not tested', age: '', def: false }
+  ],
+  keys: [{ name: 'Demo key', fingerprint: 'c79e8d54c6c3fa51', use: '1 plan · 1 snapshot' }]
+};
 
 /* Synthetic data for the pages added after 0.12. Names, images and addresses are invented. */
 state.networks = {
@@ -507,7 +558,7 @@ function renderChrome() {
     <div class="nav-label">Monitor</div>
     ${item('alerts', 'bell', 'Alerts', n)}${item('events', 'list', 'Events')}${item('audit', 'check', 'Audit')}
     <div class="nav-label">Operations</div>
-    ${item('catalog', 'store', 'Catalog')}${item('notes', 'list', 'Notes')}${item('help', 'file', 'API & Help')}
+    ${item('catalog', 'store', 'Catalog')}${item('backups', 'archive', 'Backups')}${item('notes', 'list', 'Notes')}${item('help', 'file', 'API & Help')}
     <div class="side-foot">${item('settings', 'gear', 'Settings')}</div>`;
   /* The page names itself in its own heading; the bar only carries a way back from a detail page. */
   const crumb = r.page === 'hosts' && r.arg ? `<a class="crumb-back" href="#/hosts">${ic('chev', 13)}Hosts</a>` : '';
@@ -564,6 +615,9 @@ function pageOverview() {
         ${upd.map(c => `<div class="list-item"><div style="flex:1;min-width:0"><div class="name">${esc(c.name)}</div><div class="sub mono">${wrapAt(c.image)}</div></div>
           <span class="badge ${c.upd === 'recreate' ? 'accent' : 'amber'}">${c.upd === 'recreate' ? 'recreate needed' : 'update available'}</span></div>`).join('')}
         <div style="padding:10px 14px;border-top:1px solid var(--border)"><button class="btn sm" data-action="check-updates">${ic('restart', 13)}Check for updates</button></div></div>
+      <div class="card"><div class="card-h"><h2>Backups</h2><div class="spacer"></div><a class="muted" href="#/backups/backups" style="font-size:12px">All backups</a></div>
+        ${state.backups.snapshots.slice(0, 5).map(x => `<a class="list-item attn" style="text-decoration:none;color:inherit" href="#/backups/backups"><div style="flex:1;min-width:0"><div class="name">${ic(x.kind === 'Volume' ? 'database' : x.kind === 'Stack' ? 'layers' : 'box', 14)} ${esc(x.source)}</div><div class="sub">${esc(x.kind)} · ${esc(x.host)} · ${esc(x.plan)}</div><div class="sub">${esc(x.target)} · ${esc(x.size)}</div></div><div style="text-align:right;flex:none"><span class="badge ${x.status === 'Succeeded' ? 'green' : 'amber'}">${esc(x.status)}</span><div class="sub" style="margin-top:3px">${esc(x.age)}</div></div></a>`).join('')}
+      </div>
       <div class="card"><div class="card-h"><h2>Top memory users</h2></div>
         ${state.containers.slice().sort((a, b) => b.mem - a.mem).slice(0, 5).map(c => `<div class="list-item"><div style="flex:1;min-width:0"><div class="name">${esc(c.name)}</div><div class="sub">${esc(c.host)}${c.stack ? ' &middot; ' + esc(c.stack) : ''}</div></div>
           <span class="bar" style="width:90px"><i style="width:${Math.min(100, c.mem / 1024 * 100)}%"></i></span><span class="mono muted">${c.mem} MB</span></div>`).join('')}</div>
@@ -674,6 +728,44 @@ function pageCatalog() {
       <button class="btn sm icon" data-action="noop" aria-label="Duplicate ${esc(c.name)} to my catalog">${ic('copy', 13)}</button>${c.custom ? `<button class="btn sm icon" data-action="noop" aria-label="Edit template ${esc(c.name)}">${ic('edit', 13)}</button>` : ''}<button class="btn sm icon" data-action="noop" aria-label="${c.custom ? `Delete template` : `Remove template`} ${esc(c.name)} from the catalog">${ic('trash', 13)}</button>
       <button class="btn sm primary" data-action="noop">${ic('plus', 12)}Install</button></div></article>`).join('')}</div>`;
 }
+function pageBackups(arg) {
+  const tab = ['overview','backups','plans','runs','targets'].includes(arg) ? arg : 'overview';
+  const b = state.backups;
+  const tabCount = { overview: b.overview.length, backups: b.snapshots.length, plans: b.plans.length, runs: b.runs.length, targets: b.targets.length };
+  const status = s => `<span class="badge ${s === 'Succeeded' || s === 'Reachable' ? 'green' : s === 'With Warnings' || s === 'Not tested' ? 'amber' : 'red'}">${esc(s)}</span>`;
+  const tabs = `<div class="backup-tabs" role="tablist" aria-label="Backup sections">${[['overview','Overview'],['backups','Backups'],['plans','Plans'],['runs','Runs'],['targets','Targets']].map(([k,l]) => `<button role="tab" aria-selected="${tab === k}" class="chip ${tab === k ? 'on' : ''}" data-action="btab" data-v="${k}">${l}<span class="tab-count">${tabCount[k]}</span></button>`).join('')}</div>`;
+  const head = `<div class="page-head"><div><h1>Backups</h1><p>Back up the data of stacks, containers and volumes. Snapshots are portable and keep compose files, volumes, configuration and database dumps.</p></div><div class="spacer"></div><button class="btn icon" data-action="noop" aria-label="Refresh backups" title="Refresh">${ic('restart', 14)}</button></div>`;
+  if (tab === 'backups') {
+    return head + tabs + `<div class="backup-toolbar"><div class="search" style="width:280px"><input placeholder="Search snapshots, targets, plans..." aria-label="Search backups"></div><div class="chips"><button class="chip on">All</button><button class="chip">Stacks</button><button class="chip">Containers</button><button class="chip">Volumes</button></div><div class="spacer"></div><select class="input" style="width:auto"><option>Sort: Created</option></select><button class="btn primary" data-action="noop">${ic('up', 14)}Import</button></div>
+      <div class="card tbl-wrap"><table class="backup-table"><colgroup><col style="width:22%"><col style="width:14%"><col style="width:12%"><col style="width:8%"><col style="width:18%"><col style="width:26%"></colgroup><thead><tr><th>Contents</th><th>Created</th><th>Target</th><th class="r">Size</th><th>Status</th><th></th></tr></thead><tbody>
+      ${b.snapshots.map(s => `<tr><td><div class="name">${ic(s.kind === 'Volume' ? 'database' : s.kind === 'Stack' ? 'layers' : 'box', 14)} ${esc(s.source)}</div><div class="sub">${esc(s.kind)} · ${esc(s.host)} · ${esc(s.plan)}</div></td><td><div>${esc(s.age)}</div><div class="sub mono">${esc(s.when)}</div></td><td>${esc(s.target)} <span class="badge plain">${esc(s.targetKind)}</span></td><td class="r mono">${esc(s.size)}</td><td><div>${status(s.status)}</div><div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap">${s.origin ? '<span class="badge gray">imported</span>' : ''}${s.key ? `<span class="badge plain" title="Encrypted with ${esc(s.key)}">${ic('lock', 10)}</span>` : ''}${s.verified ? '<span class="badge green">Verified</span>' : ''}${s.retention.length ? `<span class="badge plain ret-badge">${s.retention.join(' ')}</span>` : ''}</div></td><td class="r"><div class="row-actions"><button class="btn sm" data-action="noop">${ic('down', 13)}Download</button><button class="btn sm icon" data-action="noop" aria-label="Restore ${esc(s.source)}">${ic('up', 13)}</button><button class="btn sm icon" data-action="noop" aria-label="Verify ${esc(s.source)}">${ic('check', 13)}</button><button class="btn sm danger icon" data-action="noop" aria-label="Delete ${esc(s.source)}">${ic('trash', 13)}</button></div></td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+  if (tab === 'plans') {
+    return head + tabs + `<div class="backup-toolbar"><span class="sub">Scheduled and manual backup plans. Retention keeps latest, daily, weekly and monthly snapshots.</span><div class="spacer"></div><button class="btn primary" data-action="noop">${ic('plus', 14)}New plan</button></div>
+      <div class="card tbl-wrap"><table class="backup-table"><colgroup><col style="width:18%"><col style="width:19%"><col style="width:18%"><col style="width:12%"><col style="width:15%"><col style="width:18%"></colgroup><thead><tr><th>Name</th><th>Contents</th><th>Schedule</th><th>Retention</th><th>Last run</th><th></th></tr></thead><tbody>
+      ${b.plans.map(p => `<tr><td><div class="name">${ic('clock', 14)} ${esc(p.name)}</div><div class="sub">${esc(p.target)}${p.key ? ` · key ${esc(p.key)}` : ''}</div></td><td>${esc(p.items)}<div class="sub">1 item</div></td><td>${esc(p.schedule)}<div class="sub">${esc(p.next)}</div></td><td class="mono">${esc(p.retention)}</td><td><div>${status(p.last)}</div><div class="sub">${esc(p.age)}</div></td><td class="r"><div class="row-actions"><button class="btn sm primary" data-action="noop">${ic('play',12)}Run now</button><button class="btn sm" data-action="noop">Edit</button><button class="btn sm danger icon" data-action="noop">${ic('trash',13)}</button></div></td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+  if (tab === 'runs') {
+    return head + tabs + `<div class="backup-toolbar"><span class="sub">Every manual and scheduled backup attempt, newest first.</span></div>
+      <div class="card tbl-wrap"><table class="backup-table"><colgroup><col style="width:14%"><col style="width:18%"><col style="width:18%"><col style="width:14%"><col style="width:7%"><col style="width:13%"><col style="width:16%"></colgroup><thead><tr><th>Status</th><th>Plan / trigger</th><th>Contents</th><th>Target</th><th class="r">Size</th><th>Started</th><th></th></tr></thead><tbody>
+      ${b.runs.map(r => `<tr><td><div>${status(r.status)}</div>${r.warnings ? `<div class="sub">${esc(r.warnings)}</div>` : ''}</td><td>${esc(r.plan)}<div class="sub">${esc(r.trigger)} · admin</div></td><td>${esc(r.items)}</td><td>${esc(r.target)}</td><td class="r mono">${esc(r.size)}</td><td>${esc(r.age)}<div class="sub">${esc(r.dur)}</div></td><td class="r"><div class="row-actions"><button class="btn sm" data-action="noop">Details</button>${r.status !== 'Succeeded' ? `<button class="btn sm" data-action="noop">Retry</button>` : ''}</div></td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+  if (tab === 'targets') {
+    return head + tabs + `<div class="backup-toolbar"><span class="sub">Where snapshots are stored. Local folders live on an SSH host; SFTP uses SSH key or password; SMB/NAS uses smbclient; S3 uses SigV4.</span><div class="spacer"></div><button class="btn primary" data-action="noop">${ic('plus',14)}Add target</button></div>
+      <div class="card tbl-wrap"><table class="backup-table"><colgroup><col style="width:24%"><col style="width:9%"><col style="width:30%"><col style="width:15%"><col style="width:22%"></colgroup><thead><tr><th>Name</th><th>Type</th><th>Location</th><th>Last test</th><th></th></tr></thead><tbody>
+      ${b.targets.map(t => `<tr><td><div class="name">${esc(t.name)}${t.def ? ' <span class="badge plain">default</span>' : ''}</div><div class="sub">${esc(t.type)}</div></td><td><span class="badge plain">${esc(t.kind.toUpperCase())}</span></td><td class="mono">${esc(t.location)}</td><td><div>${status(t.test)}</div>${t.age ? `<div class="sub">${esc(t.age)}</div>` : ''}</td><td class="r"><div class="row-actions"><button class="btn sm" data-action="noop">Test</button><button class="btn sm" data-action="noop">Edit</button><button class="btn sm danger icon" data-action="noop">${ic('trash',13)}</button></div></td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="card" style="margin-top:14px"><div class="card-h"><h2>Backup keys</h2><span class="sub">Optional AES-256-GCM encryption at rest; fingerprints are shown, key material is never returned.</span></div><div class="card-b"><div class="row" style="flex-wrap:wrap;margin-bottom:10px"><input class="input" style="flex:1 1 220px" placeholder="New key name" aria-label="New backup key name"><button class="btn primary" data-action="noop">${ic('plus',13)}New key</button></div>${b.keys.map(k => `<div class="row" style="gap:10px;padding:7px 0;border-top:1px solid var(--border)">${ic('lock',14)}<span class="mono">${esc(k.name)}</span><span class="sub mono">${esc(k.fingerprint)}</span><span class="spacer"></span><span class="sub">${esc(k.use)}</span><button class="btn sm danger icon" data-action="noop">${ic('trash',13)}</button></div>`).join('')}</div></div>`;
+  }
+  return head + tabs + `<div class="backup-toolbar"><div class="search" style="width:280px"><input placeholder="Search by name, plan, target..." aria-label="Search backup sources"></div><div class="chips"><button class="chip on">All <span class="tab-count">5</span></button><button class="chip">With backups <span class="tab-count">3</span></button><button class="chip">Unprotected <span class="tab-count">2</span></button><button class="chip">Failing <span class="tab-count">0</span></button><button class="chip">Stale <span class="tab-count">0</span></button></div><div class="spacer"></div><span class="sub">5 items</span></div>
+    <div class="card tbl-wrap"><table class="backup-table"><colgroup><col style="width:16%"><col style="width:10.5%"><col style="width:15%"><col style="width:14%"><col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:16.5%"></colgroup><thead><tr><th>Name</th><th>Kind</th><th>Last backup</th><th>Plan</th><th>Target</th><th class="r">Size</th><th class="r">Backups</th><th></th></tr></thead><tbody>
+    ${b.overview.map(o => `<tr><td><div class="name">${ic(o.kind === 'Volume' ? 'database' : o.kind === 'Stack' ? 'layers' : 'box',14)} ${esc(o.name)}</div><div class="sub">${esc(o.host)}</div></td><td><span class="badge plain">${esc(o.kind)}</span></td><td><div>${esc(o.last)}</div>${o.state === 'protected' ? `<div style="margin-top:4px">${status('Succeeded')}</div>` : ''}</td><td>${esc(o.plan)}</td><td>${esc(o.target)}</td><td class="r mono">${esc(o.size)}</td><td class="r mono">${o.count}</td><td class="r"><div class="row-actions">${o.count ? '<button class="btn sm" data-action="noop">Snapshots</button>' : ''}<button class="btn sm primary" data-action="noop">${ic('archive',12)}Back up</button></div></td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
 function pageSettings() {
   const r = state.cfg.rules;
   const nav = (on) => ['alerts', 'access', 'data', 'registry', 'about'].map((id, i) =>
@@ -742,11 +834,11 @@ function pageSettings() {
 
   <section class="sec" id="s-about"><div class="sec-head"><h2>About</h2><p>This build, the instance it runs on, and where the project lives.</p></div>
   <div class="sec-grid"><div class="sec-col"><div class="card"><div class="card-h"><div class="spacer"></div><span class="badge green">on the latest release</span></div><div class="card-b">
-    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.25.2</span></dd>
+    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.29.0</span></dd>
       <dt>Build</dt><dd><span class="mono">demo</span> <span class="sub">2026-11-29</span></dd>
-      <dt>Latest</dt><dd><span class="mono">v0.25.2</span> <span class="sub">checked 3 h ago</span></dd></dl>
+      <dt>Latest</dt><dd><span class="mono">v0.29.0</span> <span class="sub">checked 3 h ago</span></dd></dl>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-action="noop">${ic('restart', 14)}Check now</button>
-      <button class="btn" data-action="noop">What changed in 0.25.2</button><button class="btn" data-action="noop">All releases</button></div>
+      <button class="btn" data-action="noop">What changed in 0.29.0</button><button class="btn" data-action="noop">All releases</button></div>
     <div class="about-sec">Project</div>
     <div class="about-links">${link('Repository', 'GitHub')}${link('Website', 'Project site')}${link('Documentation', 'Guides and runbook')}${link('Container image', 'ghcr.io/sourish4c/container-manager')}${link('Security policy', 'How to report')}</div>
     <div class="about-sec">This instance</div>
@@ -868,7 +960,7 @@ function pageAudit() {
 function render() {
   renderChrome();
   const r = route();
-  const pages = { overview: pageOverview, hosts: () => pageHosts(r.arg), stacks: pageStacks, containers: pageContainers, alerts: pageAlerts, events: pageEvents, audit: pageAudit, networks: pageNetworks, ports: pagePorts, clusters: pageClusters, workloads: pageWorkloads, catalog: pageCatalog, settings: pageSettings };
+  const pages = { overview: pageOverview, hosts: () => pageHosts(r.arg), stacks: pageStacks, containers: pageContainers, alerts: pageAlerts, events: pageEvents, audit: pageAudit, networks: pageNetworks, ports: pagePorts, clusters: pageClusters, workloads: pageWorkloads, catalog: pageCatalog, backups: () => pageBackups(r.arg), settings: pageSettings };
   $('content').innerHTML = (pages[r.page] || pageOverview)();
   if (state.panel) renderPanel();
 }
@@ -1372,6 +1464,7 @@ document.addEventListener('click', e => {
   else if (a === 'stack-confirm-update') confirmBox('Update stack', `Runs <span class="mono">docker compose pull &amp;&amp; docker compose up -d</span> in the stack's working directory on the host.`, 'Update stack', () => { stackAction(el.dataset.key, 'update'); render(); });
   else if (a === 'cfilter') { state.filters.cstate = el.dataset.v; render(); }
   else if (a === 'ifilter') { state.filters.incident = el.dataset.v; render(); }
+  else if (a === 'btab') { location.hash = '#/backups/' + el.dataset.v; }
   else if (a === 'ack') { const i = state.incidents.find(x => x.id === id); i.state = 'resolved'; i.opened += ' (resolved manually)'; toast(id + ' resolved'); render(); }
   else if (a === 'retry') { toast('Retrying SSH to ' + id + '... still unreachable (demo)'); }
   else if (a === 'add-host') addHostModal();

@@ -23,9 +23,9 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
  * Upload raw bytes (a database backup) instead of JSON. Kept here so every request goes through one
  * place that sets the CSRF header and treats a 401 the same way `api()` does.
  */
-export async function apiUpload<T>(path: string, body: Blob | BufferSource, contentType: string): Promise<T> {
+export async function apiUpload<T>(path: string, body: Blob | BufferSource, contentType: string, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
   const res = await fetch(path, {
-    method: 'POST',
+    method,
     headers: { 'content-type': contentType, 'x-cm-csrf': '1' },
     body: body as BodyInit,
     credentials: 'same-origin',

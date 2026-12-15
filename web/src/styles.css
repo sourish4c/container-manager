@@ -503,7 +503,7 @@ a.list-item.attn { text-decoration: none; color: inherit; }
 .tab-count { font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
 .backup-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .backup-toolbar .chip { display: inline-flex; align-items: center; gap: 6px; }
-table.backup-table { table-layout: fixed; width: 100%; min-width: 1060px; }
+table.backup-table { table-layout: fixed; width: 100%; min-width: 900px; }
 table.backup-table th, table.backup-table td { overflow-wrap: anywhere; word-break: break-word; vertical-align: top; }
 table.backup-table th { white-space: normal; }
 table.backup-table td { padding-top: 10px; padding-bottom: 10px; }
@@ -533,3 +533,5 @@ table.backup-table .row-actions .btn { flex: none; }
   .backup-toolbar .search { width: 100% !important; }
   .backup-toolbar .search input { width: 100%; }
 }
+/* phase 2 backup status badges */
+.backup-table .ret-badge { height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 600; }

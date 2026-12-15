@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import fastify from 'fastify';
 import cookie from '@fastify/cookie';
@@ -14,6 +15,13 @@ import {
 } from '../src/backup-plan.js';
 import { smbQuote, smbRemote, smbScript } from '../src/backup-targets.js';
 import { backupOverview, serializePlan, createPlanRow, parsePlanInput } from '../src/backup-runs.js';
+import { encryptFile, decryptFile, sha256File } from '../src/backup-crypto.js';
+import { canonicalRequest, signature, stringToSign, sha256Hex, targetUrl } from '../src/backup-s3.js';
+import { parseCron, nextCronRun } from '../src/backup-plan.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import type { SshPool, HostRow } from '../src/ssh.js';
 
 beforeAll(() => { config.encryptionKey = 'test-key-backups'; });
@@ -88,7 +96,7 @@ describe('backup planning helpers', () => {
   });
 
   it('validates schedules, retention and explicit option selections', () => {
-    expect(validateSchedule({ kind: 'cron' }).problem).toMatch(/manual, hourly/);
+    expect(validateSchedule({ kind: 'cron' }).problem).toMatch(/Cron expression/);
     expect(validateSchedule({ kind: 'daily', hour: 24, minute: 0 }).problem).toMatch(/Hour/);
     expect(validateRetention({ latest: 0, daily: 0, weekly: 0, monthly: 0 }).problem).toMatch(/at least one/);
     expect(validateRetention({ latest: -1 }).problem).toMatch(/whole numbers/);
@@ -132,9 +140,51 @@ describe('backup planning helpers', () => {
   });
 });
 
+describe('phase 2 helpers', () => {
+  it('encrypts and decrypts a file, rejects the wrong key and detects tampering', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-crypto-'));
+    try {
+      const src = path.join(dir, 'in.tar.gz'); const enc = path.join(dir, 'out.cmenc'); const back = path.join(dir, 'back.tar.gz');
+      fs.writeFileSync(src, Buffer.from('hello backup data'.repeat(100)));
+      const key = crypto.randomBytes(32);
+      await encryptFile(src, enc, key);
+      expect(fs.readFileSync(enc).subarray(0, 5).toString()).toBe('CMBK1');
+      await decryptFile(enc, back, key);
+      expect(fs.readFileSync(back)).toEqual(fs.readFileSync(src));
+      await expect(decryptFile(enc, path.join(dir, 'bad.tar.gz'), crypto.randomBytes(32))).rejects.toThrow(/decryption failed/);
+      const bytes = fs.readFileSync(enc); bytes[bytes.length - 20] ^= 1; fs.writeFileSync(enc, bytes);
+      await expect(decryptFile(enc, path.join(dir, 'bad2.tar.gz'), key)).rejects.toThrow(/decryption failed/);
+      expect(await sha256File(src)).toHaveLength(64);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('implements the AWS SigV4 example from the S3 documentation', () => {
+    const headers = { host: 'examplebucket.s3.amazonaws.com', range: 'bytes=0-9', 'x-amz-content-sha256': sha256Hex(''), 'x-amz-date': '20130524T000000Z' };
+    const canonical = canonicalRequest('GET', '/test.txt', '', headers, ['host', 'range', 'x-amz-content-sha256', 'x-amz-date'], headers['x-amz-content-sha256']);
+    const sts = stringToSign('20130524T000000Z', '20130524/us-east-1/s3/aws4_request', canonical);
+    expect(sts).toContain('7344ae5b7ee6c3e7e6b0fe0640412a37625d1fbfff95c48bbb2dc43964946972');
+    expect(signature('wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', '20130524', 'us-east-1', sts)).toBe('f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41');
+    const u = targetUrl({ endpoint: 'https://s3.example.com', region: 'us-east-1', bucket: 'my-bucket', prefix: 'backups', accessKeyId: 'a', secretAccessKey: 'b', pathStyle: true }, 'host/snap.tar.gz');
+    expect(u.url.toString()).toBe('https://s3.example.com/my-bucket/backups/host/snap.tar.gz');
+    expect(targetUrl({ endpoint: 'https://s3.example.com', region: 'us-east-1', bucket: 'my-bucket', accessKeyId: 'a', secretAccessKey: 'b', pathStyle: false }, 'x').url.host).toBe('my-bucket.s3.example.com');
+  });
+
+  it('parses five-field cron expressions and finds the next run', () => {
+    const p = parseCron('*/15 2 * * 1-5');
+    expect(p.problem).toBeUndefined();
+    expect(p.spec).toBeDefined();
+    expect(nextCronRun('*/15 2 * * 1-5', local(2026, 1, 5, 2, 1))!.at).toBe(local(2026, 1, 5, 2, 15).getTime());
+    expect(nextCronRun('0 2 * * *', local(2026, 1, 5, 3, 0))!.at).toBe(local(2026, 1, 6, 2, 0).getTime());
+    expect(parseCron('* * *').problem).toMatch(/five fields/);
+    expect(parseCron('61 * * * *').problem).toMatch(/minute/);
+    expect(parseCron('0 2 * * 8').problem).toMatch(/day-of-week/);
+  });
+});
+
 const seedApp = async (opts: { pool?: any } = {}) => {
   const db = openDb(':memory:');
   const server = fastify();
+  server.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 64 * 1024 * 1024 }, (_req, body, done) => done(null, body));
   await server.register(cookie);
   const monitor = { logEvent: () => undefined };
   await registerRoutes(server, {
@@ -201,6 +251,76 @@ describe('backup targets API', () => {
     expect((await server.inject({ method: 'GET', url: '/api/backups/overview', headers: { authorization: `Bearer ${writer}` } })).statusCode).toBe(403);
     expect((await server.inject({ method: 'POST', url: '/api/backups/run', headers: { authorization: `Bearer ${writer}` }, payload: {} })).statusCode).toBe(403);
     expect((await server.inject({ method: 'GET', url: '/api/backups/overview' })).statusCode).toBe(401);
+    await server.close();
+  });
+});
+
+describe('phase 2 API additions', () => {
+  it('creates encryption keys, refuses deleting one in use, and accepts S3 targets', async () => {
+    const { server, db, cookies } = await seedApp();
+    const k = await server.inject({ method: 'POST', url: '/api/backups/keys', cookies, headers: H, payload: { name: 'Lab key' } });
+    expect(k.statusCode, k.body).toBe(201);
+    expect(k.json()).toMatchObject({ name: 'Lab key', plans: 0, snapshots: 0 });
+    expect(k.json().fingerprint).toHaveLength(16);
+    const t = await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'S3 bucket', kind: 's3', endpoint: 'https://s3.example.com', region: 'us-east-1', bucket: 'backups', prefix: 'cm', accessKeyId: 'AKIATEST', secretAccessKey: 'secret-key', pathStyle: true } });
+    expect(t.statusCode, t.body).toBe(201);
+    expect(t.json()).toMatchObject({ kind: 's3', bucket: 'backups', prefix: 'cm', accessKeyId: 'AKIATEST', pathStyle: true, hasSecret: true, location: 'backups/cm @ https://s3.example.com' });
+    expect(t.body).not.toContain('secret-key');
+    const plan = await server.inject({ method: 'POST', url: '/api/backups/plans', cookies, headers: H, payload: { name: 'Encrypted', targetId: t.json().id, keyId: k.json().id, items: [{ kind: 'container', hostId: 'h1', name: 'web' }], schedule: { kind: 'cron', cron: '*/30 1 * * 1-5' }, retention: { latest: 3, daily: 7, weekly: 4, monthly: 6 } } });
+    expect(plan.statusCode, plan.body).toBe(201);
+    expect(plan.json().schedule).toMatchObject({ kind: 'cron', cron: '*/30 1 * * 1-5' });
+    expect(plan.json().keyId).toBe(k.json().id);
+    expect(plan.json().keyName).toBe('Lab key');
+    expect(plan.json().nextRunAt).toBeGreaterThan(Date.now());
+    const delKey = await server.inject({ method: 'DELETE', url: `/api/backups/keys/${k.json().id}`, cookies, headers: H });
+    expect(delKey.statusCode).toBe(400);
+    expect((await server.inject({ method: 'DELETE', url: `/api/backups/plans/${plan.json().id}`, cookies, headers: H })).statusCode).toBe(200);
+    expect((await server.inject({ method: 'DELETE', url: `/api/backups/keys/${k.json().id}`, cookies, headers: H })).statusCode).toBe(200);
+    expect((await server.inject({ method: 'GET', url: '/api/backups/keys', cookies })).json()).toEqual([]);
+    await server.close();
+  });
+
+  it('imports a snapshot archive in chunks and records it in Backups', async () => {
+    const pool = { get: () => ({
+      exec: async (cmd: string) => ({ code: 0, stdout: cmd.includes('printf %s "$HOME"') ? '/home/ubuntu' : '', stderr: '' }),
+      putFile: async () => undefined,
+    }) };
+    const { server, cookies } = await seedApp({ pool });
+    const t = await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Local', kind: 'local', hostId: 'h1', path: '/backups' } });
+    expect(t.statusCode, t.body).toBe(201);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-import-test-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ schema: 1, hostName: 'nas-one', source: { kind: 'stack', hostId: 'h1', name: 'media' }, files: { stack: ['stack/stack-folder.tar'], volumes: [], db: [], config: [] }, containers: [], volumes: [], databases: [] }));
+      const archive = path.join(dir, 'snap.tar.gz');
+      execFileSync('tar', ['-czf', archive, '-C', dir, 'manifest.json']);
+      const bytes = fs.readFileSync(archive);
+      const start = await server.inject({ method: 'POST', url: '/api/backups/import', cookies, headers: H, payload: { filename: 'snap.tar.gz', targetId: t.json().id } });
+      expect(start.statusCode, start.body).toBe(201);
+      const { importId } = start.json();
+      const chunk = bytes.subarray(0, Math.ceil(bytes.length / 2));
+      const rest = bytes.subarray(chunk.length);
+      const up1 = await server.inject({ method: 'PUT', url: `/api/backups/import/${importId}?offset=0`, cookies, headers: { ...H, 'content-type': 'application/octet-stream' }, payload: chunk });
+      expect(up1.statusCode, up1.body).toBe(200);
+      const up2 = await server.inject({ method: 'PUT', url: `/api/backups/import/${importId}?offset=${chunk.length}`, cookies, headers: { ...H, 'content-type': 'application/octet-stream' }, payload: rest });
+      expect(up2.statusCode, up2.body).toBe(200);
+      const fin = await server.inject({ method: 'POST', url: `/api/backups/import/${importId}/finish`, cookies, headers: H, payload: {} });
+      expect(fin.statusCode, fin.body).toBe(201);
+      expect(fin.json().snapshotId).toBeTruthy();
+      const snaps = await server.inject({ method: 'GET', url: '/api/backups/snapshots', cookies });
+      expect(snaps.json()[0]).toMatchObject({ sourceName: 'media', origin: 'import', targetName: 'Local' });
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    await server.close();
+  });
+
+  it('validates S3 and cron input', async () => {
+    const { server, db, cookies } = await seedApp();
+    const target = await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Local', kind: 'local', hostId: 'h1', path: '/backups' } });
+    const badCron = await server.inject({ method: 'POST', url: '/api/backups/plans', cookies, headers: H, payload: { name: 'Bad cron', targetId: target.json().id, items: [{ kind: 'stack', hostId: 'h1', name: 'media' }], schedule: { kind: 'cron', cron: '* * *' } } });
+    expect(badCron.statusCode).toBe(400);
+    expect(badCron.json().error).toMatch(/five fields/);
+    expect((await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Bad S3', kind: 's3', endpoint: 'http://169.254.169.254', region: 'us-east-1', bucket: 'backups', accessKeyId: 'AKIATEST', secretAccessKey: 'x' } })).statusCode).toBe(400);
+    expect((await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Bad bucket', kind: 's3', endpoint: 'https://s3.example.com', region: 'us-east-1', bucket: 'Bad_Bucket', accessKeyId: 'AKIATEST', secretAccessKey: 'x' } })).statusCode).toBe(400);
+    db.close();
     await server.close();
   });
 });

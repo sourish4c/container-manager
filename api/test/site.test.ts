@@ -80,11 +80,11 @@ describe('project page', () => {
   });
 
   it('defers the screenshot images below the fold', () => {
-    // GitHub renders raw <img> in markdown, so the nine collapsed screenshots can carry loading="lazy";
+    // GitHub renders raw <img> in markdown, so the eleven collapsed screenshots can carry loading="lazy";
     // the first one is the page's hero and must stay eager.
     const readme = readFileSync(join(root, 'README.md'), 'utf8');
     const collapsed = readme.split('<details>')[1] ?? '';
-    expect((collapsed.match(/loading="lazy"/g) ?? []).length).toBe(9);
+    expect((collapsed.match(/loading="lazy"/g) ?? []).length).toBe(11);
     expect(readme.split('<details>')[0]).not.toContain('loading="lazy"');
   });
 

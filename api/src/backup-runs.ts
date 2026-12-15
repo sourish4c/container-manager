@@ -10,7 +10,7 @@ import { viaOf } from './util.js';
 import { executeSourceBackup } from './backup-engine.js';
 import { getTargetRow, listTargetRows, removeObject } from './backup-targets.js';
 import {
-  DEFAULT_OPTIONS, DEFAULT_RETENTION, KEEP_MANUAL, TARGET_NAME_RE, nextRunAt, selectRetention, sourceKey, validateOptions, validateRetention, validateSchedule, validateSource,
+  DEFAULT_OPTIONS, DEFAULT_RETENTION, KEEP_MANUAL, TARGET_NAME_RE, nextRunAt, retentionTags, selectRetention, sourceKey, validateOptions, validateRetention, validateSchedule, validateSource,
   type BackupOptions, type BackupSchedule, type BackupSource, type RetentionPolicy, type ScheduleKind,
 } from './backup-plan.js';
 
@@ -19,12 +19,12 @@ export interface PlanRow {
   schedule_kind: ScheduleKind; interval_hours: number; schedule_hour: number; schedule_minute: number; schedule_weekday: number;
   retention_latest: number; retention_daily: number; retention_weekly: number; retention_monthly: number;
   enabled: number; next_run_at: number | null; last_run_at: number | null; last_run_status: string | null;
-  created_by: string | null; created_at: number; updated_at: number;
+  created_by: string | null; created_at: number; updated_at: number; key_id: string | null; schedule_cron: string | null;
 }
 export interface SnapshotRow {
-  id: string; target_id: string; run_id: string; plan_id: string | null; source_kind: string; host_id: string; host_name: string;
+  id: string; target_id: string; run_id: string; plan_id: string | null; key_id: string | null; origin: string; source_kind: string; host_id: string; host_name: string;
   source_name: string; object_key: string; created_at: number; finished_at: number | null; status: string; size_bytes: number;
-  checksum: string | null; manifest: string; warnings: string; error: string | null;
+  checksum: string | null; verified_at: number | null; verify_error: string | null; manifest: string; warnings: string; error: string | null;
 }
 interface RunRow {
   id: string; plan_id: string | null; trigger: string; target_id: string; contents: string; status: string; started_at: number;
@@ -37,7 +37,7 @@ export const isBackupRunning = (): boolean => active;
 export function resetBackupLock(): void { active = false; }
 
 export function scheduleOfRow(row: PlanRow): BackupSchedule {
-  return { kind: row.schedule_kind, intervalHours: row.interval_hours, hour: row.schedule_hour, minute: row.schedule_minute, weekday: row.schedule_weekday };
+  return { kind: row.schedule_kind, intervalHours: row.interval_hours, hour: row.schedule_hour, minute: row.schedule_minute, weekday: row.schedule_weekday, cron: row.schedule_cron ?? undefined };
 }
 export function retentionOfRow(row: PlanRow): RetentionPolicy {
   return { latest: row.retention_latest, daily: row.retention_daily, weekly: row.retention_weekly, monthly: row.retention_monthly };
@@ -57,6 +57,8 @@ export function serializePlan(db: DB, row: PlanRow) {
   return {
     id: row.id, name: row.name, targetId: row.target_id, targetName: target?.name ?? null,
     items: parseItems(row), options: parseOptions(row),
+    keyId: row.key_id ?? null,
+    keyName: row.key_id ? (db.prepare('SELECT name FROM backup_keys WHERE id = ?').get(row.key_id) as { name: string } | undefined)?.name ?? null : null,
     schedule: scheduleOfRow(row),
     retention: retentionOfRow(row), retentionLabel: `${row.retention_latest}L ${row.retention_daily}D ${row.retention_weekly}W ${row.retention_monthly}M`,
     enabled: !!row.enabled, nextRunAt: row.next_run_at, lastRunAt: row.last_run_at, lastRunStatus: row.last_run_status,
@@ -64,7 +66,7 @@ export function serializePlan(db: DB, row: PlanRow) {
   };
 }
 
-export interface PlanInputResult { problem?: string; data?: { name: string; targetId: string; items: BackupSource[]; options: BackupOptions; schedule: BackupSchedule; retention: RetentionPolicy; enabled: boolean } }
+export interface PlanInputResult { problem?: string; data?: { name: string; targetId: string; items: BackupSource[]; options: BackupOptions; schedule: BackupSchedule; retention: RetentionPolicy; enabled: boolean; keyId: string | null } }
 
 export function parsePlanInput(db: DB, body: any, existing?: PlanRow): PlanInputResult {
   const name = String(body?.name ?? existing?.name ?? '').trim();
@@ -102,7 +104,9 @@ export function parsePlanInput(db: DB, body: any, existing?: PlanRow): PlanInput
   if (schedRes.problem) return { problem: schedRes.problem };
   const retRes = validateRetention(body?.retention ?? (existing ? retentionOfRow(existing) : DEFAULT_RETENTION));
   if (retRes.problem) return { problem: retRes.problem };
-  return { data: { name, targetId, items, options: optRes.options, schedule: schedRes.schedule, retention: retRes.retention, enabled: body?.enabled !== false } };
+  const keyId = body?.keyId === null ? null : String(body?.keyId ?? existing?.key_id ?? '') || null;
+  if (keyId && !db.prepare('SELECT 1 FROM backup_keys WHERE id = ?').get(keyId)) return { problem: 'The selected backup key does not exist.' };
+  return { data: { name, targetId, items, options: optRes.options, schedule: schedRes.schedule, retention: retRes.retention, enabled: body?.enabled !== false, keyId } };
 }
 
 function sourceExists(db: DB, s: BackupSource): boolean {
@@ -115,10 +119,10 @@ function sourceExists(db: DB, s: BackupSource): boolean {
 export function createPlanRow(db: DB, data: NonNullable<PlanInputResult['data']>, actor: string): PlanRow {
   const id = crypto.randomUUID(); const now = Date.now();
   const next = nextRunAt(data.schedule, new Date(now));
-  db.prepare(`INSERT INTO backup_plans(id, name, target_id, items, options, schedule_kind, interval_hours, schedule_hour, schedule_minute, schedule_weekday,
+  db.prepare(`INSERT INTO backup_plans(id, name, target_id, key_id, items, options, schedule_kind, schedule_cron, interval_hours, schedule_hour, schedule_minute, schedule_weekday,
     retention_latest, retention_daily, retention_weekly, retention_monthly, enabled, next_run_at, created_by, created_at, updated_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-    id, data.name, data.targetId, JSON.stringify(data.items), JSON.stringify(data.options), data.schedule.kind,
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    id, data.name, data.targetId, data.keyId, JSON.stringify(data.items), JSON.stringify(data.options), data.schedule.kind, data.schedule.cron ?? null,
     data.schedule.intervalHours ?? 6, data.schedule.hour ?? 2, data.schedule.minute ?? 0, data.schedule.weekday ?? 0,
     data.retention.latest, data.retention.daily, data.retention.weekly, data.retention.monthly, data.enabled ? 1 : 0, next, actor, now, now,
   );
@@ -127,9 +131,9 @@ export function createPlanRow(db: DB, data: NonNullable<PlanInputResult['data']>
 export function updatePlanRow(db: DB, existing: PlanRow, data: NonNullable<PlanInputResult['data']>): PlanRow {
   const now = Date.now();
   const next = nextRunAt(data.schedule, new Date(now));
-  db.prepare(`UPDATE backup_plans SET name = ?, target_id = ?, items = ?, options = ?, schedule_kind = ?, interval_hours = ?, schedule_hour = ?, schedule_minute = ?, schedule_weekday = ?,
+  db.prepare(`UPDATE backup_plans SET name = ?, target_id = ?, key_id = ?, items = ?, options = ?, schedule_kind = ?, schedule_cron = ?, interval_hours = ?, schedule_hour = ?, schedule_minute = ?, schedule_weekday = ?,
     retention_latest = ?, retention_daily = ?, retention_weekly = ?, retention_monthly = ?, enabled = ?, next_run_at = ?, updated_at = ? WHERE id = ?`).run(
-    data.name, data.targetId, JSON.stringify(data.items), JSON.stringify(data.options), data.schedule.kind,
+    data.name, data.targetId, data.keyId, JSON.stringify(data.items), JSON.stringify(data.options), data.schedule.kind, data.schedule.cron ?? null,
     data.schedule.intervalHours ?? 6, data.schedule.hour ?? 2, data.schedule.minute ?? 0, data.schedule.weekday ?? 0,
     data.retention.latest, data.retention.daily, data.retention.weekly, data.retention.monthly, data.enabled ? 1 : 0, next, now, existing.id,
   );
@@ -138,24 +142,27 @@ export function updatePlanRow(db: DB, existing: PlanRow, data: NonNullable<PlanI
 
 const parseJson = <T>(s: string | null | undefined, fallback: T): T => { try { return s ? JSON.parse(s) as T : fallback; } catch { return fallback; } };
 
-export function serializeSnapshot(row: SnapshotRow & { target_name?: string | null; target_kind?: string | null; plan_name?: string | null }) {
+export function serializeSnapshot(row: SnapshotRow & { target_name?: string | null; target_kind?: string | null; plan_name?: string | null; key_name?: string | null }) {
   return {
     id: row.id, targetId: row.target_id, targetName: row.target_name ?? null, targetKind: row.target_kind ?? null,
     runId: row.run_id, planId: row.plan_id, planName: row.plan_name ?? null,
+    keyId: row.key_id ?? null, keyName: row.key_name ?? null, origin: row.origin ?? 'backup',
+    verifiedAt: row.verified_at ?? null, verifyError: row.verify_error ?? null,
     sourceKind: row.source_kind, hostId: row.host_id, hostName: row.host_name || row.host_id, sourceName: row.source_name,
     createdAt: row.created_at, finishedAt: row.finished_at, status: row.status, sizeBytes: row.size_bytes,
     checksum: row.checksum, warnings: parseJson<string[]>(row.warnings, []), manifest: parseJson<any>(row.manifest, {}),
+    retention: (row as any).retention ?? [],
   };
 }
-export function listSnapshotRows(db: DB, filter: { hostId?: string; kind?: string; name?: string; targetId?: string; q?: string; planId?: string } = {}): Array<SnapshotRow & { target_name: string | null; target_kind: string | null; plan_name: string | null }> {
+export function listSnapshotRows(db: DB, filter: { hostId?: string; kind?: string; name?: string; targetId?: string; q?: string; planId?: string } = {}): Array<SnapshotRow & { target_name: string | null; target_kind: string | null; plan_name: string | null; key_name: string | null }> {
   const where: string[] = []; const vals: any[] = [];
   if (filter.hostId) { where.push('s.host_id = ?'); vals.push(filter.hostId); }
   if (filter.kind) { where.push('s.source_kind = ?'); vals.push(filter.kind); }
   if (filter.name) { where.push('s.source_name = ?'); vals.push(filter.name); }
   if (filter.targetId) { where.push('s.target_id = ?'); vals.push(filter.targetId); }
   if (filter.planId) { where.push('s.plan_id = ?'); vals.push(filter.planId); }
-  let rows = db.prepare(`SELECT s.*, t.name target_name, t.kind target_kind, p.name plan_name FROM backup_snapshots s
-    LEFT JOIN backup_targets t ON t.id = s.target_id LEFT JOIN backup_plans p ON p.id = s.plan_id
+  let rows = db.prepare(`SELECT s.*, t.name target_name, t.kind target_kind, p.name plan_name, k.name key_name FROM backup_snapshots s
+    LEFT JOIN backup_targets t ON t.id = s.target_id LEFT JOIN backup_plans p ON p.id = s.plan_id LEFT JOIN backup_keys k ON k.id = s.key_id
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY s.created_at DESC LIMIT 500`).all(...vals) as any[];
   if (filter.q) {
     const q = filter.q.toLowerCase();
@@ -172,6 +179,21 @@ export function serializeRun(row: RunRow & { plan_name?: string | null; target_n
     warnings: parseJson<string[]>(row.warnings, []), error: row.error, log: parseJson<string[]>(row.log, []), actor: row.actor,
   };
 }
+/** Adds retention bucket labels (L/D/W/M) to snapshots that belong to a plan. */
+export function annotateSnapshotRetention(db: DB, rows: Array<SnapshotRow & { retention?: string[] }>) {
+  const planIds = [...new Set(rows.map(r => r.plan_id).filter(Boolean))] as string[];
+  const labels = new Map<string, string[]>();
+  for (const planId of planIds) {
+    const plan = getPlanRow(db, planId);
+    if (!plan) continue;
+    const all = db.prepare('SELECT id, created_at FROM backup_snapshots WHERE plan_id = ?').all(planId) as { id: string; created_at: number }[];
+    const tags = retentionTags(all.map(x => ({ id: x.id, createdAt: x.created_at })), retentionOfRow(plan));
+    for (const [id, ts] of Object.entries(tags)) labels.set(id, ts);
+  }
+  for (const r of rows) r.retention = labels.get(r.id) ?? [];
+  return rows;
+}
+
 export function listRuns(db: DB, limit = 100) {
   const rows = db.prepare(`SELECT r.*, p.name plan_name, t.name target_name FROM backup_runs r
     LEFT JOIN backup_plans p ON p.id = r.plan_id LEFT JOIN backup_targets t ON t.id = r.target_id
@@ -281,7 +303,7 @@ async function pruneWithPolicy(db: DB, pool: SshPool, snapshots: SnapshotRow[], 
   return { pruned, warnings };
 }
 
-export interface RunSource { source: BackupSource; options: BackupOptions; targetId: string | null }
+export interface RunSource { source: BackupSource; options: BackupOptions; targetId: string | null; keyId?: string | null }
 interface StartRunArgs { sources: RunSource[]; plan: PlanRow | null; trigger: 'manual' | 'schedule'; actor: string; title: string; jobs: JobStore; monitor: Monitor; pool: SshPool }
 
 function startRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args: StartRunArgs): { jobId: string; runId: string } {
@@ -308,7 +330,7 @@ function startRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args:
       for (const item of args.sources) {
         const itemTargetId = plan ? plan.target_id : (item.targetId ?? targetId);
         try {
-          const res = await executeSourceBackup(db, pool, { runId, planId: plan?.id ?? null, source: item.source, options: item.options, targetId: itemTargetId, p: wrapper, actor });
+          const res = await executeSourceBackup(db, pool, { runId, planId: plan?.id ?? null, source: item.source, options: item.options, targetId: itemTargetId, keyId: item.keyId ?? plan?.key_id ?? null, p: wrapper, actor });
           okCount++;
           warnings.push(...res.warnings.map(w => `${item.source.name}: ${w}`));
           // Retention for this item: plan policy for plans, last 5 for manual snapshots.
@@ -353,9 +375,9 @@ function startRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args:
   return { jobId: job.id, runId };
 }
 
-export function startManualBackup(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args: { source: BackupSource; options: BackupOptions; targetId: string | null; actor: string; hostName: string }): { jobId: string; runId: string } {
+export function startManualBackup(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args: { source: BackupSource; options: BackupOptions; targetId: string | null; keyId?: string | null; actor: string; hostName: string }): { jobId: string; runId: string } {
   return startRun(db, pool, jobs, monitor, {
-    sources: [{ source: args.source, options: args.options, targetId: args.targetId }], plan: null,
+    sources: [{ source: args.source, options: args.options, targetId: args.targetId, keyId: args.keyId ?? null }], plan: null,
     trigger: 'manual', actor: args.actor, title: `Back up ${args.source.name} on ${args.hostName}`, jobs, monitor, pool,
   });
 }
@@ -369,7 +391,7 @@ export function startPlanRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Mon
   }
   const options = parseOptions(plan);
   return startRun(db, pool, jobs, monitor, {
-    sources: parseItems(plan).map(source => ({ source, options, targetId: plan.target_id })),
+    sources: parseItems(plan).map(source => ({ source, options, targetId: plan.target_id, keyId: plan.key_id })),
     plan, trigger, actor, title: `Backup plan ${plan.name}`, jobs, monitor, pool,
   });
 }

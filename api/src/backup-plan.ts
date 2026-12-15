@@ -25,8 +25,8 @@ export const DEFAULT_OPTIONS: BackupOptions = {
   dbDumps: true, dbRaw: true, pause: true, pauseOthers: false,
 };
 
-export type ScheduleKind = 'manual' | 'hourly' | 'daily' | 'weekly';
-export interface BackupSchedule { kind: ScheduleKind; intervalHours?: number; hour?: number; minute?: number; weekday?: number }
+export type ScheduleKind = 'manual' | 'hourly' | 'daily' | 'weekly' | 'cron';
+export interface BackupSchedule { kind: ScheduleKind; intervalHours?: number; hour?: number; minute?: number; weekday?: number; cron?: string }
 export interface RetentionPolicy { latest: number; daily: number; weekly: number; monthly: number }
 export const DEFAULT_RETENTION: RetentionPolicy = { latest: 3, daily: 7, weekly: 4, monthly: 6 };
 /** Manual snapshots kept per source. */
@@ -63,8 +63,8 @@ export function snapshotFilename(kind: BackupSourceKind, name: string, at = new 
 
 /** Object key stored under a target root: one folder per host and the snapshot filename. */
 export const snapshotObjectKey = (hostName: string, filename: string): string => `${safeSlug(hostName)}/${filename}`;
-export const SNAPSHOT_FILE_RE = /^snap-(stack|container|volume)-[A-Za-z0-9_-]+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9]{8}\.tar\.gz$/;
-export const OBJECT_KEY_RE = /^[A-Za-z0-9_-]{1,60}\/snap-(stack|container|volume)-[A-Za-z0-9_-]+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9]{8}\.tar\.gz$/;
+export const SNAPSHOT_FILE_RE = /^snap-(stack|container|volume)-[A-Za-z0-9_-]+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9]{8}\.tar\.gz(\.cmenc)?$/;
+export const OBJECT_KEY_RE = /^[A-Za-z0-9_-]{1,60}\/snap-(stack|container|volume)-[A-Za-z0-9_-]+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9]{8}\.tar\.gz(\.cmenc)?$/;
 
 /** Docker sockets and system paths that must never be archived from a bind mount. */
 const PROTECTED_PATHS = ['/', '/proc', '/sys', '/dev', '/boot', '/root', '/etc', '/var/run/docker.sock', '/run/docker.sock', '/var/lib/docker'];
@@ -167,9 +167,77 @@ export function detectDb(image: string, envKeys: string[]): { engine: DbInfo['en
   return null;
 }
 
+
+export interface CronSpec { minutes: Set<number>; hours: Set<number>; dom: Set<number>; months: Set<number>; dow: Set<number>; domRestricted: boolean; dowRestricted: boolean; source: string }
+
+function cronField(raw: string, min: number, max: number, label: string): { set?: Set<number>; problem?: string } {
+  const set = new Set<number>();
+  for (const item of raw.split(',')) {
+    if (!item) return { problem: `Empty ${label} field.` };
+    const stepSplit = item.split('/');
+    if (stepSplit.length > 2) return { problem: `Invalid ${label} field: ${item}` };
+    const step = stepSplit[1] === undefined ? 1 : Number(stepSplit[1]);
+    if (!Number.isInteger(step) || step < 1) return { problem: `Invalid step in ${label}.` };
+    const range = stepSplit[0]!;
+    let lo: number, hi: number;
+    if (range === '*' || range === '?') { lo = min; hi = max; }
+    else if (/^\d+$/.test(range)) { lo = hi = Number(range); }
+    else if (/^(\d+)-(\d+)$/.test(range)) { const m = /^(\d+)-(\d+)$/.exec(range)!; lo = Number(m[1]); hi = Number(m[2]); }
+    else return { problem: `Invalid ${label} field: ${item}` };
+    if (lo < min || hi > max || lo > hi) return { problem: `${label} value out of range: ${item}` };
+    for (let n = lo; n <= hi; n += step) set.add(n);
+  }
+  return { set };
+}
+
+/** Parses a five-field cron expression: minute hour day-of-month month day-of-week. */
+export function parseCron(expr: string): { spec?: CronSpec; problem?: string } {
+  const raw = String(expr ?? '').trim();
+  if (!raw) return { problem: 'Cron expression is required.' };
+  const fields = raw.split(/\s+/);
+  if (fields.length !== 5) return { problem: 'Cron expression needs five fields: minute hour day-of-month month day-of-week.' };
+  const [m, h, dom, mon, dow] = fields;
+  const min = cronField(m!, 0, 59, 'minute');
+  const hr = cronField(h!, 0, 23, 'hour');
+  const day = cronField(dom!, 1, 31, 'day-of-month');
+  const month = cronField(mon!, 1, 12, 'month');
+  const weekday = cronField(dow!, 0, 7, 'day-of-week');
+  for (const f of [min, hr, day, month, weekday]) if (f.problem) return { problem: f.problem };
+  if (weekday.set!.has(7)) { weekday.set!.delete(7); weekday.set!.add(0); }
+  return { spec: { minutes: min.set!, hours: hr.set!, dom: day.set!, months: month.set!, dow: weekday.set!, domRestricted: dom !== '*', dowRestricted: dow !== '*', source: raw } };
+}
+
+export function cronMatches(spec: CronSpec, d: Date): boolean {
+  if (!spec.minutes.has(d.getMinutes()) || !spec.hours.has(d.getHours()) || !spec.months.has(d.getMonth() + 1)) return false;
+  const domOk = spec.dom.has(d.getDate());
+  const dowOk = spec.dow.has(d.getDay());
+  if (spec.domRestricted && spec.dowRestricted) return domOk || dowOk;
+  if (spec.domRestricted) return domOk;
+  if (spec.dowRestricted) return dowOk;
+  return true;
+}
+
+export function nextCronRun(expr: string, after: Date): { at: number | null; problem?: string } {
+  const p = parseCron(expr);
+  if (!p.spec) return { at: null, problem: p.problem };
+  const d = new Date(after); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() + 1);
+  const end = after.getTime() + 5 * 366 * 86400000;
+  while (d.getTime() <= end) {
+    if (cronMatches(p.spec, d)) return { at: d.getTime() };
+    d.setMinutes(d.getMinutes() + 1);
+  }
+  return { at: null, problem: 'Cron expression never fires in the next five years.' };
+}
+
 export function validateSchedule(input: any): { schedule: BackupSchedule; problem?: string } {
   const kind = input?.kind ?? 'manual';
-  if (!['manual', 'hourly', 'daily', 'weekly'].includes(kind)) return { schedule: { kind: 'manual' }, problem: 'Schedule kind must be manual, hourly, daily or weekly.' };
+  if (!['manual', 'hourly', 'daily', 'weekly', 'cron'].includes(kind)) return { schedule: { kind: 'manual' }, problem: 'Schedule kind must be manual, hourly, daily, weekly or cron.' };
+  if (kind === 'cron') {
+    const cron = String(input?.cron ?? '').trim();
+    const p = parseCron(cron);
+    if (p.problem) return { schedule: { kind }, problem: p.problem };
+    return { schedule: { kind, cron } };
+  }
   const hour = Number(input?.hour ?? 2);
   const minute = Number(input?.minute ?? 0);
   const weekday = Number(input?.weekday ?? 0);
@@ -187,6 +255,7 @@ export function validateSchedule(input: any): { schedule: BackupSchedule; proble
  */
 export function nextRunAt(schedule: BackupSchedule, after: Date): number | null {
   if (schedule.kind === 'manual') return null;
+  if (schedule.kind === 'cron') return nextCronRun(schedule.cron ?? '', after).at;
   const hour = schedule.hour ?? 2;
   const minute = schedule.minute ?? 0;
   if (schedule.kind === 'daily') {
@@ -250,6 +319,28 @@ export function selectRetention(items: RetentionItem[], policy: RetentionPolicy)
   const keepList = sorted.filter(x => keep.has(x.id)).map(x => x.id);
   const prune = sorted.filter(x => !keep.has(x.id)).map(x => x.id);
   return { keep: keepList, prune };
+}
+
+/** Which retention buckets each snapshot occupies: L latest, D daily, W weekly, M monthly. */
+export function retentionTags(items: RetentionItem[], policy: RetentionPolicy): Record<string, string[]> {
+  const sorted = [...items].sort((a, b) => b.createdAt - a.createdAt);
+  const tags = new Map<string, Set<string>>();
+  const add = (id: string, tag: string) => { const set = tags.get(id) ?? new Set<string>(); set.add(tag); tags.set(id, set); };
+  for (const it of sorted.slice(0, Math.max(0, policy.latest ?? 0))) add(it.id, 'L');
+  const buckets = (keyFn: (d: Date) => string, cap: number, tag: string) => {
+    const seen = new Set<string>();
+    for (const it of sorted) {
+      const k = keyFn(new Date(it.createdAt));
+      if (seen.has(k)) continue;
+      if (seen.size >= cap) break;
+      seen.add(k);
+      add(it.id, tag);
+    }
+  };
+  buckets(endOfDay, policy.daily ?? 0, 'D');
+  buckets(weekKey, policy.weekly ?? 0, 'W');
+  buckets(monthKey, policy.monthly ?? 0, 'M');
+  return Object.fromEntries([...tags].map(([id, set]) => [id, [...set]]));
 }
 
 export function validateRetention(input: any): { retention: RetentionPolicy; problem?: string } {

@@ -12,6 +12,7 @@ import {
   type DbInfo, type MountRecord, type VolumeEntry,
 } from './backup-plan.js';
 import { getTargetRow, getDefaultTarget, listTargetRows, serializeTarget, targetCompatibleWithHost, uploadArchive, type TargetRow } from './backup-targets.js';
+import { getKeyRow } from './backup-keys.js';
 
 export interface InspectedContainer { name: string; service: string; containerId: string; image: string; digest: string; state: string; mounts: MountRecord[]; envKeys: string[]; labels: Record<string, string>; rawInspect?: any }
 
@@ -175,7 +176,7 @@ async function dumpDatabase(s: SshSession, c: InspectedContainer, engine: DbInfo
 export interface RunSourceResult { snapshotId: string; warnings: string[]; sizeBytes: number }
 
 export interface ExecuteArgs {
-  runId: string; planId: string | null; source: BackupSource; options: BackupOptions; targetId: string | null; p: Progress; actor: string;
+  runId: string; planId: string | null; source: BackupSource; options: BackupOptions; targetId: string | null; keyId?: string | null; p: Progress; actor: string;
 }
 
 /** Runs one source backup and records a snapshot. The caller owns the run row's final status. */
@@ -189,6 +190,8 @@ export async function executeSourceBackup(db: DB, pool: SshPool, args: ExecuteAr
   if (!targetCompatibleWithHost(target, host.id)) throw new Error('This local folder target is for a different host.');
   const inspection = await inspectSource(db, pool, source);
   const opts: BackupOptions = { ...DEFAULT_OPTIONS, ...args.options };
+  const key = args.keyId ? getKeyRow(db, args.keyId) : undefined;
+  if (args.keyId && !key) throw new Error('The selected backup key no longer exists.');
   const warnings: string[] = [];
 
   // Resolve selected items against the inspection result, never trusting arbitrary paths from the browser.
@@ -227,7 +230,8 @@ export async function executeSourceBackup(db: DB, pool: SshPool, args: ExecuteAr
   const workRoot = `${home.replace(/\/+$/, '')}/container-manager-backups/.work`;
   const staging = `${workRoot}/${runId}-${crypto.randomBytes(3).toString('hex')}`;
   const at = new Date();
-  const filename = snapshotFilename(source.kind, source.name, at);
+  const filenameBase = snapshotFilename(source.kind, source.name, at);
+  const filename = key ? `${filenameBase}.cmenc` : filenameBase;
   const archivePath = `${workRoot}/${filename}`;
   const objectKey = snapshotObjectKey(host.name, filename);
   const manifestFiles: Record<string, string[]> = { manifest: ['manifest.json', 'RESTORE.md'], volumes: [], binds: [], stack: [], db: [], config: [] };
@@ -329,6 +333,7 @@ export async function executeSourceBackup(db: DB, pool: SshPool, args: ExecuteAr
     const manifest = {
       schema: 1, id: runId, createdAt: at.toISOString(), source, hostId: host.id, hostName: host.name,
       target: { id: target.id, name: target.name, kind: target.kind, location: '' },
+      encryption: key ? { name: key.name, fingerprint: key.fingerprint } : null,
       options: { ...opts, binds: selectedVolumes.filter(v => v.type === 'bind').map(v => v.key) },
       stackFolder: inclusionSafeFolder(inspection.stackFolder, includeStackFolder),
       containers: imageList, volumes: manifestVolumes, databases: manifestDbs, files: manifestFiles, warnings,
@@ -344,7 +349,7 @@ export async function executeSourceBackup(db: DB, pool: SshPool, args: ExecuteAr
 
     p.step(`Uploading to ${target.name}`);
     p.log(`Target: ${target.name} (${target.kind})`);
-    await uploadArchive(db, pool, target, host, archivePath, objectKey);
+    await uploadArchive(db, pool, target, host, archivePath, objectKey, key?.id ?? null);
 
     const snapshotId = crypto.randomUUID();
     const status = warnings.length ? 'with_warnings' : 'succeeded';
@@ -356,8 +361,8 @@ export async function executeSourceBackup(db: DB, pool: SshPool, args: ExecuteAr
       files: manifestFiles, hasConfig: includeConfig,
     };
     db.transaction(() => {
-      db.prepare(`INSERT INTO backup_snapshots(id, target_id, run_id, plan_id, source_kind, host_id, host_name, source_name, object_key, created_at, finished_at, status, size_bytes, checksum, manifest, warnings, error)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(snapshotId, target.id, runId, planId, source.kind, host.id, host.name, source.name, objectKey, at.getTime(), Date.now(), status, sizeBytes, checksum, JSON.stringify(summary), JSON.stringify(warnings), null);
+      db.prepare(`INSERT INTO backup_snapshots(id, target_id, run_id, plan_id, key_id, source_kind, host_id, host_name, source_name, object_key, created_at, finished_at, status, size_bytes, checksum, manifest, warnings, error)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(snapshotId, target.id, runId, planId, key?.id ?? null, source.kind, host.id, host.name, source.name, objectKey, at.getTime(), Date.now(), status, sizeBytes, checksum, JSON.stringify(summary), JSON.stringify(warnings), null);
       const run = db.prepare('SELECT snapshot_ids, size_bytes FROM backup_runs WHERE id = ?').get(runId) as { snapshot_ids: string; size_bytes: number } | undefined;
       if (run) {
         const ids = JSON.parse(run.snapshot_ids || '[]') as string[]; ids.push(snapshotId);

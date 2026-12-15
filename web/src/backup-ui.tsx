@@ -1,14 +1,14 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api } from './api';
+import { api, apiUpload } from './api';
 import { useAppState } from './hooks';
 import { PageToolbar, Pager, useListSize, useUrlPage } from './paging-ui';
 import { showJob } from './update-progress';
 import { ago, copyText, fmtBytes, Icon, Modal, useConfirm, useToast } from './ui';
 import type {
   BackupInspection, BackupOverview, BackupOverviewItem, BackupPlanView, BackupRetentionView, BackupRunView, BackupScheduleView,
-  BackupSnapshotView, BackupSourceKind, BackupSourceRef, BackupTargetView, BackupVolumeEntry, Host,
+  BackupKeyView, BackupSnapshotView, BackupSourceKind, BackupSourceRef, BackupTargetView, BackupVolumeEntry, Host,
 } from './types';
 
 type Tab = 'overview' | 'backups' | 'plans' | 'runs' | 'targets';
@@ -26,6 +26,7 @@ const scheduleText = (s: BackupScheduleView): string => {
   const t = `${String(s.hour ?? 2).padStart(2, '0')}:${String(s.minute ?? 0).padStart(2, '0')}`;
   if (s.kind === 'daily') return `daily ${t}`;
   if (s.kind === 'weekly') return `weekly ${WEEKDAYS[s.weekday ?? 0]} ${t}`;
+  if (s.kind === 'cron') return `cron ${s.cron ?? ''}`;
   return `every ${s.intervalHours ?? 6}h at :${String(s.minute ?? 0).padStart(2, '0')}`;
 };
 const when = (ts: number | null | undefined): string => !ts ? 'Never' : `${ago(ts)}`;
@@ -89,6 +90,7 @@ export function BackupPage() {
   const plansQ = useQuery({ queryKey: ['backups', 'plans'], queryFn: () => api<BackupPlanView[]>('/api/backups/plans'), refetchInterval: 60000 });
   const runsQ = useQuery({ queryKey: ['backups', 'runs'], queryFn: () => api<BackupRunView[]>('/api/backups/runs'), refetchInterval: 30000 });
   const targetsQ = useQuery({ queryKey: ['backups', 'targets'], queryFn: () => api<BackupTargetView[]>('/api/backups/targets'), refetchInterval: 60000 });
+  const keysQ = useQuery({ queryKey: ['backups', 'keys'], queryFn: () => api<BackupKeyView[]>('/api/backups/keys'), refetchInterval: 60000 });
   const counts = ovQ.data?.counts;
   const tabCount: Record<Tab, number | undefined> = {
     overview: counts?.all, backups: counts?.snapshots, plans: counts?.plans, runs: counts?.runs, targets: counts?.targets,
@@ -126,10 +128,10 @@ export function BackupPage() {
         ))}
       </div>
       {tab === 'overview' && <OverviewTab data={ovQ.data} loading={ovQ.isLoading} onSnapshots={openBackupsFor} />}
-      {tab === 'backups' && <BackupsTab rows={snapQ.data} loading={snapQ.isLoading} initialQ={sp.get('q') ?? ''} />}
-      {tab === 'plans' && <PlansTab plans={plansQ.data ?? []} targets={targetsQ.data ?? []} items={ovQ.data?.overview ?? []} loading={plansQ.isLoading} />}
+      {tab === 'backups' && <BackupsTab rows={snapQ.data} loading={snapQ.isLoading} initialQ={sp.get('q') ?? ''} targets={targetsQ.data ?? []} />}
+      {tab === 'plans' && <PlansTab plans={plansQ.data ?? []} targets={targetsQ.data ?? []} keys={keysQ.data ?? []} items={ovQ.data?.overview ?? []} loading={plansQ.isLoading} />}
       {tab === 'runs' && <RunsTab runs={runsQ.data ?? []} loading={runsQ.isLoading} onRetry={retryRun} />}
-      {tab === 'targets' && <TargetsTab targets={targetsQ.data ?? []} loading={targetsQ.isLoading} />}
+      {tab === 'targets' && <TargetsTab targets={targetsQ.data ?? []} keys={keysQ.data ?? []} loading={targetsQ.isLoading} />}
     </>
   );
 }
@@ -170,7 +172,7 @@ function OverviewTab({ data, loading, onSnapshots }: { data?: BackupOverview; lo
       <PageToolbar total={filtered.length} page={page} size={size} onPage={setPage} onSize={setSize} />
       <div className="card tbl-wrap">
         <table className="backup-table">
-          <colgroup><col style={{ width: '17%' }} /><col style={{ width: '10.5%' }} /><col style={{ width: '13%' }} /><col style={{ width: '14%' }} /><col style={{ width: '12%' }} /><col style={{ width: '7%' }} /><col style={{ width: '9%' }} /><col style={{ width: '17.5%' }} /></colgroup>
+          <colgroup><col style={{ width: '16%' }} /><col style={{ width: '10.5%' }} /><col style={{ width: '15%' }} /><col style={{ width: '14%' }} /><col style={{ width: '12%' }} /><col style={{ width: '7%' }} /><col style={{ width: '9%' }} /><col style={{ width: '16.5%' }} /></colgroup>
           <thead><tr><th>Name</th><th>Kind</th><th>Last backup</th><th>Plan</th><th>Target</th><th className="r">Size</th><th className="r">Backups</th><th /></tr></thead>
           <tbody>
             {loading && <tr><td colSpan={8} className="empty">Loading backup sources...</td></tr>}
@@ -200,13 +202,15 @@ function OverviewTab({ data, loading, onSnapshots }: { data?: BackupOverview; lo
   );
 }
 /* ---- Backups (snapshots) ---- */
-function BackupsTab({ rows, loading, initialQ }: { rows?: BackupSnapshotView[]; loading: boolean; initialQ: string }) {
+function BackupsTab({ rows, loading, initialQ, targets }: { rows?: BackupSnapshotView[]; loading: boolean; initialQ: string; targets: BackupTargetView[] }) {
   const qc = useQueryClient(); const toast = useToast(); const confirm = useConfirm();
   const [kind, setKind] = useState<'all' | 'stack' | 'container' | 'volume'>('all');
   const [q, setQ] = useState(initialQ);
   const [sort, setSort] = useState<'created' | 'contents' | 'size'>('created');
   const [size, setSize] = useListSize();
   const [busy, setBusy] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [restoring, setRestoring] = useState<BackupSnapshotView | null>(null);
   useEffect(() => { setQ(initialQ); }, [initialQ]);
   const list = (rows ?? []).filter(r => {
     if (kind !== 'all' && r.sourceKind !== kind) return false;
@@ -216,6 +220,11 @@ function BackupsTab({ rows, loading, initialQ }: { rows?: BackupSnapshotView[]; 
   const [page, setPage] = useUrlPage(list.length, size, `${kind}:${q}:${sort}`, !loading);
   const totalPages = Math.max(1, Math.ceil(list.length / size));
   const shown = list.slice((page - 1) * size, page * size);
+  const verify = async (r: BackupSnapshotView) => {
+    setBusy(r.id);
+    try { await api<{ ok: boolean; checksum: string }>(`/api/backups/snapshots/${encodeURIComponent(r.id)}/verify`, { method: 'POST' }); toast('Backup checksum verified'); }
+    catch (e) { toast((e as Error).message); } finally { setBusy(null); void qc.invalidateQueries({ queryKey: ['backups'] }); }
+  };
   const del = async (r: BackupSnapshotView) => {
     if (!(await confirm({ title: 'Delete backup', danger: true, ok: 'Delete', body: <>Delete the snapshot <b>{r.sourceName}</b> from <b>{r.targetName ?? 'its target'}</b> ({fmtBytes(r.sizeBytes)})? This cannot be undone.</> }))) return;
     setBusy(r.id);
@@ -233,11 +242,12 @@ function BackupsTab({ rows, loading, initialQ }: { rows?: BackupSnapshotView[]; 
         <select className="input" style={{ width: 'auto' }} value={sort} onChange={e => setSort(e.target.value as typeof sort)} aria-label="Sort backups">
           <option value="created">Sort: Created</option><option value="contents">Sort: Contents</option><option value="size">Sort: Size</option>
         </select>
+        <button className="btn primary" onClick={() => setImporting(true)} disabled={targets.length === 0}><Icon n="up" s={14} />Import</button>
       </div>
       <PageToolbar total={list.length} page={page} size={size} onPage={setPage} onSize={setSize} />
       <div className="card tbl-wrap">
         <table className="backup-table">
-          <colgroup><col style={{ width: '29%' }} /><col style={{ width: '16%' }} /><col style={{ width: '15%' }} /><col style={{ width: '8%' }} /><col style={{ width: '14%' }} /><col style={{ width: '18%' }} /></colgroup>
+          <colgroup><col style={{ width: '22%' }} /><col style={{ width: '14%' }} /><col style={{ width: '12%' }} /><col style={{ width: '8%' }} /><col style={{ width: '18%' }} /><col style={{ width: '26%' }} /></colgroup>
           <thead><tr><th>Contents</th><th>Created</th><th>Target</th><th className="r">Size</th><th>Status</th><th /></tr></thead>
           <tbody>
             {loading && <tr><td colSpan={6} className="empty">Loading backups...</td></tr>}
@@ -248,10 +258,21 @@ function BackupsTab({ rows, loading, initialQ }: { rows?: BackupSnapshotView[]; 
                 <td><div>{when(r.createdAt)}</div><div className="sub mono">{stamp(r.createdAt)}</div></td>
                 <td>{r.targetName ?? '—'} <span className="badge plain" style={{ marginLeft: 4 }}>{r.targetKind ?? 'target'}</span></td>
                 <td className="r mono" title={r.checksum ? `SHA-256 ${r.checksum}` : undefined}>{fmtBytes(r.sizeBytes)}</td>
-                <td><span className={`badge ${badgeClass(r.status)}`}>{readableStatus(r.status)}</span>{r.warnings.length > 0 && <div className="sub" title={r.warnings.join('\n')}>{r.warnings.length} warning{r.warnings.length === 1 ? '' : 's'}</div>}</td>
+                <td>
+                  <div><span className={`badge ${badgeClass(r.status)}`}>{readableStatus(r.status)}</span></div>
+                  <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+                    {r.origin === 'import' && <span className="badge gray">imported</span>}
+                    {r.keyName && <span className="badge plain" title={`Encrypted with ${r.keyName}`}><Icon n="lock" s={10} /></span>}
+                    {r.verifiedAt ? <span className="badge green" title="Checksum verified">Verified</span> : r.verifyError ? <span className="badge red" title={r.verifyError}>Verify failed</span> : null}
+                    {(r.retention ?? []).length > 0 && <span className="badge plain ret-badge" title="Retention buckets: Latest, Daily, Weekly, Monthly">{(r.retention ?? []).join(' ')}</span>}
+                  </div>
+                  {r.warnings.length > 0 && <div className="sub" title={r.warnings.join('\n')}>{r.warnings.length} warning{r.warnings.length === 1 ? '' : 's'}</div>}
+                </td>
                 <td className="r">
                   <div className="row-actions">
                     <a className="btn sm" href={`/api/backups/snapshots/${encodeURIComponent(r.id)}/download`} download title="Download backup archive"><Icon n="down" s={13} />Download</a>
+                    {(r.sourceKind === 'stack' || r.sourceKind === 'volume') && <button className="btn sm icon" onClick={() => setRestoring(r)} title="Restore this snapshot" aria-label={`Restore ${r.sourceName}`}><Icon n="up" s={13} /></button>}
+                    <button className="btn sm icon" disabled={busy === r.id} onClick={() => void verify(r)} aria-label={`Verify backup ${r.sourceName}`} title="Verify checksum"><Icon n="shield" s={13} /></button>
                     <button className="btn sm danger icon" disabled={busy === r.id} onClick={() => void del(r)} aria-label={`Delete backup ${r.sourceName}`}><Icon n="trash" s={13} /></button>
                   </div>
                 </td>
@@ -260,13 +281,15 @@ function BackupsTab({ rows, loading, initialQ }: { rows?: BackupSnapshotView[]; 
           </tbody>
         </table>
       </div>
+      {importing && <ImportModal targets={targets} onClose={() => setImporting(false)} />}
+      {restoring && <RestoreModal snapshot={restoring} onClose={() => setRestoring(null)} />}
       {totalPages > 1 && <div className="pager-bottom"><Pager page={page} pages={totalPages} onPage={setPage} /></div>}
     </>
   );
 }
 
 /* ---- Plans ---- */
-function PlansTab({ plans, targets, items, loading }: { plans: BackupPlanView[]; targets: BackupTargetView[]; items: BackupOverviewItem[]; loading: boolean }) {
+function PlansTab({ plans, targets, keys, items, loading }: { plans: BackupPlanView[]; targets: BackupTargetView[]; keys: BackupKeyView[]; items: BackupOverviewItem[]; loading: boolean }) {
   const qc = useQueryClient(); const toast = useToast(); const confirm = useConfirm();
   const [editing, setEditing] = useState<BackupPlanView | 'new' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -296,7 +319,7 @@ function PlansTab({ plans, targets, items, loading }: { plans: BackupPlanView[];
             {!loading && plans.length === 0 && <tr><td colSpan={6} className="empty">No backup plans yet. Create one to schedule backups.</td></tr>}
             {plans.map(p => (
               <tr key={p.id}>
-                <td><div className="name"><Icon n="clock" s={14} /> {p.name}</div><div className="sub">{p.targetName ?? 'target'} · {p.enabled ? 'enabled' : 'paused'}</div></td>
+                <td><div className="name"><Icon n="clock" s={14} /> {p.name}</div><div className="sub">{p.targetName ?? 'target'}{p.keyName ? ` · key ${p.keyName}` : ''} · {p.enabled ? 'enabled' : 'paused'}</div></td>
                 <td>{p.items.length === 0 ? <span className="faint">none</span> : p.items.map(i => i.name).join(', ')}<div className="sub">{p.items.length} item{p.items.length === 1 ? '' : 's'}</div></td>
                 <td>{scheduleText(p.schedule)}{p.nextRunAt && p.schedule.kind !== 'manual' && <div className="sub">next {new Date(p.nextRunAt).toLocaleString()}</div>}</td>
                 <td className="mono">{p.retentionLabel}</td>
@@ -313,17 +336,18 @@ function PlansTab({ plans, targets, items, loading }: { plans: BackupPlanView[];
           </tbody>
         </table>
       </div>
-      {editing && <PlanModal plan={editing === 'new' ? null : editing} targets={targets} items={items} onClose={() => setEditing(null)} />}
+      {editing && <PlanModal plan={editing === 'new' ? null : editing} targets={targets} keys={keys} items={items} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-function PlanModal({ plan, targets, items, onClose }: { plan: BackupPlanView | null; targets: BackupTargetView[]; items: BackupOverviewItem[]; onClose: () => void }) {
+function PlanModal({ plan, targets, keys, items, onClose }: { plan: BackupPlanView | null; targets: BackupTargetView[]; keys: BackupKeyView[]; items: BackupOverviewItem[]; onClose: () => void }) {
   const qc = useQueryClient(); const toast = useToast();
   const [name, setName] = useState(plan?.name ?? '');
   const [targetId, setTargetId] = useState(plan?.targetId ?? targets.find(t => t.isDefault)?.id ?? targets[0]?.id ?? '');
+  const [keyId, setKeyId] = useState(plan?.keyId ?? '');
   const [selected, setSelected] = useState<Set<string>>(() => new Set((plan?.items ?? []).map(srcKey)));
-  const [schedule, setSchedule] = useState<BackupScheduleView>(plan?.schedule ?? { kind: 'manual', hour: 2, minute: 0, weekday: 1, intervalHours: 6 });
+  const [schedule, setSchedule] = useState<BackupScheduleView>(plan?.schedule ?? { kind: 'manual', hour: 2, minute: 0, weekday: 1, intervalHours: 6, cron: '0 2 * * *' });
   const [retention, setRetention] = useState<BackupRetentionView>(plan?.retention ?? { latest: 3, daily: 7, weekly: 4, monthly: 6 });
   const opts = plan?.options;
   const [opt, setOpt] = useState({
@@ -344,7 +368,7 @@ function PlanModal({ plan, targets, items, onClose }: { plan: BackupPlanView | n
       if (bad.length) { toast(`Local target "${target.name}" only works for host ${target.hostName ?? target.hostId}`); return; }
     }
     const body = {
-      name: name.trim(), targetId, enabled,
+      name: name.trim(), targetId, keyId: keyId || null, enabled,
       items: items.filter(i => selected.has(i.key)).map(i => ({ kind: i.kind, hostId: i.hostId, name: i.name })),
       schedule, retention, options: { ...opt, binds: [], dbs: undefined },
     };
@@ -362,6 +386,7 @@ function PlanModal({ plan, targets, items, onClose }: { plan: BackupPlanView | n
       <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
         <div className="field" style={{ flex: '2 1 220px' }}><label htmlFor="bp-name">Plan name</label><input id="bp-name" className="input" placeholder="Nightly stacks" value={name} onChange={e => setName(e.target.value)} /></div>
         <div className="field" style={{ flex: '1 1 180px' }}><label htmlFor="bp-target">Target</label><select id="bp-target" className="input" value={targetId} onChange={e => setTargetId(e.target.value)}>{targets.length === 0 && <option value="">No targets yet</option>}{targets.map(t => <option key={t.id} value={t.id}>{t.name} ({t.kind})</option>)}</select></div>
+        <div className="field" style={{ flex: '1 1 160px' }}><label htmlFor="bp-key">Encryption</label><select id="bp-key" className="input" value={keyId} onChange={e => setKeyId(e.target.value)}><option value="">No encryption</option>{keys.map(k => <option key={k.id} value={k.id}>{k.name} · {k.fingerprint}</option>)}</select></div>
       </div>
       <div className="field">
         <label>Contents</label>
@@ -379,23 +404,27 @@ function PlanModal({ plan, targets, items, onClose }: { plan: BackupPlanView | n
         <div className="field" style={{ flex: '1 1 160px' }}>
           <label htmlFor="bp-sched">Schedule</label>
           <select id="bp-sched" className="input" value={schedule.kind} onChange={e => setSchedule({ ...schedule, kind: e.target.value as BackupScheduleView['kind'] })}>
-            <option value="manual">Manual</option><option value="hourly">Every N hours</option><option value="daily">Daily</option><option value="weekly">Weekly</option>
+            <option value="manual">Manual</option><option value="hourly">Every N hours</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="cron">Cron expression</option>
           </select>
         </div>
         {schedule.kind === 'hourly' && <div className="field" style={{ flex: '1 1 130px' }}><label htmlFor="bp-int">Every (hours)</label><input id="bp-int" className="input num" type="number" min={1} max={168} value={schedule.intervalHours ?? 6} onChange={e => setSchedule({ ...schedule, intervalHours: Number(e.target.value) })} /></div>}
-        {schedule.kind !== 'manual' && schedule.kind !== 'hourly' && <>
+        {schedule.kind === 'cron' && <div className="field" style={{ flex: '2 1 260px' }}><label htmlFor="bp-cron">Cron expression <span className="faint">(minute hour day month weekday)</span></label><input id="bp-cron" className="input mono" value={schedule.cron ?? ''} onChange={e => setSchedule({ ...schedule, cron: e.target.value })} placeholder="0 2 * * *" /><span className="sub">Five fields; lists, ranges and steps are supported.</span></div>}
+        {schedule.kind !== 'manual' && schedule.kind !== 'hourly' && schedule.kind !== 'cron' && <>
           {schedule.kind === 'weekly' && <div className="field" style={{ flex: '1 1 150px' }}><label htmlFor="bp-day">Day</label><select id="bp-day" className="input" value={schedule.weekday ?? 1} onChange={e => setSchedule({ ...schedule, weekday: Number(e.target.value) })}>{WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></div>}
           <div className="field" style={{ flex: '0 1 100px' }}><label htmlFor="bp-hour">Hour</label><input id="bp-hour" className="input num" type="number" min={0} max={23} value={schedule.hour ?? 2} onChange={e => setSchedule({ ...schedule, hour: Number(e.target.value) })} /></div>
           <div className="field" style={{ flex: '0 1 100px' }}><label htmlFor="bp-min">Minute</label><input id="bp-min" className="input num" type="number" min={0} max={59} value={schedule.minute ?? 0} onChange={e => setSchedule({ ...schedule, minute: Number(e.target.value) })} /></div>
         </>}
       </div>
-      <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        <div className="field" style={{ flex: '1 1 80px' }}><label htmlFor="bp-rl">Latest</label><input id="bp-rl" className="input num" type="number" min={0} max={100} value={retention.latest} onChange={e => setRetention({ ...retention, latest: Number(e.target.value) })} /></div>
-        <div className="field" style={{ flex: '1 1 80px' }}><label htmlFor="bp-rd">Daily</label><input id="bp-rd" className="input num" type="number" min={0} max={100} value={retention.daily} onChange={e => setRetention({ ...retention, daily: Number(e.target.value) })} /></div>
-        <div className="field" style={{ flex: '1 1 80px' }}><label htmlFor="bp-rw">Weekly</label><input id="bp-rw" className="input num" type="number" min={0} max={100} value={retention.weekly} onChange={e => setRetention({ ...retention, weekly: Number(e.target.value) })} /></div>
-        <div className="field" style={{ flex: '1 1 80px' }}><label htmlFor="bp-rm">Monthly</label><input id="bp-rm" className="input num" type="number" min={0} max={100} value={retention.monthly} onChange={e => setRetention({ ...retention, monthly: Number(e.target.value) })} /></div>
+      <div className="field">
+        <label>Retention</label>
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div className="field" style={{ flex: '1 1 80px', marginBottom: 0 }}><label htmlFor="bp-rl">Latest</label><input id="bp-rl" className="input num" type="number" min={0} max={100} value={retention.latest} onChange={e => setRetention({ ...retention, latest: Number(e.target.value) })} /></div>
+          <div className="field" style={{ flex: '1 1 80px', marginBottom: 0 }}><label htmlFor="bp-rd">Daily</label><input id="bp-rd" className="input num" type="number" min={0} max={100} value={retention.daily} onChange={e => setRetention({ ...retention, daily: Number(e.target.value) })} /></div>
+          <div className="field" style={{ flex: '1 1 80px', marginBottom: 0 }}><label htmlFor="bp-rw">Weekly</label><input id="bp-rw" className="input num" type="number" min={0} max={100} value={retention.weekly} onChange={e => setRetention({ ...retention, weekly: Number(e.target.value) })} /></div>
+          <div className="field" style={{ flex: '1 1 80px', marginBottom: 0 }}><label htmlFor="bp-rm">Monthly</label><input id="bp-rm" className="input num" type="number" min={0} max={100} value={retention.monthly} onChange={e => setRetention({ ...retention, monthly: Number(e.target.value) })} /></div>
+        </div>
+        <span className="sub" style={{ marginTop: 6 }}>Retention: {retention.latest}L {retention.daily}D {retention.weekly}W {retention.monthly}M — newest N snapshots, then one per day/week/month up to each count.</span>
       </div>
-      <div className="sub" style={{ marginTop: -6, marginBottom: 10 }}>Retention: {retention.latest}L {retention.daily}D {retention.weekly}W {retention.monthly}M — newest N snapshots, then one per day/week/month up to each count.</div>
       <div className="field">
         <label>What plans include</label>
         <div className="backup-options">
@@ -461,10 +490,11 @@ function FragmentRow({ r, open, onToggle, onRetry }: { r: BackupRunView; open: b
 }
 
 /* ---- Targets ---- */
-function TargetsTab({ targets, loading }: { targets: BackupTargetView[]; loading: boolean }) {
+function TargetsTab({ targets, keys, loading }: { targets: BackupTargetView[]; keys: BackupKeyView[]; loading: boolean }) {
   const qc = useQueryClient(); const toast = useToast(); const confirm = useConfirm();
   const [editing, setEditing] = useState<BackupTargetView | 'new' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [keyName, setKeyName] = useState('');
   const test = async (t: BackupTargetView) => {
     setBusy(t.id);
     try { const r = await api<{ ok: boolean; detail: string }>(`/api/backups/targets/${encodeURIComponent(t.id)}/test`, { method: 'POST' }); toast(`Reachable: ${r.detail}`); }
@@ -475,23 +505,33 @@ function TargetsTab({ targets, loading }: { targets: BackupTargetView[]; loading
     try { await api(`/api/backups/targets/${encodeURIComponent(t.id)}`, { method: 'DELETE' }); toast('Target deleted'); void qc.invalidateQueries({ queryKey: ['backups'] }); }
     catch (e) { toast((e as Error).message); }
   };
+  const createKey = async () => {
+    if (!keyName.trim()) { toast('Key name is required'); return; }
+    try { await api('/api/backups/keys', { method: 'POST', body: { name: keyName } }); toast('Backup key created'); setKeyName(''); void qc.invalidateQueries({ queryKey: ['backups'] }); }
+    catch (e) { toast((e as Error).message); }
+  };
+  const removeKey = async (k: BackupKeyView) => {
+    if (!(await confirm({ title: 'Delete backup key', danger: true, ok: 'Delete', body: <>Delete <b>{k.name}</b>? It cannot be deleted while plans or snapshots use it.</> }))) return;
+    try { await api(`/api/backups/keys/${encodeURIComponent(k.id)}`, { method: 'DELETE' }); toast('Backup key deleted'); void qc.invalidateQueries({ queryKey: ['backups'] }); }
+    catch (e) { toast((e as Error).message); }
+  };
   return (
     <>
       <div className="backup-toolbar">
-        <span className="sub">Where snapshots are stored. Local folders live on an SSH host; SFTP uses SSH key or password; SMB/NAS uses the app image's smbclient.</span>
+        <span className="sub">Where snapshots are stored. Local folders live on an SSH host; SFTP uses SSH key or password; SMB/NAS uses the app image's smbclient; S3-compatible storage uses SigV4.</span>
         <div className="spacer" />
         <button className="btn primary" onClick={() => setEditing('new')}><Icon n="plus" s={14} />Add target</button>
       </div>
       <div className="card tbl-wrap">
         <table className="backup-table">
-          <colgroup><col style={{ width: '26%' }} /><col style={{ width: '9%' }} /><col style={{ width: '33%' }} /><col style={{ width: '15%' }} /><col style={{ width: '17%' }} /></colgroup>
+          <colgroup><col style={{ width: '24%' }} /><col style={{ width: '9%' }} /><col style={{ width: '30%' }} /><col style={{ width: '15%' }} /><col style={{ width: '22%' }} /></colgroup>
           <thead><tr><th>Name</th><th>Type</th><th>Location</th><th>Last test</th><th /></tr></thead>
           <tbody>
             {loading && <tr><td colSpan={5} className="empty">Loading targets...</td></tr>}
             {!loading && targets.length === 0 && <tr><td colSpan={5} className="empty">No backup targets yet. Add a local folder, an SFTP server or an SMB share.</td></tr>}
             {targets.map(t => (
               <tr key={t.id}>
-                <td><div className="name">{t.name} {t.isDefault && <span className="badge plain">default</span>}</div><div className="sub">{t.kind === 'local' ? 'Local folder' : t.kind === 'sftp' ? 'SFTP over SSH' : 'SMB / NAS'}</div></td>
+                <td><div className="name">{t.name} {t.isDefault && <span className="badge plain">default</span>}</div><div className="sub">{t.kind === 'local' ? 'Local folder' : t.kind === 'sftp' ? 'SFTP over SSH' : t.kind === 's3' ? 'S3-compatible' : 'SMB / NAS'}</div></td>
                 <td><span className="badge plain">{t.kind.toUpperCase()}</span></td>
                 <td className="mono" style={{ overflowWrap: 'anywhere' }}>{t.location}</td>
                 <td>{t.lastTestOk == null ? <span className="badge gray">Not tested</span> : t.lastTestOk ? <span className="badge green">Reachable</span> : <span className="badge red" title={t.lastTestError ?? undefined}>Failed</span>}<div className="sub">{t.lastTestAt ? when(t.lastTestAt) : ''}</div>{t.lastTestError && <div className="sub">{t.lastTestError}</div>}</td>
@@ -507,6 +547,25 @@ function TargetsTab({ targets, loading }: { targets: BackupTargetView[]; loading
           </tbody>
         </table>
       </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <div className="card-h"><h2>Backup keys</h2><span className="sub">Optional AES-256-GCM encryption at rest; fingerprints are shown, key material is never returned.</span></div>
+        <div className="card-b">
+          <div className="row" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
+            <input className="input" style={{ flex: '1 1 220px' }} placeholder="New key name" aria-label="New backup key name" value={keyName} onChange={e => setKeyName(e.target.value)} />
+            <button className="btn primary" onClick={() => void createKey()}><Icon n="plus" s={13} />New key</button>
+          </div>
+          {keys.length === 0 ? <div className="sub">No encryption keys yet. Backups are stored unencrypted.</div> : keys.map(k => (
+            <div key={k.id} className="row" style={{ gap: 10, padding: '7px 0', borderTop: '1px solid var(--border)' }}>
+              <Icon n="lock" s={14} />
+              <span className="mono">{k.name}</span>
+              <span className="sub mono">{k.fingerprint}</span>
+              <span className="spacer" />
+              <span className="sub">{k.plans} plan{k.plans === 1 ? '' : 's'} · {k.snapshots} snapshot{k.snapshots === 1 ? '' : 's'}</span>
+              <button className="btn sm danger icon" onClick={() => void removeKey(k)} aria-label={`Delete key ${k.name}`}><Icon n="trash" s={13} /></button>
+            </div>
+          ))}
+        </div>
+      </div>
       {editing && <TargetModal target={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
   );
@@ -517,7 +576,7 @@ function TargetModal({ target, onClose }: { target: BackupTargetView | null; onC
   const st = useAppState();
   const hosts = (st.data?.hosts ?? []).filter((h: Host) => h.connType !== 'kubeconfig' && h.orchestrator === 'docker');
   const pubQ = useQuery({ queryKey: ['ssh-pubkey'], queryFn: () => api<{ publicKey: string | null }>('/api/ssh/publickey') });
-  const [kind, setKind] = useState<'local' | 'sftp' | 'smb'>(target?.kind ?? 'local');
+  const [kind, setKind] = useState<'local' | 'sftp' | 'smb' | 's3'>(target?.kind ?? 'local');
   const [name, setName] = useState(target?.name ?? '');
   const [isDefault, setIsDefault] = useState(target?.isDefault ?? false);
   const [hostId, setHostId] = useState(target?.hostId ?? hosts[0]?.id ?? '');
@@ -531,6 +590,14 @@ function TargetModal({ target, onClose }: { target: BackupTargetView | null; onC
   const [share, setShare] = useState(target?.share ?? '');
   const [subfolder, setSubfolder] = useState(target?.subfolder ?? '');
   const [domain, setDomain] = useState(target?.domain ?? '');
+  const [endpoint, setEndpoint] = useState(target?.endpoint ?? '');
+  const [region, setRegion] = useState(target?.region ?? 'us-east-1');
+  const [bucket, setBucket] = useState(target?.bucket ?? '');
+  const [prefix, setPrefix] = useState(target?.prefix ?? '');
+  const [accessKeyId, setAccessKeyId] = useState(target?.accessKeyId ?? '');
+  const [secretAccessKey, setSecretAccessKey] = useState('');
+  const [sessionToken, setSessionToken] = useState('');
+  const [pathStyle, setPathStyle] = useState(target?.pathStyle !== false);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!hostId && hosts[0]) setHostId(hosts[0].id); }, [hosts, hostId]);
   const save = async () => {
@@ -538,6 +605,7 @@ function TargetModal({ target, onClose }: { target: BackupTargetView | null; onC
     const body: Record<string, unknown> = { name: name.trim(), kind, isDefault };
     if (kind === 'local') { body.hostId = hostId; body.path = pathValue; }
     else if (kind === 'sftp') { body.host = host.trim(); body.port = Number(port); body.username = username.trim(); body.authMethod = authMethod; body.path = pathValue; body.password = password; }
+    else if (kind === 's3') { body.endpoint = endpoint.trim(); body.region = region.trim(); body.bucket = bucket.trim(); body.prefix = prefix.trim(); body.accessKeyId = accessKeyId.trim(); body.secretAccessKey = secretAccessKey; body.sessionToken = sessionToken; body.pathStyle = pathStyle; }
     else { body.server = server.trim(); body.share = share.trim(); body.subfolder = subfolder.trim(); body.username = username.trim(); body.domain = domain.trim(); body.password = password; }
     setBusy(true);
     try {
@@ -553,7 +621,7 @@ function TargetModal({ target, onClose }: { target: BackupTargetView | null; onC
     <Modal medium title={target ? `Edit target: ${target.name}` : 'Add backup target'} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving...' : target ? 'Save changes' : 'Add target'}</button></>}>
       <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
         <div className="field" style={{ flex: '2 1 200px' }}><label htmlFor="bt-name">Target name</label><input id="bt-name" className="input" placeholder="NAS backups" value={name} onChange={e => setName(e.target.value)} /></div>
-        <div className="field" style={{ flex: '1 1 160px' }}><label htmlFor="bt-kind">Type</label><select id="bt-kind" className="input" disabled={!!target} value={kind} onChange={e => setKind(e.target.value as typeof kind)}><option value="local">Local folder</option><option value="sftp">SFTP over SSH</option><option value="smb">SMB / NAS</option></select></div>
+        <div className="field" style={{ flex: '1 1 160px' }}><label htmlFor="bt-kind">Type</label><select id="bt-kind" className="input" disabled={!!target} value={kind} onChange={e => setKind(e.target.value as typeof kind)}><option value="local">Local folder</option><option value="sftp">SFTP over SSH</option><option value="smb">SMB / NAS</option><option value="s3">S3-compatible</option></select></div>
       </div>
       {kind === 'local' && <>
         <div className="field"><label htmlFor="bt-host">SSH host</label><select id="bt-host" className="input" value={hostId} onChange={e => setHostId(e.target.value)}>{hosts.length === 0 && <option value="">No Docker hosts yet</option>}{hosts.map(h => <option key={h.id} value={h.id}>{h.name} ({h.address})</option>)}</select><span className="sub">The folder is on this host, like the directory selected when you add a stack.</span></div>
@@ -585,7 +653,88 @@ function TargetModal({ target, onClose }: { target: BackupTargetView | null; onC
         </div>
         <div className="sub" style={{ marginTop: -4, marginBottom: 10 }}>Credentials are encrypted in the app database. Uploads use the smbclient package in the Container Manager image and a mode-600 temporary auth file; the password is never logged.</div>
       </>}
+      {kind === 's3' && <>
+        <div className="field"><label htmlFor="bt-s3-endpoint">Endpoint URL</label><input id="bt-s3-endpoint" className="input mono" placeholder="https://s3.us-east-1.amazonaws.com" value={endpoint} onChange={e => setEndpoint(e.target.value)} /><span className="sub">S3-compatible endpoint. Link-local and loopback addresses are refused.</span></div>
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div className="field" style={{ flex: '1 1 140px' }}><label htmlFor="bt-s3-region">Region</label><input id="bt-s3-region" className="input mono" value={region} onChange={e => setRegion(e.target.value)} /></div>
+          <div className="field" style={{ flex: '1 1 180px' }}><label htmlFor="bt-s3-bucket">Bucket</label><input id="bt-s3-bucket" className="input mono" value={bucket} onChange={e => setBucket(e.target.value)} /></div>
+          <div className="field" style={{ flex: '1 1 160px' }}><label htmlFor="bt-s3-prefix">Prefix <span className="faint">(optional)</span></label><input id="bt-s3-prefix" className="input mono" value={prefix} onChange={e => setPrefix(e.target.value)} /></div>
+        </div>
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div className="field" style={{ flex: '1 1 160px' }}><label htmlFor="bt-s3-ak">Access key id</label><input id="bt-s3-ak" className="input mono" value={accessKeyId} onChange={e => setAccessKeyId(e.target.value)} /></div>
+          <div className="field" style={{ flex: '1 1 200px' }}><label htmlFor="bt-s3-sk">Secret access key {target?.hasSecret && <span className="faint">(blank keeps saved)</span>}</label><input id="bt-s3-sk" className="input" type="password" autoComplete="off" value={secretAccessKey} onChange={e => setSecretAccessKey(e.target.value)} /></div>
+        </div>
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div className="field" style={{ flex: '1 1 200px' }}><label htmlFor="bt-s3-token">Session token <span className="faint">(optional)</span></label><input id="bt-s3-token" className="input" type="password" autoComplete="off" value={sessionToken} onChange={e => setSessionToken(e.target.value)} /></div>
+          <label className="row" style={{ gap: 8, alignSelf: 'center', marginTop: 8 }}><input type="checkbox" checked={pathStyle} onChange={e => setPathStyle(e.target.checked)} /><span>Path-style addressing (default for most S3-compatible servers)</span></label>
+        </div>
+      </>}
       <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={isDefault} onChange={e => setIsDefault(e.target.checked)} /><span>Default target for new backups</span></label>
+    </Modal>
+  );
+}
+
+/* ---- Import / restore ---- */
+function ImportModal({ targets, onClose }: { targets: BackupTargetView[]; onClose: () => void }) {
+  const qc = useQueryClient(); const toast = useToast();
+  const [targetId, setTargetId] = useState(targets.find(t => t.isDefault)?.id ?? targets[0]?.id ?? '');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const start = async () => {
+    if (!file || !targetId) { toast('Pick a target and a snapshot archive'); return; }
+    setBusy(true); setProgress(0);
+    try {
+      const begin = await api<{ importId: string; chunkSize: number }>('/api/backups/import', { method: 'POST', body: { filename: file.name, targetId } });
+      const chunkSize = Math.min(begin.chunkSize || 4 * 1024 * 1024, 4 * 1024 * 1024);
+      let offset = 0;
+      while (offset < file.size) {
+        const blob = file.slice(offset, offset + chunkSize);
+        await apiUpload(`/api/backups/import/${encodeURIComponent(begin.importId)}?offset=${offset}`, blob, 'application/octet-stream', 'PUT');
+        offset += blob.size;
+        setProgress(Math.round((offset / file.size) * 100));
+      }
+      await api(`/api/backups/import/${encodeURIComponent(begin.importId)}/finish`, { method: 'POST', body: {} });
+      toast('Snapshot imported');
+      void qc.invalidateQueries({ queryKey: ['backups'] });
+      onClose();
+    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal medium title="Import a snapshot" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !file || !targetId} onClick={() => void start()}>{busy ? `Uploading ${progress}%...` : 'Import'}</button></>}>
+      <div className="sub" style={{ marginBottom: 10 }}>Import a Container Manager <span className="mono">.tar.gz</span> snapshot archive. Its manifest is validated, the archive is uploaded to the selected target and a snapshot record is created.</div>
+      <div className="field"><label>Snapshot archive</label><input className="input" type="file" accept=".tar.gz,.tgz,application/gzip" onChange={e => setFile(e.target.files?.[0] ?? null)} /><span className="sub">{file ? `${file.name} · ${fmtBytes(file.size)}` : 'Choose the archive downloaded from a target or another installation.'}</span></div>
+      <div className="field"><label htmlFor="bi-target">Destination target</label><select id="bi-target" className="input" value={targetId} onChange={e => setTargetId(e.target.value)}>{targets.map(t => <option key={t.id} value={t.id}>{t.name} ({t.kind})</option>)}</select></div>
+      {busy && <div className="sub">Uploading chunk {progress}% — keep this dialog open.</div>}
+    </Modal>
+  );
+}
+
+function RestoreModal({ snapshot, onClose }: { snapshot: BackupSnapshotView; onClose: () => void }) {
+  const qc = useQueryClient(); const toast = useToast();
+  const st = useAppState();
+  const hosts = (st.data?.hosts ?? []).filter(h => h.orchestrator === 'docker' && h.connType === 'ssh');
+  const [hostId, setHostId] = useState(hosts.find(h => h.id === snapshot.hostId)?.id ?? hosts[0]?.id ?? '');
+  const [dir, setDir] = useState(snapshot.sourceKind === 'stack' ? (snapshot.manifest.stackFolder ?? `~/container-manager-stacks/${snapshot.sourceName}`) : '');
+  const [replace, setReplace] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    if (!hostId) { toast('Pick a destination Docker host'); return; }
+    setBusy(true);
+    try {
+      const r = await api<{ jobId: string }>(`/api/backups/snapshots/${encodeURIComponent(snapshot.id)}/restore`, { method: 'POST', body: { hostId, dir: snapshot.sourceKind === 'stack' ? dir : undefined, replace } });
+      toast('Restore started'); showJob(r.jobId); void qc.invalidateQueries({ queryKey: ['backups'] });
+      onClose();
+    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal medium title={`Restore ${snapshot.sourceName}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !hostId} onClick={() => void start()}>{busy ? 'Starting...' : <><Icon n="up" s={13} />Start restore</>}</button></>}>
+      <div className="backup-source-head"><div><Icon n={srcIcon(snapshot.sourceKind)} s={16} /> <b>{snapshot.sourceName}</b> <span className="sub">{srcLabel(snapshot.sourceKind)} · from {snapshot.hostName}</span></div><span className="sub">{fmtBytes(snapshot.sizeBytes)} · {when(snapshot.createdAt)}</span></div>
+      <div className="banner"><strong>Restore writes to the destination host.</strong> {snapshot.sourceKind === 'stack' ? 'The stack folder, selected volumes/binds and database dumps are restored, then the stack is started.' : 'The named volume archive is restored; database dumps in the snapshot are not applied automatically for a volume-only restore.'} Back up the destination first if it contains data you care about.</div>
+      <div className="field"><label htmlFor="br-host">Destination Docker host</label><select id="br-host" className="input" value={hostId} onChange={e => setHostId(e.target.value)}>{hosts.length === 0 && <option value="">No Docker SSH hosts available</option>}{hosts.map(h => <option key={h.id} value={h.id}>{h.name} ({h.address})</option>)}</select></div>
+      {snapshot.sourceKind === 'stack' && <div className="field"><label htmlFor="br-dir">Stack folder on the destination</label><input id="br-dir" className="input mono" value={dir} onChange={e => setDir(e.target.value)} /><span className="sub">Absolute or ~/… path. Defaults to the original folder on the same host, otherwise <span className="mono">~/container-manager-stacks/{snapshot.sourceName}</span>.</span></div>}
+      <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} style={{ marginTop: 3 }} /><span><b>Replace existing files, volumes and bind mounts.</b><div className="sub">Without this, an existing stack folder or named volume makes the restore stop before writing anything.</div></span></label>
+      <div className="sub" style={{ marginTop: 8 }}>Container snapshots cannot be restored automatically (they have no Compose file); download and restore their archive manually.</div>
     </Modal>
   );
 }
@@ -595,6 +744,7 @@ function BackupDialog({ source, onClose }: { source: BackupSourceRef; onClose: (
   const qc = useQueryClient(); const toast = useToast();
   const key = srcKey(source);
   const q = useQuery({ queryKey: ['backups', 'inspect', key], queryFn: () => api<BackupInspection>(`/api/backups/inspect?hostId=${encodeURIComponent(source.hostId)}&kind=${encodeURIComponent(source.kind)}&name=${encodeURIComponent(source.name)}`) });
+  const keysQ = useQuery({ queryKey: ['backups', 'keys'], queryFn: () => api<BackupKeyView[]>('/api/backups/keys') });
   const data = q.data;
   const initKey = useRef<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -605,6 +755,7 @@ function BackupDialog({ source, onClose }: { source: BackupSourceRef; onClose: (
   const [pause, setPause] = useState(true);
   const [pauseOthers, setPauseOthers] = useState(false);
   const [targetId, setTargetId] = useState('');
+  const [keyId, setKeyId] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!data || initKey.current === key) return;
@@ -615,6 +766,7 @@ function BackupDialog({ source, onClose }: { source: BackupSourceRef; onClose: (
     setDbServices(new Set(data.databases.filter(d => d.supported).map(d => d.service)));
     setDbRaw(true); setPause(true); setPauseOthers(false);
     setTargetId(data.defaultTargetId ?? data.targets[0]?.id ?? '');
+    setKeyId('');
   }, [data, key]);
   const volumeToggle = (k: string) => setSelected(prev => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const dbToggle = (service: string) => setDbServices(prev => { const n = new Set(prev); if (n.has(service)) n.delete(service); else n.add(service); return n; });
@@ -625,7 +777,7 @@ function BackupDialog({ source, onClose }: { source: BackupSourceRef; onClose: (
     if (!hasSomething) { toast('Select at least one item to back up'); return; }
     const volumeKeys = [...selected];
     const body = {
-      kind: source.kind, hostId: source.hostId, name: source.name, targetId,
+      kind: source.kind, hostId: source.hostId, name: source.name, targetId, keyId: keyId || null,
       options: {
         volumes: true, anonymous: true, volumeKeys, binds: [], stackFolder: stackFolder && !!data.stackFolder?.usable,
         config, dbDumps: dbServices.size > 0, dbRaw, dbs: [...dbServices], pause, pauseOthers,
@@ -699,7 +851,8 @@ function BackupDialog({ source, onClose }: { source: BackupSourceRef; onClose: (
               </select>
               <span className="sub">{target ? target.location : 'A backup needs a destination target.'}</span>
             </div>
-            <div className="field" style={{ flex: '1 1 160px' }}><label>Retention</label><span className="sub">Manual snapshots keep the last 5 per source. A complete snapshot includes the compose files, volumes, config and dumps.</span></div>
+            <div className="field" style={{ flex: '1 1 160px' }}><label htmlFor="bd-key">Encryption</label><select id="bd-key" className="input" value={keyId} onChange={e => setKeyId(e.target.value)}><option value="">No encryption</option>{(keysQ.data ?? []).map(k => <option key={k.id} value={k.id}>{k.name} · {k.fingerprint}</option>)}</select><span className="sub">Encrypted archives are downloaded decrypted through the app.</span></div>
+            <div className="field" style={{ flex: '1 1 200px' }}><label>Retention</label><span className="sub">Manual snapshots keep the last 5 per source. A complete snapshot includes the compose files, volumes, config and dumps.</span></div>
           </div>
           {data.targets.length === 0 && <div className="banner">Add a backup target first (Local folder, SFTP or SMB/NAS) in the Backups &gt; Targets tab.</div>}
         </>

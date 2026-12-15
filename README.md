@@ -46,6 +46,10 @@ installed on the hosts it manages. It only needs SSH access to them.
 
 <img src="docs/audit-light.png" alt="Audit log filtered by category" width="922" height="481" loading="lazy">
 
+<img src="docs/backups-light.png" alt="Backups page with snapshot history, status, encryption, verification and retention badges" width="922" height="490" loading="lazy">
+
+<img src="docs/backups-targets-light.png" alt="Backup targets and encryption keys: local folder, SFTP, SMB and S3-compatible storage" width="922" height="620" loading="lazy">
+
 <img src="docs/overview-dark.png" alt="Overview page, dark theme" width="922" height="490" loading="lazy">
 
 </details>
@@ -157,8 +161,10 @@ audit trail. The full detail for each of these is one click away in [Documentati
 
 - **Backup centre**: portable snapshots of stacks, containers and named volumes (compose folder, volumes,
   container config, database dumps) with a manual restore outline, scheduled plans (`Daily`, `Weekly`,
-  `Every N hours`) and retention (`3L 7D 4W 6M` for plans, 5 manual per source), run history, and local
-  folder, SFTP and SMB/NAS targets ([backups](docs/backups.md)).
+  `Every N hours` or cron) and retention (`3L 7D 4W 6M` for plans, 5 manual per source), run history,
+  optional AES-256-GCM encryption keys, local folder/SFTP/SMB/NAS/S3-compatible targets, chunked archive
+  import, checksum verification, retention badges and automatic stack/volume restore
+  ([backups](docs/backups.md)).
 - Per-mount **volume backups** archived to the host and downloadable from the container panel, plus
   **database backup and restore** with automatic daily copies ([data](docs/data.md)).
 - **Ports map** across the fleet with conflict detection and a free-port finder, and **Docker networks**
