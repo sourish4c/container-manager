@@ -68,7 +68,13 @@ function Shell() {
   const page = loc.pathname.split('/')[1] || 'overview';
   const sub = loc.pathname.split('/')[2];
   const toggle = () => { const n = theme === 'dark' ? 'light' : 'dark'; setTheme(n); document.documentElement.setAttribute('data-theme', n); try { localStorage.setItem('cm-theme', n); } catch { /* ignore */ } };
-  const logout = async () => { await api('/api/logout', { method: 'POST' }).catch(() => undefined); qc.clear(); qc.setQueryData(['session'], { authenticated: false }); };
+  const logout = async () => {
+    await api('/api/logout', { method: 'POST' }).catch(() => undefined);
+    // Keep the session query alive: clearing the cache first detaches the observer App is subscribed to, so
+    // setting ['session'] afterwards creates a new entry and the login screen never renders until a reload.
+    qc.setQueryData(['session'], { authenticated: false });
+    qc.removeQueries({ predicate: q => q.queryKey[0] !== 'session' });
+  };
   useEffect(() => { setTip(null); }, [loc.pathname]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement?.tagName ?? ''))) { e.preventDefault(); document.getElementById('q')?.focus(); } };
