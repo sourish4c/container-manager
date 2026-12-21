@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.31.0
+
+- **Container role tag suggestions.** The container tag editor now suggests a role tag from the
+  container name, image and compose service — `db`, `cache`, `proxy`, `media`, `monitoring`, `auth`,
+  `storage`, `network`, `worker` or `app`. **Apply suggested tags** merges the suggestion with the
+  existing tags and saves through `PUT /api/tags` in one step; clicking a suggestion still adds it to
+  the input for manual editing. Suggestions are never applied automatically.
+- Docs updated (`docs/tags.md` and README); no API shape changes.
+
 ## 0.30.1
 
 - **Wider detail panel and dialogs.** The container detail side panel now uses 720 px (previously 520 px)
