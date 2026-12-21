@@ -178,7 +178,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
 |---|---|
 | [Deploying](DEPLOY.md) | Step by step: prerequisites, install, first host, verification, upgrade, rollback, troubleshooting |
 | [Hosts](docs/hosts.md) | Adding a machine without Docker, editing a host, resetting its key, cleaning up junk |
-| [Tags](docs/tags.md) | Tagging hosts, stacks, containers and workloads, and filtering by tag |
+| [Tags](docs/tags.md) | Tagging hosts, stacks, containers, workloads and backups, role suggestions, and filtering by tag |
 | [Stacks and containers](docs/containers-and-stacks.md) | Compose editor and history, new stacks, single containers, notes |
 | [Backups](docs/backups.md) | Portable stack, container and volume snapshots, database dumps, restore outline, plans, retention, runs, local/SFTP/SMB targets |
 | [Image updates](docs/updates.md) | How update checks work, what the badges mean, what the update buttons do |

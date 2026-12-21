@@ -209,6 +209,15 @@ export function HelpApiPage() {
 
                 <div>
                   <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="tag" s={15} /> Tags & Filtering
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Tag hosts, stacks, containers, Kubernetes workloads and backups, and filter each page by tag (kept in the URL). Containers get role suggestions such as <code>db</code>, <code>app</code> or <code>proxy</code>, with one-click <b>Apply suggested tags</b> saved through the API. Hosts/clusters keep their own tag filter.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Icon n="bell" s={15} /> Alerts & Maintenance Mutes
                   </b>
                   <p className="sub" style={{ margin: '4px 0 0' }}>
@@ -499,7 +508,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/backups/overview, /api/backups/inspect, /api/backups/snapshots, /api/backups/plans, /api/backups/runs, /api/backups/targets</td>
-                    <td>Backup centre: inventory, source inspection, snapshots, plans, runs and storage targets (target credentials are never returned)</td>
+                    <td>Backup centre: inventory, source inspection, snapshots, plans, runs and storage targets with tags (target credentials are never returned)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
