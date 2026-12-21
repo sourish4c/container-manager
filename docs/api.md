@@ -31,7 +31,7 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `GET /api/backups/overview` | Backup inventory: stacks, standalone containers and named volumes with last backup, plan, target, size and protection state |
 | `GET /api/backups/inspect` | Inspect a backup source (`?hostId=&kind=&name=`): containers, volumes, bind mounts, stack folder, detected database engines and compatible targets |
 | `POST /api/backups/run` | Start a stack, container or volume snapshot as a job (`{kind, hostId, name, targetId, options}`; session-only) |
-| `GET /api/backups/snapshots` | List snapshots, newest first (`?hostId=&kind=&name=&targetId=&planId=&q=&limit=`) |
+| `GET /api/backups/snapshots` | List snapshots (with tags), newest first (`?hostId=&kind=&name=&targetId=&planId=&q=&limit=`) |
 | `POST /api/backups/snapshots/:id/verify` | Download the archive (decrypting it when needed), compare its SHA-256 and record the verification (session-only) |
 | `POST /api/backups/snapshots/:id/restore` | Restore a stack or volume snapshot to a Docker host (`{hostId, dir, replace}`; session-only) |
 | `POST /api/backups/import` | Start a chunked upload of a snapshot archive (`{filename, targetId}` → `{importId, chunkSize}`; session-only) |
@@ -42,14 +42,14 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `DELETE /api/backups/keys/:id` | Delete a backup key when no plan or snapshot uses it (session-only) |
 | `GET /api/backups/snapshots/:id/download` | Download a snapshot archive through the app (session-only) |
 | `DELETE /api/backups/snapshots/:id` | Delete a snapshot from its target and its record (session-only) |
-| `GET /api/backups/plans` | List backup plans and their schedules, retention and last run |
+| `GET /api/backups/plans` | List backup plans (with tags) and their schedules, retention and last run |
 | `POST /api/backups/plans` | Create a backup plan (session-only) |
 | `PUT /api/backups/plans/:id` | Edit a backup plan (session-only) |
 | `DELETE /api/backups/plans/:id` | Delete a backup plan (session-only) |
 | `POST /api/backups/plans/:id/run` | Run a backup plan now (session-only) |
 | `GET /api/backups/runs` | Backup run history, newest first |
 | `GET /api/backups/runs/:id` | One backup run with log, warnings and error |
-| `GET /api/backups/targets` | List backup targets (local folder, SFTP, SMB/NAS; secrets are never returned) |
+| `GET /api/backups/targets` | List backup targets (with tags; secrets are never returned) |
 | `POST /api/backups/targets` | Add a backup target (session-only) |
 | `PUT /api/backups/targets/:id` | Edit a backup target (session-only; a blank password keeps the saved one) |
 | `DELETE /api/backups/targets/:id` | Delete a backup target (session-only; refused while plans or snapshots use it) |
@@ -65,7 +65,7 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `POST /api/hosts/:hostId/containers`, `/containers/check` | Create a single container as a job (one-service compose project), or check its name, image, ports and folder writability first |
 | `POST /api/hosts/:hostId/images`, `/images/check` | Build an image from a Dockerfile (clone or pull the code, then `docker build`, optionally run it), or check git, the directory and folder writability first |
 | `GET/POST /api/notes`, `GET/PUT/DELETE /api/notes/:id` | Notes (`?scope=&targetId=&q=`) |
-| `PUT /api/tags` | Set tags for a stack, container or workload (`{"kind": "stack"|"container"|"workload", "id": "...", "tags": [...]}`; session-only) |
+| `PUT /api/tags` | Set tags for a stack, container, workload, backup plan, backup target or backup snapshot (`{"kind": "stack"|"container"|"workload"|"backup_plan"|"backup_target"|"backup_snapshot", "id": "...", "tags": [...]}`; session-only) |
 | `GET /api/stacks/:hostId/:name/compose/history`, `/history/:versionId` | Saved compose versions |
 | `GET /api/containers/:id/logs`, `/logs/stream`, `/history?range=&step=`, `/inspect` | Logs, live logs (SSE), 7-day CPU and memory, redacted config |
 | `GET /api/incidents`, `POST /api/incidents/:id/resolve` | Incidents |

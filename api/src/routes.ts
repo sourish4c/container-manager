@@ -16,7 +16,7 @@ import { loadDigest, saveDigest, sendDigest } from './digest.js';
 import { RANGES, STEPS, type History } from './history.js';
 import { addMute, isMuted, listMutes, removeMute, type MuteScope } from './mutes.js';
 import { checkNote, createNote, deleteNote, deleteNotesForHost, getNote, listNotes, markOrphans, updateNote } from './notes.js';
-import { deleteEntityTagsForHost, ENTITY_TAG_KINDS, entityTagTarget, setEntityTags, tagsByKind, validEntityTagId, type EntityTagKind } from './entity-tags.js';
+import { deleteEntityTag, deleteEntityTagsForHost, ENTITY_TAG_KINDS, entityTagTarget, setEntityTags, tagsByKind, validEntityTagId, type EntityTagKind } from './entity-tags.js';
 import { normalizeRegistry, normalizeScope, RegistryError, testCreds } from './registry.js';
 import type { DB } from './db.js';
 import { bus } from './bus.js';
@@ -1670,7 +1670,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   app.put('/api/tags', async req => {
     const b = req.body as any;
     const kind = String(b?.kind ?? '');
-    if (!(ENTITY_TAG_KINDS as readonly string[]).includes(kind)) bad('kind must be stack, container or workload');
+    if (!(ENTITY_TAG_KINDS as readonly string[]).includes(kind)) bad(`kind must be one of: ${ENTITY_TAG_KINDS.join(', ')}`);
     const id = typeof b?.id === 'string' ? b.id.trim() : '';
     if (!validEntityTagId(kind as EntityTagKind, id)) bad('Invalid tag target.');
     let tags: string[];
@@ -1785,7 +1785,8 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const q = req.query as any;
     const limit = Math.min(500, Math.max(1, Number(q.limit) || 500));
     const rows = listSnapshotRows(db, { hostId: q.hostId, kind: q.kind, name: q.name, targetId: q.targetId, planId: q.planId, q: q.q });
-    return annotateSnapshotRetention(db, rows.slice(0, limit)).map(serializeSnapshot);
+    const snapTags = tagsByKind(db, 'backup_snapshot');
+    return annotateSnapshotRetention(db, rows.slice(0, limit)).map(r => serializeSnapshot(r, snapTags.get(r.id) ?? []));
   });
   async function fetchSnapshotPlain(id: string): Promise<{ row: any; file: string; dir: string; checksum: string }> {
     const row = db.prepare('SELECT * FROM backup_snapshots WHERE id = ?').get(id) as any;
@@ -1907,15 +1908,20 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const target = getTargetRow(db, row.target_id);
     if (target) await removeObject(db, pool, target, row.object_key).catch(e => { throw new ActionError(`Could not delete the snapshot: ${(e as Error).message.slice(0, 160)}`, 400); });
     db.prepare('DELETE FROM backup_snapshots WHERE id = ?').run(id);
+    deleteEntityTag(db, 'backup_snapshot', id);
     monitor.logEvent(row.host_id, 'action', row.source_name, `backup snapshot ${row.source_name} deleted by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
     bus.changed('backups');
     return { ok: true };
   });
   app.get('/api/backups/plans', async () => listPlanRows(db).map(row => serializePlan(db, row)));
   app.post('/api/backups/plans', async (req, reply) => {
-    const parsed = parsePlanInput(db, req.body);
+    const b = req.body as any;
+    let tags: string[] | undefined;
+    if (b && Object.prototype.hasOwnProperty.call(b, 'tags')) { try { tags = normalizeTags(b.tags); } catch (e) { return bad((e as Error).message); } }
+    const parsed = parsePlanInput(db, b);
     if (parsed.problem) bad(parsed.problem);
     const row = createPlanRow(db, parsed.data!, req.actor);
+    if (tags !== undefined) setEntityTags(db, 'backup_plan', row.id, tags);
     monitor.logEvent(null, 'action', row.name, `backup plan "${row.name}" created by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
     bus.changed('backups');
     return reply.code(201).send(serializePlan(db, row));
@@ -1923,9 +1929,13 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   app.put('/api/backups/plans/:id', async req => {
     const existing = getPlanRow(db, (req.params as any).id);
     if (!existing) bad('Backup plan not found', 404);
-    const parsed = parsePlanInput(db, req.body, existing);
+    const b = req.body as any;
+    let tags: string[] | undefined;
+    if (b && Object.prototype.hasOwnProperty.call(b, 'tags')) { try { tags = normalizeTags(b.tags); } catch (e) { return bad((e as Error).message); } }
+    const parsed = parsePlanInput(db, b, existing);
     if (parsed.problem) bad(parsed.problem);
     const row = updatePlanRow(db, existing!, parsed.data!);
+    if (tags !== undefined) setEntityTags(db, 'backup_plan', row.id, tags);
     monitor.logEvent(null, 'action', row.name, `backup plan "${row.name}" edited by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
     bus.changed('backups');
     return serializePlan(db, row);
@@ -1934,6 +1944,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const existing = getPlanRow(db, (req.params as any).id);
     if (!existing) bad('Backup plan not found', 404);
     db.prepare('DELETE FROM backup_plans WHERE id = ?').run(existing!.id);
+    deleteEntityTag(db, 'backup_plan', existing!.id);
     monitor.logEvent(null, 'action', existing!.name, `backup plan "${existing!.name}" deleted by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
     bus.changed('backups');
     return { ok: true };
@@ -1979,9 +1990,13 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   });
   app.get('/api/backups/targets', async () => listTargetRows(db).map(row => serializeTarget(row, db)));
   app.post('/api/backups/targets', async (req, reply) => {
-    const parsed = parseTargetInput(db, req.body);
+    const b = req.body as any;
+    let tags: string[] | undefined;
+    if (b && Object.prototype.hasOwnProperty.call(b, 'tags')) { try { tags = normalizeTags(b.tags); } catch (e) { return bad((e as Error).message); } }
+    const parsed = parseTargetInput(db, b);
     if (parsed.problem) bad(parsed.problem);
     const row = createTarget(db, parsed.data!);
+    if (tags !== undefined) setEntityTags(db, 'backup_target', row.id, tags);
     monitor.logEvent(null, 'action', row.name, `backup target "${row.name}" added by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
     bus.changed('backups');
     return reply.code(201).send(serializeTarget(row, db));
@@ -1991,10 +2006,13 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (!existing) bad('Backup target not found', 404);
     // An edit form leaves secrets blank to keep the saved one.
     const body = { ...(req.body as any) };
+    let tags: string[] | undefined;
+    if (Object.prototype.hasOwnProperty.call(body, 'tags')) { try { tags = normalizeTags(body.tags); } catch (e) { return bad((e as Error).message); } }
     if (existing!.kind === 'sftp' && body.authMethod === undefined) body.authMethod = JSON.parse(existing!.config || '{}').authMethod;
     const parsed = parseTargetInput(db, body, existing);
     if (parsed.problem) bad(parsed.problem);
     const row = updateTarget(db, existing!.id, parsed.data!);
+    if (tags !== undefined) setEntityTags(db, 'backup_target', row.id, tags);
     monitor.logEvent(null, 'action', row.name, `backup target "${row.name}" edited by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
     bus.changed('backups');
     return serializeTarget(row, db);
@@ -2007,6 +2025,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const snap = db.prepare('SELECT 1 FROM backup_snapshots WHERE target_id = ? LIMIT 1').get(existing!.id);
     if (snap) bad('Target still has backups. Delete those snapshots first.', 400);
     deleteTargetRow(db, existing!.id);
+    deleteEntityTag(db, 'backup_target', existing!.id);
     if (existing!.is_default) {
       const next = db.prepare('SELECT id FROM backup_targets ORDER BY name LIMIT 1').get() as { id: string } | undefined;
       if (next) db.prepare('UPDATE backup_targets SET is_default = 1 WHERE id = ?').run(next.id);

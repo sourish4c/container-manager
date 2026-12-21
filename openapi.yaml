@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Container Manager API
-  version: 0.31.0
+  version: 0.31.1
   license: { name: MIT, url: https://github.com/sourish4c/container-manager/blob/main/LICENSE }
   description: |
     The HTTP API behind the interface. The UI is a client of it, so anything the
@@ -1338,7 +1338,7 @@ paths:
     put:
       tags: [tags]
       operationId: putTags
-      summary: 'Set tags for a stack, container or workload (session-only)'
+      summary: 'Set tags for a stack, container, workload, backup plan, target or snapshot (session-only)'
       responses:
         '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }

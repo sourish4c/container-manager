@@ -15,6 +15,7 @@ import { HOST_RE, SMB_SHARE_RE, SMB_USER_RE, TARGET_NAME_RE, USER_RE, cleanSubpa
 import { s3Delete, s3GetFile, s3PutFile, s3Test, type S3Config } from './backup-s3.js';
 import { encryptFile } from './backup-crypto.js';
 import { keyMaterialById } from './backup-keys.js';
+import { getEntityTags } from './entity-tags.js';
 
 const execFileP = promisify(execFile);
 
@@ -83,6 +84,7 @@ export function serializeTarget(row: TargetRow, db: DB) {
     hasSecret: !!row.secret_enc,
     isDefault: !!row.is_default,
     lastTestAt: row.last_test_at, lastTestOk: row.last_test_ok == null ? null : !!row.last_test_ok, lastTestError: row.last_test_error,
+    tags: getEntityTags(db, 'backup_target', row.id),
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }

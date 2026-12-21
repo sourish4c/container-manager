@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.31.1
+
+- **Backup tags (Phase 2 of entity tags).** Backup plans, targets and snapshots now have a **Tags**
+  button, tag chips and a tag filter on the Plans, Backups and Targets tabs (`?itemTag=`, combined
+  with search and type filters). New/Edit plan and Add/Edit target dialogs include an optional tags
+  field.
+- **API (additions only):** `PUT /api/tags` accepts `backup_plan`, `backup_target` and
+  `backup_snapshot` UUIDs; backup plan, target and snapshot responses include `tags`; plan/target
+  create/edit bodies accept optional `tags`. Deleting a plan, target or snapshot (or retention
+  pruning a snapshot) removes its tag row.
+- Docs updated (`docs/tags.md`, `docs/backups.md`, API/site/Help/OpenAPI); no existing API shape changed.
+
 ## 0.31.0
 
 - **Container role tag suggestions.** The container tag editor now suggests a role tag from the

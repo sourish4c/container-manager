@@ -609,7 +609,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge amber">PUT</span></td>
                     <td className="mono">/api/tags</td>
-                    <td>Set tags for a stack, container or workload: <code>{`{"kind": "stack"|"container"|"workload", "id": "...", "tags": ["prod"]}`}</code> (session-only; <code>GET /api/state</code> and <code>GET /api/kube</code> return tags)</td>
+                    <td>Set tags for a stack, container, workload, backup plan, target or snapshot: <code>{`{"kind": "stack"|"container"|"workload"|"backup_plan"|"backup_target"|"backup_snapshot", "id": "...", "tags": ["prod"]}`}</code> (session-only; state, kube and backup endpoints return tags)</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>

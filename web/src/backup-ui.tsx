@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, apiUpload } from './api';
 import { useAppState } from './hooks';
+import { ItemTagFilter, TagChips, useItemTag } from './filters';
+import { TagEditor } from './tags-ui';
 import { PageToolbar, Pager, useListSize, useUrlPage } from './paging-ui';
 import { showJob } from './update-progress';
 import { ago, copyText, fmtBytes, Icon, Modal, useConfirm, useToast } from './ui';
@@ -211,13 +213,17 @@ function BackupsTab({ rows, loading, initialQ, targets }: { rows?: BackupSnapsho
   const [busy, setBusy] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [restoring, setRestoring] = useState<BackupSnapshotView | null>(null);
+  const [tagsFor, setTagsFor] = useState<BackupSnapshotView | null>(null);
+  const [itemTag, setItemTag] = useItemTag();
   useEffect(() => { setQ(initialQ); }, [initialQ]);
+  const tagOptions = [...new Set((rows ?? []).flatMap(r => r.tags))].sort();
   const list = (rows ?? []).filter(r => {
     if (kind !== 'all' && r.sourceKind !== kind) return false;
-    if (q && !`${r.sourceName} ${r.hostName} ${r.targetName ?? ''} ${r.planName ?? ''}`.toLowerCase().includes(q.toLowerCase())) return false;
+    if (itemTag && !r.tags.includes(itemTag)) return false;
+    if (q && !`${r.sourceName} ${r.hostName} ${r.targetName ?? ''} ${r.planName ?? ''} ${r.tags.join(' ')}`.toLowerCase().includes(q.toLowerCase())) return false;
     return true;
   }).sort((a, b) => sort === 'size' ? b.sizeBytes - a.sizeBytes : sort === 'contents' ? a.sourceName.localeCompare(b.sourceName) : b.createdAt - a.createdAt);
-  const [page, setPage] = useUrlPage(list.length, size, `${kind}:${q}:${sort}`, !loading);
+  const [page, setPage] = useUrlPage(list.length, size, `${kind}:${itemTag}:${q}:${sort}`, !loading);
   const totalPages = Math.max(1, Math.ceil(list.length / size));
   const shown = list.slice((page - 1) * size, page * size);
   const verify = async (r: BackupSnapshotView) => {
@@ -238,6 +244,7 @@ function BackupsTab({ rows, loading, initialQ, targets }: { rows?: BackupSnapsho
         <div className="chips">
           {(['all', 'stack', 'container', 'volume'] as const).map(k => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{k === 'all' ? 'All' : `${srcLabel(k)}s`}</button>)}
         </div>
+        <ItemTagFilter tags={tagOptions} value={itemTag} onChange={setItemTag} label="snapshot tags" />
         <div className="spacer" />
         <select className="input" style={{ width: 'auto' }} value={sort} onChange={e => setSort(e.target.value as typeof sort)} aria-label="Sort backups">
           <option value="created">Sort: Created</option><option value="contents">Sort: Contents</option><option value="size">Sort: Size</option>
@@ -254,7 +261,7 @@ function BackupsTab({ rows, loading, initialQ, targets }: { rows?: BackupSnapsho
             {!loading && !shown.length && <tr><td colSpan={6} className="empty">{rows?.length ? 'No backup matches these filters.' : 'No backups yet. Back up a stack or container from its table, or run a plan.'}</td></tr>}
             {shown.map(r => (
               <tr key={r.id}>
-                <td><div className="name"><Icon n={srcIcon(r.sourceKind)} s={14} /> {r.sourceName}</div><div className="sub">{srcLabel(r.sourceKind)} · {r.hostName}{r.planName ? ` · ${r.planName}` : ' · manual'}</div></td>
+                <td><div className="name"><Icon n={srcIcon(r.sourceKind)} s={14} /> {r.sourceName}</div><div className="sub">{srcLabel(r.sourceKind)} · {r.hostName}{r.planName ? ` · ${r.planName}` : ' · manual'}</div>{r.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={r.tags} /></div>}</td>
                 <td><div>{when(r.createdAt)}</div><div className="sub mono">{stamp(r.createdAt)}</div></td>
                 <td>{r.targetName ?? '—'} <span className="badge plain" style={{ marginLeft: 4 }}>{r.targetKind ?? 'target'}</span></td>
                 <td className="r mono" title={r.checksum ? `SHA-256 ${r.checksum}` : undefined}>{fmtBytes(r.sizeBytes)}</td>
@@ -270,6 +277,7 @@ function BackupsTab({ rows, loading, initialQ, targets }: { rows?: BackupSnapsho
                 </td>
                 <td className="r">
                   <div className="row-actions">
+                    <button className="btn sm" onClick={() => setTagsFor(r)} title={`Edit tags for ${r.sourceName}`} aria-label={`Edit tags for ${r.sourceName}`}><Icon n="tag" s={13} />Tags</button>
                     <a className="btn sm" href={`/api/backups/snapshots/${encodeURIComponent(r.id)}/download`} download title="Download backup archive"><Icon n="down" s={13} />Download</a>
                     {(r.sourceKind === 'stack' || r.sourceKind === 'volume') && <button className="btn sm icon" onClick={() => setRestoring(r)} title="Restore this snapshot" aria-label={`Restore ${r.sourceName}`}><Icon n="up" s={13} /></button>}
                     <button className="btn sm icon" disabled={busy === r.id} onClick={() => void verify(r)} aria-label={`Verify backup ${r.sourceName}`} title="Verify checksum"><Icon n="shield" s={13} /></button>
@@ -283,6 +291,7 @@ function BackupsTab({ rows, loading, initialQ, targets }: { rows?: BackupSnapsho
       </div>
       {importing && <ImportModal targets={targets} onClose={() => setImporting(false)} />}
       {restoring && <RestoreModal snapshot={restoring} onClose={() => setRestoring(null)} />}
+      {tagsFor && <TagEditor kind="backup_snapshot" id={tagsFor.id} title={`Tags: ${tagsFor.sourceName}`} tags={tagsFor.tags} suggestions={(rows ?? []).flatMap(r => r.tags)} onClose={() => setTagsFor(null)} />}
       {totalPages > 1 && <div className="pager-bottom"><Pager page={page} pages={totalPages} onPage={setPage} /></div>}
     </>
   );
@@ -292,7 +301,11 @@ function BackupsTab({ rows, loading, initialQ, targets }: { rows?: BackupSnapsho
 function PlansTab({ plans, targets, keys, items, loading }: { plans: BackupPlanView[]; targets: BackupTargetView[]; keys: BackupKeyView[]; items: BackupOverviewItem[]; loading: boolean }) {
   const qc = useQueryClient(); const toast = useToast(); const confirm = useConfirm();
   const [editing, setEditing] = useState<BackupPlanView | 'new' | null>(null);
+  const [tagsFor, setTagsFor] = useState<BackupPlanView | null>(null);
+  const [itemTag, setItemTag] = useItemTag();
   const [busy, setBusy] = useState<string | null>(null);
+  const tagOptions = [...new Set(plans.flatMap(p => p.tags))].sort();
+  const visiblePlans = plans.filter(p => !itemTag || p.tags.includes(itemTag));
   const run = async (p: BackupPlanView) => {
     setBusy(p.id);
     try { const r = await api<{ jobId: string }>(`/api/backups/plans/${encodeURIComponent(p.id)}/run`, { method: 'POST' }); toast(`Plan "${p.name}" started`); showJob(r.jobId); void qc.invalidateQueries({ queryKey: ['backups'] }); }
@@ -307,6 +320,7 @@ function PlansTab({ plans, targets, keys, items, loading }: { plans: BackupPlanV
     <>
       <div className="backup-toolbar">
         <span className="sub">Scheduled and manual backup plans. Retention keeps latest, daily, weekly and monthly snapshots.</span>
+        <ItemTagFilter tags={tagOptions} value={itemTag} onChange={setItemTag} label="plan tags" />
         <div className="spacer" />
         <button className="btn primary" onClick={() => setEditing('new')}><Icon n="plus" s={14} />New plan</button>
       </div>
@@ -316,10 +330,10 @@ function PlansTab({ plans, targets, keys, items, loading }: { plans: BackupPlanV
           <thead><tr><th>Name</th><th>Contents</th><th>Schedule</th><th>Retention</th><th>Last run</th><th /></tr></thead>
           <tbody>
             {loading && <tr><td colSpan={6} className="empty">Loading plans...</td></tr>}
-            {!loading && plans.length === 0 && <tr><td colSpan={6} className="empty">No backup plans yet. Create one to schedule backups.</td></tr>}
-            {plans.map(p => (
+            {!loading && visiblePlans.length === 0 && <tr><td colSpan={6} className="empty">{plans.length ? 'No backup plans match this filter.' : 'No backup plans yet. Create one to schedule backups.'}</td></tr>}
+            {visiblePlans.map(p => (
               <tr key={p.id}>
-                <td><div className="name"><Icon n="clock" s={14} /> {p.name}</div><div className="sub">{p.targetName ?? 'target'}{p.keyName ? ` · key ${p.keyName}` : ''} · {p.enabled ? 'enabled' : 'paused'}</div></td>
+                <td><div className="name"><Icon n="clock" s={14} /> {p.name}</div><div className="sub">{p.targetName ?? 'target'}{p.keyName ? ` · key ${p.keyName}` : ''} · {p.enabled ? 'enabled' : 'paused'}</div>{p.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={p.tags} /></div>}</td>
                 <td>{p.items.length === 0 ? <span className="faint">none</span> : p.items.map(i => i.name).join(', ')}<div className="sub">{p.items.length} item{p.items.length === 1 ? '' : 's'}</div></td>
                 <td>{scheduleText(p.schedule)}{p.nextRunAt && p.schedule.kind !== 'manual' && <div className="sub">next {new Date(p.nextRunAt).toLocaleString()}</div>}</td>
                 <td className="mono">{p.retentionLabel}</td>
@@ -327,6 +341,7 @@ function PlansTab({ plans, targets, keys, items, loading }: { plans: BackupPlanV
                 <td className="r">
                   <div className="row-actions">
                     <button className="btn sm primary" disabled={busy === p.id} onClick={() => void run(p)}><Icon n="play" s={12} />Run now</button>
+                    <button className="btn sm" onClick={() => setTagsFor(p)} title={`Edit tags for ${p.name}`} aria-label={`Edit tags for ${p.name}`}><Icon n="tag" s={13} />Tags</button>
                     <button className="btn sm" onClick={() => setEditing(p)}>Edit</button>
                     <button className="btn sm danger icon" onClick={() => void del(p)} aria-label={`Delete plan ${p.name}`}><Icon n="trash" s={13} /></button>
                   </div>
@@ -337,6 +352,7 @@ function PlansTab({ plans, targets, keys, items, loading }: { plans: BackupPlanV
         </table>
       </div>
       {editing && <PlanModal plan={editing === 'new' ? null : editing} targets={targets} keys={keys} items={items} onClose={() => setEditing(null)} />}
+      {tagsFor && <TagEditor kind="backup_plan" id={tagsFor.id} title={`Tags: ${tagsFor.name}`} tags={tagsFor.tags} suggestions={plans.flatMap(p => p.tags)} onClose={() => setTagsFor(null)} />}
     </>
   );
 }
@@ -356,6 +372,7 @@ function PlanModal({ plan, targets, keys, items, onClose }: { plan: BackupPlanVi
     pause: opts?.pause !== false, pauseOthers: opts?.pauseOthers === true,
   });
   const [enabled, setEnabled] = useState(plan?.enabled !== false);
+  const [tags, setTags] = useState(plan?.tags.join(', ') ?? '');
   const [busy, setBusy] = useState(false);
   const target = targets.find(t => t.id === targetId);
   const toggle = (key: string) => setSelected(prev => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
@@ -368,7 +385,7 @@ function PlanModal({ plan, targets, keys, items, onClose }: { plan: BackupPlanVi
       if (bad.length) { toast(`Local target "${target.name}" only works for host ${target.hostName ?? target.hostId}`); return; }
     }
     const body = {
-      name: name.trim(), targetId, keyId: keyId || null, enabled,
+      name: name.trim(), targetId, keyId: keyId || null, enabled, tags,
       items: items.filter(i => selected.has(i.key)).map(i => ({ kind: i.kind, hostId: i.hostId, name: i.name })),
       schedule, retention, options: { ...opt, binds: [], dbs: undefined },
     };
@@ -387,6 +404,11 @@ function PlanModal({ plan, targets, keys, items, onClose }: { plan: BackupPlanVi
         <div className="field" style={{ flex: '2 1 220px' }}><label htmlFor="bp-name">Plan name</label><input id="bp-name" className="input" placeholder="Nightly stacks" value={name} onChange={e => setName(e.target.value)} /></div>
         <div className="field" style={{ flex: '1 1 180px' }}><label htmlFor="bp-target">Target</label><select id="bp-target" className="input" value={targetId} onChange={e => setTargetId(e.target.value)}>{targets.length === 0 && <option value="">No targets yet</option>}{targets.map(t => <option key={t.id} value={t.id}>{t.name} ({t.kind})</option>)}</select></div>
         <div className="field" style={{ flex: '1 1 160px' }}><label htmlFor="bp-key">Encryption</label><select id="bp-key" className="input" value={keyId} onChange={e => setKeyId(e.target.value)}><option value="">No encryption</option>{keys.map(k => <option key={k.id} value={k.id}>{k.name} · {k.fingerprint}</option>)}</select></div>
+      </div>
+      <div className="field">
+        <label htmlFor="bp-tags">Tags (optional, comma separated)</label>
+        <input id="bp-tags" className="input" placeholder="nightly, prod" value={tags} onChange={e => setTags(e.target.value)} />
+        <span className="sub">Lowercase letters, digits, dot, dash, underscore or colon; up to 8 tags, 24 characters each.</span>
       </div>
       <div className="field">
         <label>Contents</label>
@@ -493,8 +515,12 @@ function FragmentRow({ r, open, onToggle, onRetry }: { r: BackupRunView; open: b
 function TargetsTab({ targets, keys, loading }: { targets: BackupTargetView[]; keys: BackupKeyView[]; loading: boolean }) {
   const qc = useQueryClient(); const toast = useToast(); const confirm = useConfirm();
   const [editing, setEditing] = useState<BackupTargetView | 'new' | null>(null);
+  const [tagsFor, setTagsFor] = useState<BackupTargetView | null>(null);
+  const [itemTag, setItemTag] = useItemTag();
   const [busy, setBusy] = useState<string | null>(null);
   const [keyName, setKeyName] = useState('');
+  const tagOptions = [...new Set(targets.flatMap(t => t.tags))].sort();
+  const visibleTargets = targets.filter(t => !itemTag || t.tags.includes(itemTag));
   const test = async (t: BackupTargetView) => {
     setBusy(t.id);
     try { const r = await api<{ ok: boolean; detail: string }>(`/api/backups/targets/${encodeURIComponent(t.id)}/test`, { method: 'POST' }); toast(`Reachable: ${r.detail}`); }
@@ -519,6 +545,7 @@ function TargetsTab({ targets, keys, loading }: { targets: BackupTargetView[]; k
     <>
       <div className="backup-toolbar">
         <span className="sub">Where snapshots are stored. Local folders live on an SSH host; SFTP uses SSH key or password; SMB/NAS uses the app image's smbclient; S3-compatible storage uses SigV4.</span>
+        <ItemTagFilter tags={tagOptions} value={itemTag} onChange={setItemTag} label="target tags" />
         <div className="spacer" />
         <button className="btn primary" onClick={() => setEditing('new')}><Icon n="plus" s={14} />Add target</button>
       </div>
@@ -528,16 +555,17 @@ function TargetsTab({ targets, keys, loading }: { targets: BackupTargetView[]; k
           <thead><tr><th>Name</th><th>Type</th><th>Location</th><th>Last test</th><th /></tr></thead>
           <tbody>
             {loading && <tr><td colSpan={5} className="empty">Loading targets...</td></tr>}
-            {!loading && targets.length === 0 && <tr><td colSpan={5} className="empty">No backup targets yet. Add a local folder, an SFTP server or an SMB share.</td></tr>}
-            {targets.map(t => (
+            {!loading && visibleTargets.length === 0 && <tr><td colSpan={5} className="empty">{targets.length ? 'No backup targets match this filter.' : 'No backup targets yet. Add a local folder, an SFTP server or an SMB share.'}</td></tr>}
+            {visibleTargets.map(t => (
               <tr key={t.id}>
-                <td><div className="name">{t.name} {t.isDefault && <span className="badge plain">default</span>}</div><div className="sub">{t.kind === 'local' ? 'Local folder' : t.kind === 'sftp' ? 'SFTP over SSH' : t.kind === 's3' ? 'S3-compatible' : 'SMB / NAS'}</div></td>
+                <td><div className="name">{t.name} {t.isDefault && <span className="badge plain">default</span>}</div><div className="sub">{t.kind === 'local' ? 'Local folder' : t.kind === 'sftp' ? 'SFTP over SSH' : t.kind === 's3' ? 'S3-compatible' : 'SMB / NAS'}</div>{t.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={t.tags} /></div>}</td>
                 <td><span className="badge plain">{t.kind.toUpperCase()}</span></td>
                 <td className="mono" style={{ overflowWrap: 'anywhere' }}>{t.location}</td>
                 <td>{t.lastTestOk == null ? <span className="badge gray">Not tested</span> : t.lastTestOk ? <span className="badge green">Reachable</span> : <span className="badge red" title={t.lastTestError ?? undefined}>Failed</span>}<div className="sub">{t.lastTestAt ? when(t.lastTestAt) : ''}</div>{t.lastTestError && <div className="sub">{t.lastTestError}</div>}</td>
                 <td className="r">
                   <div className="row-actions">
                     <button className="btn sm" disabled={busy === t.id} onClick={() => void test(t)}>{busy === t.id ? 'Testing...' : 'Test'}</button>
+                    <button className="btn sm" onClick={() => setTagsFor(t)} title={`Edit tags for ${t.name}`} aria-label={`Edit tags for ${t.name}`}><Icon n="tag" s={13} />Tags</button>
                     <button className="btn sm" onClick={() => setEditing(t)}>Edit</button>
                     <button className="btn sm danger icon" onClick={() => void del(t)} aria-label={`Delete target ${t.name}`}><Icon n="trash" s={13} /></button>
                   </div>
@@ -567,6 +595,7 @@ function TargetsTab({ targets, keys, loading }: { targets: BackupTargetView[]; k
         </div>
       </div>
       {editing && <TargetModal target={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {tagsFor && <TagEditor kind="backup_target" id={tagsFor.id} title={`Tags: ${tagsFor.name}`} tags={tagsFor.tags} suggestions={targets.flatMap(t => t.tags)} onClose={() => setTagsFor(null)} />}
     </>
   );
 }
@@ -598,11 +627,12 @@ function TargetModal({ target, onClose }: { target: BackupTargetView | null; onC
   const [secretAccessKey, setSecretAccessKey] = useState('');
   const [sessionToken, setSessionToken] = useState('');
   const [pathStyle, setPathStyle] = useState(target?.pathStyle !== false);
+  const [tags, setTags] = useState(target?.tags.join(', ') ?? '');
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!hostId && hosts[0]) setHostId(hosts[0].id); }, [hosts, hostId]);
   const save = async () => {
     if (!name.trim()) { toast('Name is required'); return; }
-    const body: Record<string, unknown> = { name: name.trim(), kind, isDefault };
+    const body: Record<string, unknown> = { name: name.trim(), kind, isDefault, tags };
     if (kind === 'local') { body.hostId = hostId; body.path = pathValue; }
     else if (kind === 'sftp') { body.host = host.trim(); body.port = Number(port); body.username = username.trim(); body.authMethod = authMethod; body.path = pathValue; body.password = password; }
     else if (kind === 's3') { body.endpoint = endpoint.trim(); body.region = region.trim(); body.bucket = bucket.trim(); body.prefix = prefix.trim(); body.accessKeyId = accessKeyId.trim(); body.secretAccessKey = secretAccessKey; body.sessionToken = sessionToken; body.pathStyle = pathStyle; }
@@ -623,6 +653,7 @@ function TargetModal({ target, onClose }: { target: BackupTargetView | null; onC
         <div className="field" style={{ flex: '2 1 200px' }}><label htmlFor="bt-name">Target name</label><input id="bt-name" className="input" placeholder="NAS backups" value={name} onChange={e => setName(e.target.value)} /></div>
         <div className="field" style={{ flex: '1 1 160px' }}><label htmlFor="bt-kind">Type</label><select id="bt-kind" className="input" disabled={!!target} value={kind} onChange={e => setKind(e.target.value as typeof kind)}><option value="local">Local folder</option><option value="sftp">SFTP over SSH</option><option value="smb">SMB / NAS</option><option value="s3">S3-compatible</option></select></div>
       </div>
+      <div className="field"><label htmlFor="bt-tags">Tags (optional, comma separated)</label><input id="bt-tags" className="input" placeholder="nas, offsite" value={tags} onChange={e => setTags(e.target.value)} /><span className="sub">Lowercase letters, digits, dot, dash, underscore or colon; up to 8 tags, 24 characters each.</span></div>
       {kind === 'local' && <>
         <div className="field"><label htmlFor="bt-host">SSH host</label><select id="bt-host" className="input" value={hostId} onChange={e => setHostId(e.target.value)}>{hosts.length === 0 && <option value="">No Docker hosts yet</option>}{hosts.map(h => <option key={h.id} value={h.id}>{h.name} ({h.address})</option>)}</select><span className="sub">The folder is on this host, like the directory selected when you add a stack.</span></div>
         <div className="field"><label htmlFor="bt-path">Folder on the host</label><input id="bt-path" className="input mono" placeholder="~/container-manager-backups" value={pathValue} onChange={e => setPathValue(e.target.value)} /><span className="sub">Absolute path or ~/…; created with mode 700 on the first backup and checked by Test.</span></div>

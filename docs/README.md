@@ -8,7 +8,7 @@ follow when something needs attention.
 |---|---|
 | [Deploying](../DEPLOY.md) | Prerequisites, install (published image or from source), first host, verification, upgrade, rollback, troubleshooting, the API path |
 | [Hosts](hosts.md) | Adding a machine that has no Docker, editing a host, resetting its key, cleaning up junk |
-| [Tags](tags.md) | Tags on hosts, stacks, containers and workloads, the tag editor and tag filters |
+| [Tags](tags.md) | Tags on hosts, stacks, containers, workloads and backups, role suggestions, the tag editor and tag filters |
 | [Stacks and containers](containers-and-stacks.md) | The Compose editor and its history, deploying a new stack, creating a single container, notes |
 | [Backups](backups.md) | The backup centre: portable stack/container/volume snapshots, database dumps, restore outline, plans, retention, runs and local/SFTP/SMB targets |
 | [App catalog](app-catalog.md) | One-click installs from the curated list: stacks, single containers, Dockerfile builds, the safety check and what lands on the host |
