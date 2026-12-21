@@ -321,21 +321,113 @@ export const CURATED: CatalogTemplate[] = [
     notes: 'Replace the content in ./data/html inside the stack folder, or edit the compose file afterwards.',
   },
   {
-    id: 'welcome-to-docker',
-    name: 'Welcome to Docker',
-    kind: 'build',
-    category: 'Development',
-    description: 'Docker\'s sample React app, cloned from GitHub and built on the host with its own Dockerfile.',
+    id: 'homepage',
+    name: 'Homepage',
+    kind: 'stack',
+    category: 'Tools',
+    description: 'Customisable start page and service dashboard for your homelab, with service widgets and bookmarks.',
     version: '1',
-    home: 'https://github.com/docker/welcome-to-docker',
-    repo: 'https://github.com/docker/welcome-to-docker',
-    ref: 'main',
-    dockerfile: 'Dockerfile',
-    ports: '${PORT}:3000',
-    env: 'TZ=UTC',
+    home: 'https://gethomepage.dev',
     variables: [
-      { key: 'PORT', label: 'Web port', type: 'port', default: '8080' },
+      { key: 'PORT', label: 'Web port', type: 'port', default: '3004' },
+      { key: 'TZ', label: 'Time zone', type: 'text', default: 'UTC' },
     ],
-    notes: 'The repository is cloned to container-manager-builds/<name> in the SSH user\'s home, built with docker build, then started as a normal one-service stack. Needs git on the host.',
+    compose: `services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:latest
+    restart: unless-stopped
+    ports:
+      - "\${PORT}:3000"
+    volumes:
+      - ./config:/app/config
+      - ./public:/app/public
+    environment:
+      TZ: \${TZ}
+      HOMEPAGE_ALLOWED_HOSTS: "*"
+`,
+    notes: 'Open http://<host>:<port> and edit ./config/services.yaml, settings.yaml and widgets.yaml to add your services. HOMEPAGE_ALLOWED_HOSTS is set to * for first start; restrict it to your host/port in the compose file if you expose it beyond your LAN.',
+  },
+  {
+    id: 'mysql',
+    name: 'MySQL',
+    kind: 'stack',
+    category: 'Database',
+    description: 'MySQL 8.4 LTS with generated database and root passwords, ready for another stack to connect to.',
+    version: '1',
+    home: 'https://www.mysql.com',
+    variables: [
+      { key: 'PORT', label: 'Host port', type: 'port', default: '3307', help: 'Published on the host so other containers and tools can reach it.' },
+      { key: 'DB_NAME', label: 'Database name', type: 'text', default: 'app' },
+      { key: 'DB_USER', label: 'User', type: 'text', default: 'app' },
+      { key: 'DB_PASSWORD', label: 'Password', type: 'password', generate: true, required: true },
+      { key: 'DB_ROOT_PASSWORD', label: 'Root password', type: 'password', generate: true, required: true },
+      { key: 'TZ', label: 'Time zone', type: 'text', default: 'UTC' },
+    ],
+    compose: `services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    ports:
+      - "\${PORT}:3306"
+    volumes:
+      - ./data:/var/lib/mysql
+    environment:
+      TZ: \${TZ}
+      MYSQL_DATABASE: \${DB_NAME}
+      MYSQL_USER: \${DB_USER}
+      MYSQL_PASSWORD: \${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: \${DB_ROOT_PASSWORD}
+`,
+    notes: 'The generated passwords are in the stack .env file. Connect from another stack with the service name mysql on the shared network, or over the host port.',
+  },
+  {
+    id: 'home-assistant',
+    name: 'Home Assistant',
+    kind: 'stack',
+    category: 'Home Automation',
+    description: 'Open-source home automation hub for controlling smart-home devices, automations and dashboards.',
+    version: '1',
+    home: 'https://www.home-assistant.io',
+    variables: [
+      { key: 'PORT', label: 'Web port', type: 'port', default: '8123' },
+      { key: 'TZ', label: 'Time zone', type: 'text', default: 'UTC' },
+    ],
+    compose: `services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    restart: unless-stopped
+    ports:
+      - "\${PORT}:8123"
+    volumes:
+      - ./config:/config
+    environment:
+      TZ: \${TZ}
+`,
+    notes: 'Open http://<host>:<port> and finish the onboarding wizard; configuration lives in ./config. Port mapping is used by default; add network_mode: host in the compose editor if you need mDNS or local device discovery.',
+  },
+  {
+    id: 'memos',
+    name: 'Memos',
+    kind: 'stack',
+    category: 'Tools',
+    description: 'Lightweight self-hosted memo and note app with Markdown, tags and a clean timeline interface.',
+    version: '1',
+    home: 'https://www.usememos.com',
+    variables: [
+      { key: 'PORT', label: 'Web port', type: 'port', default: '5230' },
+      { key: 'TZ', label: 'Time zone', type: 'text', default: 'UTC' },
+    ],
+    compose: `services:
+  memos:
+    image: neosmemo/memos:stable
+    restart: unless-stopped
+    ports:
+      - "\${PORT}:5230"
+    volumes:
+      - ./data:/var/opt/memos
+    environment:
+      TZ: \${TZ}
+`,
+    notes: 'Open http://<host>:<port> and create the admin account. Memos data is stored in ./data.',
   },
 ];

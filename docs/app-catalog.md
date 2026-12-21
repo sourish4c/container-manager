@@ -4,7 +4,7 @@ The **Catalog** page installs a curated set of applications on a Docker host in 
 template is a plain recipe, and an install ends up as an ordinary stack: it appears on **Stacks**, can be
 edited in the Compose editor, shows its ports on the Ports page and can be backed up like anything else.
 
-The 12 curated templates ship inside the image and are not fetched from the internet. Anything you add
+The 15 curated templates ship inside the image and are not fetched from the internet. Anything you add
 with **Add app** is saved in the app's SQLite database (table `catalog_templates`) and appears next to
 them with a **custom** badge.
 
@@ -17,6 +17,8 @@ them with a **custom** badge.
 | **Build** | `git clone` into `container-manager-builds/<name>`, `docker build`, then the built image started as a one-service stack | `repo`, `ref`, `dockerfile`, build arguments |
 
 A **Build** template needs `git` on the host, exactly like the Dockerfile tab of the New container dialog.
+The curated list ships stacks and single containers; Dockerfile build recipes are available through
+**Add app**.
 
 ## The install dialog
 

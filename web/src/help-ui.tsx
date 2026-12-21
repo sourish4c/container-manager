@@ -538,7 +538,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/catalog</td>
-                    <td>The curated app catalog: stacks, containers and Dockerfile builds with their variables and risk findings</td>
+                    <td>The curated app catalog (stacks and containers) plus custom stack, container and Dockerfile build templates with their variables and risk findings</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>

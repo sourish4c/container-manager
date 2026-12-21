@@ -46,6 +46,20 @@ describe('the curated catalog', () => {
     expect(rendered.findings).toEqual([]);
   });
 
+  it('ships Homepage, MySQL, Home Assistant and Memos and no longer ships Welcome to Docker', () => {
+    const ids = CURATED.map(t => t.id);
+    expect(ids).not.toContain('welcome-to-docker');
+    for (const id of ['homepage', 'mysql', 'home-assistant', 'memos']) expect(ids).toContain(id);
+    for (const id of ['homepage', 'mysql', 'home-assistant', 'memos']) {
+      const t = CURATED.find(x => x.id === id)!;
+      expect(t.kind).toBe('stack');
+      expect(templateProblem(t)).toBeNull();
+      expect(renderInstall(t, id, generated(t)).findings).toEqual([]);
+    }
+    const mysql = CURATED.find(t => t.id === 'mysql')!;
+    expect(mysql.variables?.filter(v => v.generate).map(v => v.key)).toEqual(['DB_PASSWORD', 'DB_ROOT_PASSWORD']);
+  });
+
   it('has no template that needs no values but shows a finding it cannot confirm', () => {
     for (const template of CURATED) {
       const r = renderInstall(template, template.id, generated(template));
@@ -282,9 +296,15 @@ describe('catalog routes', () => {
     await server.close();
   });
 
-  it('resolves the home directory before building a Dockerfile template', async () => {
+  it('resolves the home directory before building a custom Dockerfile template', async () => {
     const { server, cookies, calls } = await app();
-    const res = await server.inject({ method: 'POST', url: '/api/hosts/h1/catalog/install', cookies, headers: { 'x-cm-csrf': '1' }, payload: { templateId: 'welcome-to-docker', name: 'hello', values: { PORT: '8080' } } });
+    const created = await server.inject({ method: 'POST', url: '/api/catalog/templates', cookies, headers: { 'x-cm-csrf': '1' }, payload: {
+      name: 'My Build', kind: 'build', category: 'Development', description: 'A build I made',
+      repo: 'https://github.com/docker/welcome-to-docker', ref: 'main', dockerfile: 'Dockerfile', ports: '${PORT}:3000', env: 'TZ=UTC',
+    } });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().template.id;
+    const res = await server.inject({ method: 'POST', url: '/api/hosts/h1/catalog/install', cookies, headers: { 'x-cm-csrf': '1' }, payload: { templateId: id, name: 'hello', values: { PORT: '8080' } } });
     expect(res.statusCode).toBe(202);
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]!.action).toBe('buildImage');
