@@ -253,6 +253,58 @@ export const CURATED: CatalogTemplate[] = [
     notes: 'The generated password is in the stack .env file. Connect from another stack with the service name postgres on the shared network, or over the host port.',
   },
   {
+    id: 'wordpress',
+    name: 'WordPress',
+    kind: 'stack',
+    category: 'Web',
+    description: 'Self-hosted WordPress publishing platform with MariaDB, persistent uploads and generated database passwords.',
+    version: '1',
+    home: 'https://wordpress.org',
+    variables: [
+      { key: 'PORT', label: 'Web port', type: 'port', default: '8080', help: 'Port the WordPress site is published on.' },
+      { key: 'DB_NAME', label: 'Database name', type: 'text', default: 'wordpress' },
+      { key: 'DB_USER', label: 'Database user', type: 'text', default: 'wordpress' },
+      { key: 'DB_PASSWORD', label: 'Database password', type: 'password', generate: true, required: true, help: 'Used by WordPress to connect to the MariaDB service.' },
+      { key: 'DB_ROOT_PASSWORD', label: 'Database root password', type: 'password', generate: true, required: true, help: 'MariaDB root password, kept in the stack .env file.' },
+      { key: 'TZ', label: 'Time zone', type: 'text', default: 'UTC' },
+    ],
+    compose: `services:
+  wordpress:
+    image: wordpress:6
+    restart: unless-stopped
+    ports:
+      - "\${PORT}:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: \${DB_NAME}
+      WORDPRESS_DB_USER: \${DB_USER}
+      WORDPRESS_DB_PASSWORD: \${DB_PASSWORD}
+      TZ: \${TZ}
+    volumes:
+      - ./wordpress:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: \${DB_NAME}
+      MARIADB_USER: \${DB_USER}
+      MARIADB_PASSWORD: \${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: \${DB_ROOT_PASSWORD}
+      TZ: \${TZ}
+    volumes:
+      - ./db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+`,
+    notes: 'Open http://<host>:<port> after the job finishes and complete the WordPress setup form. The site files live in ./wordpress and MariaDB data in ./db; both generated passwords are in the stack .env file.',
+  },
+  {
     id: 'nginx',
     name: 'nginx',
     kind: 'container',
