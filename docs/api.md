@@ -11,7 +11,7 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/health`, `GET /api/session`, `POST /api/login`, `POST /api/logout` | Health (open, no login), session state, and the cookie-session login and logout |
-| `GET /api/state` | Hosts, containers (with update status), stacks, open incident count |
+| `GET /api/state` | Hosts, containers (with update status and tags), stacks (with tags), open incident count |
 | `POST /api/hosts/test`, `POST /api/hosts`, `PUT /api/hosts/:id`, `DELETE /api/hosts/:id` | Test, add, edit and remove hosts |
 | `POST /api/hosts/onboard`, `GET /api/hosts/onboard/:jobId` | Install Docker on a new host (job with live log) or write `~/add-host.sh` |
 | `POST /api/onboard/:hostId`, `POST /api/hosts/:id/refresh`, `GET /api/ssh/publickey` | Callback the generated setup script uses (`x-onboard-token`), poll a host now, and the shared SSH public key shown by the Add-host dialog |
@@ -65,6 +65,7 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `POST /api/hosts/:hostId/containers`, `/containers/check` | Create a single container as a job (one-service compose project), or check its name, image, ports and folder writability first |
 | `POST /api/hosts/:hostId/images`, `/images/check` | Build an image from a Dockerfile (clone or pull the code, then `docker build`, optionally run it), or check git, the directory and folder writability first |
 | `GET/POST /api/notes`, `GET/PUT/DELETE /api/notes/:id` | Notes (`?scope=&targetId=&q=`) |
+| `PUT /api/tags` | Set tags for a stack, container or workload (`{"kind": "stack"|"container"|"workload", "id": "...", "tags": [...]}`; session-only) |
 | `GET /api/stacks/:hostId/:name/compose/history`, `/history/:versionId` | Saved compose versions |
 | `GET /api/containers/:id/logs`, `/logs/stream`, `/history?range=&step=`, `/inspect` | Logs, live logs (SSE), 7-day CPU and memory, redacted config |
 | `GET /api/incidents`, `POST /api/incidents/:id/resolve` | Incidents |

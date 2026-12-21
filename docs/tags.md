@@ -1,0 +1,65 @@
+# Tags: hosts, stacks, containers and workloads
+
+Tags group and filter the things you manage. Hosts and Kubernetes clusters have had tags since early
+releases; stacks, containers and Kubernetes workloads can be tagged too.
+
+[Back to the README](../README.md)
+
+## Where to edit tags
+
+- **Hosts and Kubernetes clusters:** **Add host** / **Edit host** has a comma-separated **Tags** field.
+- **Stacks:** each stack card shows its tags and has a **Tags** button in its actions.
+- **Containers:** each container row and the container detail panel show tags and have a **Tags** button.
+- **Kubernetes workloads:** each workload row has a **Tags** button next to **Notes**, on both the
+  cluster page and the Workloads page.
+
+The tag editor accepts a comma-separated list. Existing tags from hosts, stacks, containers and
+workloads are offered as one-click suggestions. Tags are:
+
+- lowercase letters, digits, dot, dash, underscore or colon;
+- at most 24 characters each, at most 8 tags per item;
+- stored per entity, so editing a stack's tags does not change its containers' tags.
+
+## Filtering
+
+- **Hosts** and **Clusters** have the existing host tag filter.
+- **Stacks** have a **stack tags** filter; **Containers** have a **container tags** filter; the
+  **Workloads** page and each cluster page have a **workload tags** filter.
+- The selected entity tag is kept in the URL as `?itemTag=` and combines with the host, status,
+  namespace and search filters. The existing `?tag=` host tag filter is unchanged.
+- The filter options come from the tags currently known in the browser; a tag whose last use was
+  removed disappears from the dropdown.
+
+## How tags are stored and kept
+
+Tags for stacks, containers and workloads live in the `entity_tags` table in the same SQLite
+database. The target IDs match notes, so a tag follows the thing it names:
+
+- stack: `<hostId>/<stackName>`
+- container: `<hostId>/<containerName>`
+- workload: `<hostId>/<namespace>/<Kind>/<name>`
+
+Tags survive a container recreate, a stack update or a workload rollout. If a stack, container or
+workload disappears temporarily, its tag row is kept so the tags return when the same name appears
+again. Removing a host deletes the tags for its stacks, containers and workloads. Tag edits are
+written to the audit log with the actor and the `edit` category.
+
+Backup plans, targets and snapshots are planned for the second tags phase and do not have tags yet.
+
+## API
+
+`PUT /api/tags` sets tags for one entity. It is session-only and needs `x-cm-csrf: 1`, like other
+edits.
+
+```bash
+curl -s -X PUT http://<HOST>:3100/api/tags \
+  -b cookies.txt -H 'content-type: application/json' -H 'x-cm-csrf: 1' \
+  -d '{"kind":"stack","id":"<hostId>/media","tags":"prod, media"}'
+# {"kind":"stack","id":"<hostId>/media","tags":["prod","media"]}
+```
+
+`kind` is `stack`, `container` or `workload`; `tags` may be a comma-separated string or an array.
+An empty list removes the tags. `GET /api/state` includes `tags` on every stack and container, and
+`GET /api/kube` / `GET /api/kube/:hostId` include `tags` on every workload.
+
+Related: [Hosts](hosts.md), [Stacks and containers](containers-and-stacks.md), [Kubernetes](kubernetes.md), [HTTP API](api.md).

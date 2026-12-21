@@ -16,6 +16,7 @@ import { loadDigest, saveDigest, sendDigest } from './digest.js';
 import { RANGES, STEPS, type History } from './history.js';
 import { addMute, isMuted, listMutes, removeMute, type MuteScope } from './mutes.js';
 import { checkNote, createNote, deleteNote, deleteNotesForHost, getNote, listNotes, markOrphans, updateNote } from './notes.js';
+import { deleteEntityTagsForHost, ENTITY_TAG_KINDS, entityTagTarget, setEntityTags, tagsByKind, validEntityTagId, type EntityTagKind } from './entity-tags.js';
 import { normalizeRegistry, normalizeScope, RegistryError, testCreds } from './registry.js';
 import type { DB } from './db.js';
 import { bus } from './bus.js';
@@ -87,9 +88,9 @@ function serializeHost(db: DB, h: HostRow) {
   };
 }
 
-function serializeContainer(r: any, hostName: string) {
+function serializeContainer(r: any, hostName: string, tags: string[] = []) {
   return {
-    id: r.id, hostId: r.host_id, hostName, name: r.name, image: r.image, state: r.state, statusText: r.status_text, health: r.health, exitCode: r.exit_code,
+    id: r.id, hostId: r.host_id, hostName, name: r.name, image: r.image, state: r.state, statusText: r.status_text, health: r.health, exitCode: r.exit_code, tags,
     oomKilled: !!r.oom_killed, restartCount: r.restart_count, restartPolicy: r.restart_policy, ports: JSON.parse(r.ports), volumes: JSON.parse(r.volumes),
     networks: JSON.parse(r.networks), stack: r.stack, service: r.service, cpu: r.cpu, memBytes: r.mem_bytes, memLimit: r.mem_limit, startedAt: r.started_at,
     manualStop: !!r.manual_stop, trackedRunning: r.last_running_at != null,
@@ -255,12 +256,14 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const hosts = (db.prepare('SELECT * FROM hosts ORDER BY name').all() as HostRow[]);
     const names = new Map(hosts.map(h => [h.id, h.name]));
     const rows = db.prepare('SELECT c.*, s.state u_state, s.checked_at u_checked, s.error u_error, s.local_digest u_local, s.remote_digest u_remote FROM containers c LEFT JOIN image_status s ON s.host_id = c.host_id AND s.ref = c.image ORDER BY c.name').all() as any[];
-    const containers = rows.map(r => serializeContainer(r, names.get(r.host_id) ?? r.host_id));
+    const containerTags = tagsByKind(db, 'container');
+    const stackTags = tagsByKind(db, 'stack');
+    const containers = rows.map(r => serializeContainer(r, names.get(r.host_id) ?? r.host_id, containerTags.get(`${r.host_id}/${r.name}`) ?? []));
     const stacks = new Map<string, any>();
     for (const c of containers) {
       if (!c.stack) continue;
       const k = `${c.hostId}/${c.stack}`;
-      const s = stacks.get(k) ?? { key: k, hostId: c.hostId, hostName: c.hostName, name: c.stack, containerIds: [] as string[], running: 0, total: 0 };
+      const s = stacks.get(k) ?? { key: k, hostId: c.hostId, hostName: c.hostName, name: c.stack, containerIds: [] as string[], running: 0, total: 0, tags: stackTags.get(k) ?? [] };
       s.containerIds.push(c.id); s.total++; if (c.state === 'running') s.running++;
       stacks.set(k, s);
     }
@@ -436,8 +439,9 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     // are kept for 180 days, so they survive (their host_id no longer joins; the target carries the name).
     db.prepare('DELETE FROM events WHERE host_id = ? AND actor IS NULL').run(id);
     db.prepare('DELETE FROM image_status WHERE host_id = ?').run(id);
-    // Notes belong to the host they describe, so they go with it. Global notes are kept.
+    // Notes and entity tags belong to the host they describe, so they go with it. Global notes are kept.
     deleteNotesForHost(db, id);
+    deleteEntityTagsForHost(db, id);
     history.forgetHost(id);
     monitor.logEvent(id, 'action', h!.name, `host removed by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
     bus.changed();
@@ -1125,12 +1129,14 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     // Image check results for this cluster, keyed by the exact ref stored on the workload.
     const imageStates = new Map((db.prepare('SELECT ref, state, error, checked_at FROM image_status WHERE host_id = ?').all(id) as { ref: string; state: UpdateState; error: string | null; checked_at: number }[])
       .map(r => [r.ref, { state: r.state, checkedAt: r.checked_at, error: r.error } as RefState]));
+    const workloadTags = tagsByKind(db, 'workload');
     return {
       nodes: (db.prepare('SELECT * FROM kube_nodes WHERE host_id = ? ORDER BY name').all(id) as any[]).map(r => ({ name: r.name, ready: !!r.ready, reason: r.reason, roles: j(r.roles), version: r.version, pressure: j(r.pressure), badSince: r.bad_since })),
       workloads: (db.prepare('SELECT * FROM kube_workloads WHERE host_id = ? ORDER BY ns, name').all(id) as any[]).map(r => {
         const images = j(r.images) as string[];
         const u = workloadUpdateState(images, imageStates);
         return { ns: r.ns, kind: r.kind, name: r.name, desired: r.desired, ready: r.ready, updated: r.updated, available: r.available, images, created: r.created, status: r.status,
+          tags: workloadTags.get(`${id}/${r.ns}/${r.kind}/${r.name}`) ?? [],
           updateState: u?.state ?? null, updateCheckedAt: u?.checkedAt ?? null, updateError: u?.error ?? null };
       }),
       pods: (db.prepare('SELECT * FROM kube_pods WHERE host_id = ? ORDER BY ns, name').all(id) as any[]).map(r => ({ ns: r.ns, name: r.name, ownerKind: r.owner_kind, owner: r.owner, node: r.node, phase: r.phase, ready: r.ready_n, total: r.total_n, restarts: r.restarts, reason: r.reason, containers: j(r.containers), created: r.created, cpu: r.cpu, mem: r.mem })),
@@ -1658,6 +1664,25 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     });
     monitor.schedule(500); bus.changed('incidents');
     return { ok: true };
+  });
+
+  /* ---- entity tags ---- */
+  app.put('/api/tags', async req => {
+    const b = req.body as any;
+    const kind = String(b?.kind ?? '');
+    if (!(ENTITY_TAG_KINDS as readonly string[]).includes(kind)) bad('kind must be stack, container or workload');
+    const id = typeof b?.id === 'string' ? b.id.trim() : '';
+    if (!validEntityTagId(kind as EntityTagKind, id)) bad('Invalid tag target.');
+    let tags: string[];
+    try { tags = normalizeTags(b?.tags); } catch (e) { return bad((e as Error).message); }
+    const saved = setEntityTags(db, kind as EntityTagKind, id, tags);
+    const info = entityTagTarget(db, kind as EntityTagKind, id);
+    monitor.logEvent(info.hostId, 'action', info.target, `tags updated for ${info.label} by ${req.actor} (${viaOf(req.actor)}): ${saved.length ? saved.join(', ') : 'none'}`, {
+      actor: req.actor,
+      category: 'edit',
+    });
+    bus.changed();
+    return { kind, id, tags: saved };
   });
 
   /* ---- notes ---- */

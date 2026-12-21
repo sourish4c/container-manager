@@ -206,6 +206,13 @@ CREATE TABLE IF NOT EXISTS notes (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notes_scope_target ON notes(scope, target_id);
+CREATE TABLE IF NOT EXISTS entity_tags (
+  entity_kind TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  tags TEXT NOT NULL DEFAULT '[]',
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (entity_kind, entity_id)
+);
 CREATE TABLE IF NOT EXISTS compose_versions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   host_id TEXT NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,

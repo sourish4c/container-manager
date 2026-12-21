@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { HostFilter, TagChips, useHostFilter } from './filters';
+import { HostFilter, ItemTagFilter, TagChips, useHostFilter, useItemTag } from './filters';
 import { AddHostModal } from './components';
+import { TagEditor } from './tags-ui';
 import { GcButton } from './gc-ui';
 import { useAppState } from './hooks';
 import type { ActionMessage, ClusterData, ClusterList, Host, KubeData, KubeLogs, KubePod, KubeWorkload } from './types';
@@ -91,6 +92,7 @@ function WorkloadTable({ host, workloads, pods, loose, showNs }: { host: Host; w
   const [logs, setLogs] = useState<KubePod | null>(null);
   const [scaling, setScaling] = useState<KubeWorkload | null>(null);
   const [notesFor, setNotesFor] = useState<KubeWorkload | null>(null);
+  const [tagsFor, setTagsFor] = useState<KubeWorkload | null>(null);
   const notes = useNotes();
   const noteCount = (w: KubeWorkload) => (notes.data ?? []).filter(n => n.scope === 'workload' && n.targetId === `${host.id}/${w.ns}/${w.kind}/${w.name}`).length;
   const restart = useMutation({
@@ -136,18 +138,21 @@ function WorkloadTable({ host, workloads, pods, loose, showNs }: { host: Host; w
               <Fragment key={key(w)}>
                 <tr className="click" onClick={() => setOpen(o => ({ ...o, [key(w)]: !isOpen }))}>
                   <td><div className="row" style={{ gap: 8 }}><span style={{ transform: `rotate(${isOpen ? 90 : 0}deg)`, display: 'inline-flex', transition: '.12s' }}><Icon n="chev" s={13} /></span>
-                    <div><div className="name">{w.name} <span className="badge plain">{w.kind}</span>{showNs && <> <span className="tag">{w.ns}</span></>}{w.updateState === 'update-available' && <span className="badge accent" title={`The registry has a newer image than the one this ${w.kind} runs; a rollout picks it up`} style={{ marginLeft: 6 }}>update available</span>}</div><div className="sub mono" style={{ wordBreak: 'break-all' }}>{w.images.join(', ')}</div></div></div></td>
+                    <div><div className="name">{w.name} <span className="badge plain">{w.kind}</span>{showNs && <> <span className="tag">{w.ns}</span></>}{w.updateState === 'update-available' && <span className="badge accent" title={`The registry has a newer image than the one this ${w.kind} runs; a rollout picks it up`} style={{ marginLeft: 6 }}>update available</span>}</div><div className="sub mono" style={{ wordBreak: 'break-all' }}>{w.images.join(', ')}</div>{w.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={w.tags} /></div>}</div></div></td>
                   <td><span className={`badge ${STATUS[w.status][0]}`}>{STATUS[w.status][1]}</span></td>
                   <td className="mono">{w.ready}/{w.desired}</td>
                   <td className="mono">{ps.reduce((a, p) => a + p.restarts, 0)}</td>
                   <td className="muted">{ago(w.created)}</td>
                   <td className="r nowrap" onClick={e => e.stopPropagation()}>
-                    {online && <div className="row-actions">
-                      {w.updateState === 'update-available' && <WorkloadUpdateButton host={host} w={w} />}
-                      <button className="btn sm" disabled={restart.isPending} onClick={() => void askRestart(w)}><Icon n="restart" s={13} />Restart</button>
-                      {w.kind !== 'DaemonSet' && <button className="btn sm" onClick={() => setScaling(w)}>Scale</button>}
-                      <button className="btn sm" onClick={() => setNotesFor(w)} title={`Notes for the ${w.kind} ${w.name}`} aria-label={`Notes for the ${w.kind} ${w.name}`}><Icon n="file" s={13} />Notes{noteCount(w) > 0 && <span className="badge plain" style={{ marginLeft: 4, height: 16, padding: '0 5px', fontSize: 11 }}>{noteCount(w)}</span>}</button>
-                    </div>}
+                    <div className="row-actions">
+                      {online && <>
+                        {w.updateState === 'update-available' && <WorkloadUpdateButton host={host} w={w} />}
+                        <button className="btn sm" disabled={restart.isPending} onClick={() => void askRestart(w)}><Icon n="restart" s={13} />Restart</button>
+                        {w.kind !== 'DaemonSet' && <button className="btn sm" onClick={() => setScaling(w)}>Scale</button>}
+                      </>}
+                      <button className="btn sm" onClick={() => setTagsFor(w)} title={`Edit tags for ${w.kind} ${w.name}`} aria-label={`Edit tags for ${w.kind} ${w.name}`}><Icon n="tag" s={13} />Tags</button>
+                      {online && <button className="btn sm" onClick={() => setNotesFor(w)} title={`Notes for the ${w.kind} ${w.name}`} aria-label={`Notes for the ${w.kind} ${w.name}`}><Icon n="file" s={13} />Notes{noteCount(w) > 0 && <span className="badge plain" style={{ marginLeft: 4, height: 16, padding: '0 5px', fontSize: 11 }}>{noteCount(w)}</span>}</button>}
+                    </div>
                   </td>
                 </tr>
                 {isOpen && (ps.length ? podRows(ps) : <tr className="sub-row"><td colSpan={6} className="empty" style={{ padding: '8px 38px' }}>{w.status === 'scaled-down' ? 'Scaled to 0, no pods (normal for scale-to-zero setups).' : 'No pods.'}</td></tr>)}
@@ -166,6 +171,7 @@ function WorkloadTable({ host, workloads, pods, loose, showNs }: { host: Host; w
       {notesFor && <Modal wide title={`Notes: ${notesFor.ns}/${notesFor.name}`} onClose={() => setNotesFor(null)} footer={<button className="btn" onClick={() => setNotesFor(null)}>Close</button>}>
         <ScopedNotesSection scope="workload" targetId={`${host.id}/${notesFor.ns}/${notesFor.kind}/${notesFor.name}`} hint={`Notes are kept on this ${notesFor.kind}, so they survive a rollout, a restart or a pod being replaced.`} />
       </Modal>}
+      {tagsFor && <TagEditor kind="workload" id={`${host.id}/${tagsFor.ns}/${tagsFor.kind}/${tagsFor.name}`} title={`Tags: ${tagsFor.kind} ${tagsFor.ns}/${tagsFor.name}`} tags={tagsFor.tags} suggestions={workloads.flatMap(w => w.tags)} onClose={() => setTagsFor(null)} />}
     </>
   );
 }
@@ -181,12 +187,14 @@ export function KubeView({ host }: { host: Host }) {
   const q = useQuery({ queryKey: ['kube', host.id], queryFn: () => api<KubeData>(`/api/kube/${host.id}`), refetchInterval: 120000 });
   const [ns, setNs] = useState('');
   const [problems, setProblems] = useState(false);
+  const [itemTag, setItemTag] = useItemTag();
   if (q.isLoading) return <div className="loading">Loading...</div>;
   if (q.error || !q.data) return <div className="card"><div className="empty">{(q.error as Error | null)?.message ?? 'No data yet.'}</div></div>;
   const { nodes, workloads, pods } = q.data;
   const namespaces = [...new Set([...workloads.map(w => w.ns), ...pods.map(p => p.ns)])].sort();
-  const shown = workloads.filter(w => (!ns || w.ns === ns) && (!problems || isProblem(w)));
-  const loose = nsPods(pods, workloads).filter(p => (!ns || p.ns === ns) && (!problems || BAD_POD.test(p.reason)));
+  const tagOptions = [...new Set(workloads.flatMap(w => w.tags))].sort();
+  const shown = workloads.filter(w => (!ns || w.ns === ns) && (!problems || isProblem(w)) && (!itemTag || w.tags.includes(itemTag)));
+  const loose = nsPods(pods, workloads).filter(p => !itemTag && (!ns || p.ns === ns) && (!problems || BAD_POD.test(p.reason)));
   return (
     <>
       <div className="card" style={{ marginBottom: 14 }}>
@@ -201,6 +209,7 @@ export function KubeView({ host }: { host: Host }) {
       </div>
       <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
         <select className="input" style={{ width: 200 }} aria-label="Namespace" value={ns} onChange={e => setNs(e.target.value)}><option value="">All namespaces</option>{namespaces.map(n => <option key={n} value={n}>{n}</option>)}</select>
+        <ItemTagFilter tags={tagOptions} value={itemTag} onChange={setItemTag} label="workload tags" />
         <div className="chips"><button className={`chip ${!problems ? 'on' : ''}`} onClick={() => setProblems(false)}>All</button><button className={`chip ${problems ? 'on' : ''}`} onClick={() => setProblems(true)}>Problems</button></div>
         <span className="spacer" /><span className="sub">{workloads.length} workloads, {pods.length} pods</span>
       </div>
@@ -215,6 +224,7 @@ export function KubeWorkloads() {
   const st = useAppState();
   const hf = useHostFilter('kubernetes');
   const q = useQuery({ queryKey: ['kube', 'all'], queryFn: () => api<ClusterList>('/api/kube'), refetchInterval: 120000 });
+  const [itemTag, setItemTag] = useItemTag();
   const [sp, setSp] = useSearchParams();
   const ns = sp.get('ns') ?? '';
   const problems = sp.get('problems') === '1';
@@ -230,25 +240,26 @@ export function KubeWorkloads() {
   const clusters = (q.data?.clusters ?? []).filter(c => hosts.has(c.hostId) && (!hf.allowed || hf.allowed.has(c.hostId)));
   const hit = (...s: string[]) => !search || s.some(x => x.toLowerCase().includes(search));
   const allNs = [...new Set(clusters.flatMap(c => [...c.workloads.map(w => w.ns), ...c.pods.map(p => p.ns)]))].sort();
+  const tagOptions = [...new Set(clusters.flatMap(c => c.workloads.flatMap(w => w.tags)))].sort();
   const cards = clusters.flatMap(c => {
     const host = hosts.get(c.hostId)!;
     const names = [...new Set([...c.workloads.map(w => w.ns), ...c.pods.map(p => p.ns)])].sort().filter(n => !ns || n === ns);
     return names.map(name => {
-      const allWs = c.workloads.filter(w => w.ns === name);
+      const allWs = c.workloads.filter(w => w.ns === name && (!itemTag || w.tags.includes(itemTag)));
       const allPs = c.pods.filter(p => p.ns === name);
       // A search keeps a workload when it matches itself or one of its pods, and loose pods when they match.
       const podHit = (p: KubePod) => hit(p.name, p.ns, p.owner ?? '');
-      const ws = allWs.filter(w => hit(w.name, w.ns, ...w.images) || allPs.some(p => p.owner === w.name && p.ownerKind === w.kind && podHit(p)))
+      const ws = allWs.filter(w => hit(w.name, w.ns, ...w.images, ...w.tags) || allPs.some(p => p.owner === w.name && p.ownerKind === w.kind && podHit(p)))
         .filter(w => !updates || w.updateState === 'update-available');
       const ps = search ? allPs.filter(p => podHit(p) || ws.some(w => w.name === p.owner && w.kind === p.ownerKind)) : allPs;
       // The Updates filter is about workloads with a newer image; a loose pod is not one of them.
-      const loose = updates ? [] : nsPods(ps, ws).filter(p => podHit(p));
+      const loose = updates || itemTag ? [] : nsPods(ps, ws).filter(p => podHit(p));
       const down = ws.filter(w => w.status === 'down').length, degraded = ws.filter(w => w.status === 'degraded').length;
       const zero = ws.filter(w => w.status === 'scaled-down').length;
       const bad = down + degraded > 0 || loose.some(p => BAD_POD.test(p.reason));
       return { id: `${c.hostId}/${name}`, host, name, ws, ps, loose, down, degraded, zero, bad };
     });
-  }).filter(c => (!problems || c.bad) && (!updates || c.ws.some(w => w.updateState === 'update-available')) && (!search || c.ws.length > 0 || c.loose.length > 0));
+  }).filter(c => (!itemTag || c.ws.length > 0) && (!problems || c.bad) && (!updates || c.ws.some(w => w.updateState === 'update-available')) && (!search || c.ws.length > 0 || c.loose.length > 0));
   const unreachable = clusters.map(c => hosts.get(c.hostId)!).filter(h => h.status !== 'online');
   const isOpen = (c: { id: string; bad: boolean }) => open[c.id] ?? (c.bad || !!search || updates);
   const allOpen = cards.length > 0 && cards.every(isOpen);
@@ -258,6 +269,7 @@ export function KubeWorkloads() {
       <div className="page-head"><div><h1>Workloads</h1><p>Kubernetes deployments, statefulsets and daemonsets, grouped by namespace across your clusters. Restart or scale a workload, open pods and read their logs.</p></div></div>
       <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
         <HostFilter f={hf} />
+        <ItemTagFilter tags={tagOptions} value={itemTag} onChange={setItemTag} label="workload tags" />
         <select className="input" style={{ width: 180 }} aria-label="Namespace" value={ns} onChange={e => setNs(e.target.value)}><option value="">All namespaces</option>{allNs.map(n => <option key={n} value={n}>{n}</option>)}</select>
         <div className="chips"><button className={`chip ${!problems && !updates ? 'on' : ''}`} onClick={() => { setProblems(false); setUpdates(false); }}>All</button><button className={`chip ${problems ? 'on' : ''}`} onClick={() => { setUpdates(false); setProblems(!problems); }}>Problems</button><button className={`chip ${updates ? 'on' : ''}`} onClick={() => { setProblems(false); setUpdates(!updates); }} title="Workloads whose images have a newer version in the registry">Updates</button></div>
         {search && <button className="chip on" onClick={() => setParam('q', '')} title="Clear search">Search: {sp.get('q')} &times;</button>}
@@ -266,7 +278,7 @@ export function KubeWorkloads() {
       </div>
       {unreachable.map(h => <div key={h.id} className="banner" style={{ background: 'var(--red-soft)', color: 'var(--red)' }}>Cluster <b>{h.name}</b> is {h.status === 'unknown' ? 'waiting for its first poll' : 'unreachable'}, so the data below may be stale. {h.lastError}</div>)}
       {noClusters ? <div className="card"><div className="empty">No Kubernetes clusters yet. Use <b>Add host</b> to add a k3s or Kubernetes node over SSH, or a cluster by kubeconfig.</div></div>
-        : !cards.length ? <div className="card"><div className="empty">{problems ? 'No problems found.' : hf.active || ns || search ? 'No workloads match this filter.' : 'No workloads yet.'}</div></div>
+        : !cards.length ? <div className="card"><div className="empty">{problems ? 'No problems found.' : hf.active || ns || search || itemTag ? 'No workloads match this filter.' : 'No workloads yet.'}</div></div>
         : (
           <div className="grid">{cards.map(c => {
             const o = isOpen(c);

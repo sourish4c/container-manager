@@ -91,6 +91,7 @@ describe('tokens pure helpers', () => {
       ['GET', '/api/containers/c1/volumes/backups/v1.tar.gz'],
       ['DELETE', '/api/containers/c1/volumes/backups/v1.tar.gz'],
       ['PUT', '/api/settings'],
+      ['PUT', '/api/tags'],
       ['POST', '/api/settings/slack-test'],
       ['POST', '/api/updates/digest'],
       ['POST', '/api/hosts'],

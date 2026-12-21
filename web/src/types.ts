@@ -7,13 +7,13 @@ export interface Host {
 }
 export interface Container {
   id: string; hostId: string; hostName: string; name: string; image: string; state: string; statusText: string; health: string | null; exitCode: number;
-  oomKilled: boolean; restartCount: number; restartPolicy: string; ports: string[]; volumes: string[]; networks: string[]; stack: string | null; service: string | null;
+  oomKilled: boolean; restartCount: number; restartPolicy: string; ports: string[]; volumes: string[]; networks: string[]; stack: string | null; service: string | null; tags: string[];
   cpu: number; memBytes: number; memLimit: number; startedAt: string; manualStop: boolean; trackedRunning: boolean;
   updateState: UpdateState | null; updateCheckedAt: number | null; updateError: string | null; localDigest: string | null; remoteDigest: string | null;
 }
 export type UpdateState = 'up-to-date' | 'update-available' | 'recreate-needed' | 'pinned' | 'local' | 'unknown';
 export const hasUpdate = (c: { updateState: UpdateState | null }) => c.updateState === 'update-available' || c.updateState === 'recreate-needed';
-export interface Stack { key: string; hostId: string; hostName: string; name: string; containerIds: string[]; running: number; total: number; status: 'healthy' | 'degraded' | 'down' }
+export interface Stack { key: string; hostId: string; hostName: string; name: string; containerIds: string[]; running: number; total: number; status: 'healthy' | 'degraded' | 'down'; tags: string[] }
 export interface AppState { hosts: Host[]; containers: Container[]; stacks: Stack[]; openIncidents: number; intervalSec: number; updatesCheckedAt: number | null; updatesChecking: boolean }
 export interface Incident {
   muted: boolean;
@@ -44,7 +44,7 @@ export interface KubeContainer { name: string; image: string; ready: boolean; re
 export interface KubePod { ns: string; name: string; ownerKind: string | null; owner: string | null; node: string; phase: string; ready: number; total: number; restarts: number; reason: string; containers: KubeContainer[]; created: number; cpu: number; mem: number }
 export interface KubeWorkload {
   ns: string; kind: 'Deployment' | 'StatefulSet' | 'DaemonSet'; name: string; desired: number; ready: number; updated: number; available: number;
-  images: string[]; created: number; status: 'healthy' | 'degraded' | 'down' | 'scaled-down';
+  images: string[]; created: number; status: 'healthy' | 'degraded' | 'down' | 'scaled-down'; tags: string[];
   /** Worst state among the images in the pod template; null until the images have been checked. */
   updateState: UpdateState | null; updateCheckedAt: number | null; updateError: string | null;
 }

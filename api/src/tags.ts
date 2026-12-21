@@ -14,7 +14,7 @@ export function normalizeTags(input: unknown): string[] {
     if (!TAG_RE.test(v)) throw new Error(`Invalid tag "${t.trim().slice(0, 30)}": use letters, digits, dot, dash, underscore or colon (max 24 characters).`);
     if (!out.includes(v)) out.push(v);
   }
-  if (out.length > MAX_TAGS) throw new Error(`At most ${MAX_TAGS} tags per host.`);
+  if (out.length > MAX_TAGS) throw new Error(`At most ${MAX_TAGS} tags per item.`);
   return out;
 }
 

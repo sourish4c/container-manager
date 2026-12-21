@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.30.0
+
+- **Tags for stacks, containers and Kubernetes workloads.** Every stack card, container row/detail
+  panel and workload row now has a **Tags** button and shows its tags as chips. Tags accept lowercase
+  letters, digits, dot, dash, underscore or colon, up to 8 tags of 24 characters, and survive
+  container recreates, stack updates and workload rollouts. Tags are stored per entity (independent
+  of host tags).
+- **Tag filters.** Stacks, Containers, Workloads and each cluster page have an entity-tag dropdown,
+  kept in the URL as `?itemTag=`, alongside the existing host/status/namespace/search filters.
+- **API (additions only):** `PUT /api/tags` sets tags for one stack, container or workload
+  (session-only); `GET /api/state` includes `tags` on stacks and containers, and `GET /api/kube` /
+  `GET /api/kube/:hostId` include `tags` on workloads. Removing a host removes the tags of its
+  stacks, containers and workloads; edits are audited.
+- **Focus fix included:** dialog and terminal focus no longer jumps back to the top when live state
+  updates re-render the parent (deployed from main since v0.29.1).
+- Upgrade note: a new `entity_tags` table is created at start-up; no existing table is rebuilt.
+- Not in this version: backup plan/target/snapshot tags and remaining entity tags (Phase 2).
+
 ## 0.29.1
 
 - **Sign out returns to the login screen.** The top-bar sign-out button now updates the session query before

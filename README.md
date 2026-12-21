@@ -75,7 +75,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
   ([Kubernetes guide](docs/kubernetes.md)).
 - Global search (`/`) across Docker containers, Kubernetes workloads and pods by name, image, stack,
   namespace or host.
-- Host tags, and host/tag/status filters that are kept in the URL, so a filtered view can be bookmarked.
+- Tags on hosts, stacks, containers and Kubernetes workloads, with tag editors and host/tag/status filters kept in the URL, so a filtered view can be bookmarked ([tags](docs/tags.md)).
 - 7 days of history with 1h, 6h, 24h and 7d ranges: CPU and memory per container, load and memory per host
   (load is the 1-minute load average divided by cores).
 - Footer with the version, commit and build date, and an *Update available* dot driven by `CM_UPDATE_URL`.
@@ -178,6 +178,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
 |---|---|
 | [Deploying](DEPLOY.md) | Step by step: prerequisites, install, first host, verification, upgrade, rollback, troubleshooting |
 | [Hosts](docs/hosts.md) | Adding a machine without Docker, editing a host, resetting its key, cleaning up junk |
+| [Tags](docs/tags.md) | Tagging hosts, stacks, containers and workloads, and filtering by tag |
 | [Stacks and containers](docs/containers-and-stacks.md) | Compose editor and history, new stacks, single containers, notes |
 | [Backups](docs/backups.md) | Portable stack, container and volume snapshots, database dumps, restore outline, plans, retention, runs, local/SFTP/SMB targets |
 | [Image updates](docs/updates.md) | How update checks work, what the badges mean, what the update buttons do |
@@ -186,7 +187,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
 | [Access and audit](docs/access.md) | Terminals, API tokens, password and sessions, the audit log |
 | [Backups](docs/data.md) | Volume archives, database backup and restore |
 | [Ports, networks and lists](docs/map.md) | Port map and conflicts, Docker networks, paging and table columns |
-| [HTTP API](docs/api.md) | Every endpoint, with its parameters; the machine-readable [openapi.yaml](openapi.yaml) has all 95 operations |
+| [HTTP API](docs/api.md) | Every endpoint, with its parameters; the machine-readable [openapi.yaml](openapi.yaml) has all 132 operations |
 | [Security model](docs/security.md) | What the app can reach, what is stored where, how to expose it safely |
 | [Reverse proxy](docs/reverse-proxy.md) | Caddy, nginx and Traefik examples, and the settings a proxy needs |
 
