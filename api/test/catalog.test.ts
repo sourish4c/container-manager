@@ -32,6 +32,20 @@ describe('the curated catalog', () => {
     }
   });
 
+  it('ships WordPress with MariaDB and generated database passwords', () => {
+    const w = CURATED.find(t => t.id === 'wordpress');
+    expect(w).toBeTruthy();
+    expect(w).toMatchObject({ name: 'WordPress', kind: 'stack', category: 'Web' });
+    expect(w!.variables?.find(v => v.key === 'DB_PASSWORD')?.generate).toBe(true);
+    expect(w!.variables?.find(v => v.key === 'DB_ROOT_PASSWORD')?.generate).toBe(true);
+    const rendered = renderInstall(w!, 'wordpress', generated(w!));
+    expect(rendered.compose).toContain('image: wordpress:6');
+    expect(rendered.compose).toContain('image: mariadb:11');
+    expect(rendered.compose).toContain('WORDPRESS_DB_PASSWORD');
+    expect(rendered.compose).toContain('MARIADB_ROOT_PASSWORD');
+    expect(rendered.findings).toEqual([]);
+  });
+
   it('has no template that needs no values but shows a finding it cannot confirm', () => {
     for (const template of CURATED) {
       const r = renderInstall(template, template.id, generated(template));

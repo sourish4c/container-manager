@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.3
+
+- **WordPress in the app catalog.** Added a curated **WordPress** stack template (category Web) with
+  MariaDB 11, persistent `./wordpress` and `./db` folders, generated database and root passwords, a
+  healthcheck-gated database dependency, configurable web port, database name/user and timezone.
+- Docs (`docs/app-catalog.md` template count) and demo catalog card updated; no API changes.
+
 ## 0.31.2
 
 - **Documentation and in-app Help consistency pass.** Updated the tags guide, README documentation
