@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.31.4
+
+- **Catalog refresh.** Removed **Welcome to Docker** from the curated catalog and added four new app
+  templates: **Homepage** (start page/dashboard), **MySQL 8.4 LTS** (generated database and root
+  passwords), **Home Assistant** (home automation hub) and **Memos** (Markdown memo app). Catalog now
+  ships 15 curated templates; docs and demo updated.
+- No API changes.
+
 ## 0.31.3
 
 - **WordPress in the app catalog.** Added a curated **WordPress** stack template (category Web) with
