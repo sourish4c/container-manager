@@ -65,7 +65,13 @@ workload disappears temporarily, its tag row is kept so the tags return when the
 again. Removing a host deletes the tags for its stacks, containers and workloads. Tag edits are
 written to the audit log with the actor and the `edit` category.
 
-Backup plans, targets and snapshots are planned for the second tags phase and do not have tags yet.
+## Backup tags (Phase 2)
+
+Backup plans, targets and snapshots can be tagged too. Each has a **Tags** button in its row and shows
+its tags as chips; the Plans, Backups and Targets tabs each have a tag filter using the same
+`?itemTag=` URL parameter. The New/Edit plan and Add/Edit target dialogs also include an optional
+**Tags** field. Tags are independent per entity (a snapshot does not automatically inherit its plan's
+tags), and are removed when the plan, target or snapshot is deleted or pruned by retention.
 
 ## API
 
@@ -79,8 +85,7 @@ curl -s -X PUT http://<HOST>:3100/api/tags \
 # {"kind":"stack","id":"<hostId>/media","tags":["prod","media"]}
 ```
 
-`kind` is `stack`, `container` or `workload`; `tags` may be a comma-separated string or an array.
-An empty list removes the tags. `GET /api/state` includes `tags` on every stack and container, and
-`GET /api/kube` / `GET /api/kube/:hostId` include `tags` on every workload.
+`kind` is `stack`, `container`, `workload`, `backup_plan`, `backup_target` or `backup_snapshot`; `tags` may be a comma-separated string or an array. Backup IDs are UUIDs.
+An empty list removes the tags. `GET /api/state` includes `tags` on every stack and container, `GET /api/kube` / `GET /api/kube/:hostId` include `tags` on every workload, and the backup plans, targets and snapshots endpoints include `tags` on each item.
 
 Related: [Hosts](hosts.md), [Stacks and containers](containers-and-stacks.md), [Kubernetes](kubernetes.md), [HTTP API](api.md).

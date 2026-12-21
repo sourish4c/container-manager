@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import crypto from 'node:crypto';
 import fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import { openDb } from '../src/db.js';
 import { registerRoutes } from '../src/routes.js';
 import { createSession } from '../src/auth.js';
 import { createToken } from '../src/tokens.js';
-import { deleteEntityTagsForHost, ENTITY_TAG_KINDS, entityTagTarget, getEntityTags, setEntityTags, tagsByKind, validEntityTagId } from '../src/entity-tags.js';
+import { deleteEntityTag, deleteEntityTagsForHost, ENTITY_TAG_KINDS, entityTagTarget, getEntityTags, setEntityTags, tagsByKind, validEntityTagId } from '../src/entity-tags.js';
 import { normalizeTags } from '../src/tags.js';
 
 const H = { 'x-cm-csrf': '1' };
 
 describe('entity tag helpers', () => {
-  it('accepts only stable stack, container and workload ids', () => {
-    expect(ENTITY_TAG_KINDS).toEqual(['stack', 'container', 'workload']);
+  it('accepts only stable entity ids', () => {
+    expect(ENTITY_TAG_KINDS).toEqual(['stack', 'container', 'workload', 'backup_plan', 'backup_target', 'backup_snapshot']);
     expect(validEntityTagId('stack', 'h1/media')).toBe(true);
     expect(validEntityTagId('container', 'h1/web-1')).toBe(true);
     expect(validEntityTagId('workload', 'k1/default/Deployment/web')).toBe(true);
@@ -23,6 +24,11 @@ describe('entity tag helpers', () => {
     expect(validEntityTagId('workload', 'k1/default/Job/web')).toBe(false);
     expect(validEntityTagId('workload', 'k1/default/Deployment')).toBe(false);
     expect(validEntityTagId('stack', '')).toBe(false);
+    const uuid = crypto.randomUUID();
+    for (const kind of ['backup_plan', 'backup_target', 'backup_snapshot'] as const) {
+      expect(validEntityTagId(kind, uuid)).toBe(true);
+      expect(validEntityTagId(kind, 'not-a-uuid')).toBe(false);
+    }
   });
 
   it('stores, updates and clears tags per entity kind', () => {
@@ -31,10 +37,15 @@ describe('entity tag helpers', () => {
     setEntityTags(db, 'stack', 'h1/media', ['prod', 'media']);
     setEntityTags(db, 'container', 'h1/media', ['prod', 'media']);
     setEntityTags(db, 'workload', 'k1/default/Deployment/web', ['edge']);
+    const planId = crypto.randomUUID();
+    setEntityTags(db, 'backup_plan', planId, ['nightly']);
     expect(getEntityTags(db, 'stack', 'h1/media')).toEqual(['prod', 'media']);
     expect(tagsByKind(db, 'stack').get('h1/media')).toEqual(['prod', 'media']);
     expect(tagsByKind(db, 'container').get('h1/media')).toEqual(['prod', 'media']);
     expect(tagsByKind(db, 'workload').get('k1/default/Deployment/web')).toEqual(['edge']);
+    expect(tagsByKind(db, 'backup_plan').get(planId)).toEqual(['nightly']);
+    expect(deleteEntityTag(db, 'backup_plan', planId)).toBe(1);
+    expect(getEntityTags(db, 'backup_plan', planId)).toEqual([]);
     setEntityTags(db, 'stack', 'h1/media', []);
     expect(getEntityTags(db, 'stack', 'h1/media')).toEqual([]);
     expect((db.prepare('SELECT COUNT(*) n FROM entity_tags').get() as { n: number }).n).toBe(2);
@@ -119,6 +130,49 @@ describe('PUT /api/tags', () => {
     expect(state.containers[0].tags).toEqual([]);
     const kube = (await server.inject({ method: 'GET', url: '/api/kube/k1', cookies })).json();
     expect(kube.workloads[0].tags).toEqual([]);
+    await server.close();
+    db.close();
+  });
+
+  it('tags backup plans, targets and snapshots through create/edit and PUT /api/tags', async () => {
+    const { server, db, cookies } = await seedApp();
+    const target = await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Local backups', kind: 'local', hostId: 'h1', path: '/srv/cm-backups', tags: 'offsite, nas' } });
+    expect(target.statusCode).toBe(201);
+    expect(target.json().tags).toEqual(['offsite', 'nas']);
+    const targetId = target.json().id;
+    const targetEdited = await server.inject({ method: 'PUT', url: `/api/backups/targets/${targetId}`, cookies, headers: H, payload: { name: 'Local backups', kind: 'local', hostId: 'h1', path: '/srv/cm-backups', tags: ['nas'] } });
+    expect(targetEdited.json().tags).toEqual(['nas']);
+
+    const plan = await server.inject({ method: 'POST', url: '/api/backups/plans', cookies, headers: H, payload: { name: 'Nightly', targetId, items: [{ kind: 'container', hostId: 'h1', name: 'web' }], schedule: { kind: 'manual' }, tags: 'nightly, prod' } });
+    expect(plan.statusCode).toBe(201);
+    expect(plan.json().tags).toEqual(['nightly', 'prod']);
+    const planId = plan.json().id;
+    const planEdited = await server.inject({ method: 'PUT', url: `/api/backups/plans/${planId}`, cookies, headers: H, payload: { name: 'Nightly', targetId, items: [{ kind: 'container', hostId: 'h1', name: 'web' }], schedule: { kind: 'manual' }, tags: [] } });
+    expect(planEdited.json().tags).toEqual([]);
+
+    const snapId = crypto.randomUUID();
+    db.prepare(`INSERT INTO backup_snapshots(id, target_id, run_id, plan_id, origin, source_kind, host_id, host_name, source_name, object_key, created_at, status, size_bytes, manifest, warnings)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(snapId, targetId, crypto.randomUUID(), planId, 'backup', 'container', 'h1', 'nas-one', 'web', 'web/snap.tar.gz', Date.now(), 'succeeded', 10, '{}', '[]');
+    const snapTag = await server.inject({ method: 'PUT', url: '/api/tags', cookies, headers: H, payload: { kind: 'backup_snapshot', id: snapId, tags: ['keep', 'weekly'] } });
+    expect(snapTag.statusCode).toBe(200);
+    expect(snapTag.json().tags).toEqual(['keep', 'weekly']);
+    const snaps = (await server.inject({ method: 'GET', url: '/api/backups/snapshots', cookies })).json();
+    expect(snaps.find((x: any) => x.id === snapId).tags).toEqual(['keep', 'weekly']);
+    const plans = (await server.inject({ method: 'GET', url: '/api/backups/plans', cookies })).json();
+    expect(plans.find((x: any) => x.id === planId).tags).toEqual([]);
+
+    // Invalid backup tags are rejected before creating anything.
+    const badTarget = await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Bad tags', kind: 'local', hostId: 'h1', path: '/srv/cm-backups', tags: 'has space' } });
+    expect(badTarget.statusCode).toBe(400);
+    expect(db.prepare("SELECT 1 FROM backup_targets WHERE name = 'Bad tags'").get()).toBeUndefined();
+
+    // Deleting plan/target/snapshot removes their tag rows; snapshot deletion uses the local remove stub.
+    expect((await server.inject({ method: 'DELETE', url: `/api/backups/plans/${planId}`, cookies, headers: H })).statusCode).toBe(200);
+    expect(db.prepare("SELECT 1 FROM entity_tags WHERE entity_kind = 'backup_plan' AND entity_id = ?").get(planId)).toBeUndefined();
+    expect((await server.inject({ method: 'DELETE', url: `/api/backups/snapshots/${snapId}`, cookies, headers: H })).statusCode).toBe(200);
+    expect(db.prepare("SELECT 1 FROM entity_tags WHERE entity_kind = 'backup_snapshot' AND entity_id = ?").get(snapId)).toBeUndefined();
+    expect((await server.inject({ method: 'DELETE', url: `/api/backups/targets/${targetId}`, cookies, headers: H })).statusCode).toBe(200);
+    expect(db.prepare("SELECT 1 FROM entity_tags WHERE entity_kind = 'backup_target' AND entity_id = ?").get(targetId)).toBeUndefined();
     await server.close();
     db.close();
   });

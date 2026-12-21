@@ -91,7 +91,7 @@ const OPS = [
   ['get', '/api/networks', 'networks', 'Docker networks with flags, subnets and attachments (?hostId&tag)'],
   ['get', '/api/ports', 'ports', 'Port bindings and conflicts per host (?hostId&tag)'],
   ['get', '/api/ports/free', 'ports', 'Suggest free host ports (?hostId&from&proto&count)'],
-  ['put', '/api/tags', 'tags', 'Set tags for a stack, container or workload (session-only)'],
+  ['put', '/api/tags', 'tags', 'Set tags for a stack, container, workload, backup plan, target or snapshot (session-only)'],
   ['get', '/api/notes', 'notes', 'Notes (?scope&targetId&q)'],
   ['post', '/api/notes', 'notes', 'Add a note'],
   ['get', '/api/notes/:id', 'notes', 'One note'],

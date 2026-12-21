@@ -6,7 +6,7 @@ import { useAppState } from './hooks';
 import { Modal, useToast } from './ui';
 import { mergeTagInput } from './role-tags';
 
-export type EntityTagKind = 'stack' | 'container' | 'workload';
+export type EntityTagKind = 'stack' | 'container' | 'workload' | 'backup_plan' | 'backup_target' | 'backup_snapshot';
 
 /** Edit the tags of one stack, container or Kubernetes workload. */
 export function TagEditor({ kind, id, title, tags, suggestions = [], roleSuggestions = [], onClose }: {

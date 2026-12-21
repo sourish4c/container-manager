@@ -97,7 +97,7 @@ export interface BackupTargetView {
   server: string | null; share: string | null; subfolder: string | null; domain: string | null;
   endpoint: string | null; region: string | null; bucket: string | null; prefix: string | null; accessKeyId: string | null; pathStyle: boolean | null;
   hasSecret: boolean; isDefault: boolean; lastTestAt: number | null; lastTestOk: boolean | null; lastTestError: string | null;
-  createdAt: number; updatedAt: number;
+  tags: string[]; createdAt: number; updatedAt: number;
 }
 export interface BackupInspection {
   source: BackupSourceRef; hostId: string; hostName: string; sourceKey: string;
@@ -118,12 +118,12 @@ export interface BackupSnapshotView {
   sourceKind: BackupSourceKind; hostId: string; hostName: string; sourceName: string;
   keyId: string | null; keyName: string | null; origin: 'backup' | 'import'; verifiedAt: number | null; verifyError: string | null; retention?: string[];
   createdAt: number; finishedAt: number | null; status: string; sizeBytes: number; checksum: string | null;
-  warnings: string[]; manifest: { containerCount?: number; volumes?: unknown[]; databases?: unknown[]; stackFolder?: string | null };
+  warnings: string[]; manifest: { containerCount?: number; volumes?: unknown[]; databases?: unknown[]; stackFolder?: string | null }; tags: string[];
 }
 export interface BackupPlanView {
   id: string; name: string; targetId: string; targetName: string | null; keyId: string | null; keyName: string | null; items: BackupSourceRef[]; options: BackupOptionsView;
   schedule: BackupScheduleView; retention: BackupRetentionView; retentionLabel: string; enabled: boolean;
-  nextRunAt: number | null; lastRunAt: number | null; lastRunStatus: string | null; createdAt: number; updatedAt: number;
+  nextRunAt: number | null; lastRunAt: number | null; lastRunStatus: string | null; tags: string[]; createdAt: number; updatedAt: number;
 }
 export interface BackupRunView {
   id: string; planId: string | null; planName: string | null; trigger: string; targetId: string; targetName: string | null;

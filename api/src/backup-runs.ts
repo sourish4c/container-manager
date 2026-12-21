@@ -9,6 +9,7 @@ import { bus } from './bus.js';
 import { viaOf } from './util.js';
 import { executeSourceBackup } from './backup-engine.js';
 import { getTargetRow, listTargetRows, removeObject } from './backup-targets.js';
+import { deleteEntityTag, getEntityTags } from './entity-tags.js';
 import {
   DEFAULT_OPTIONS, DEFAULT_RETENTION, KEEP_MANUAL, TARGET_NAME_RE, nextRunAt, retentionTags, selectRetention, sourceKey, validateOptions, validateRetention, validateSchedule, validateSource,
   type BackupOptions, type BackupSchedule, type BackupSource, type RetentionPolicy, type ScheduleKind,
@@ -62,6 +63,7 @@ export function serializePlan(db: DB, row: PlanRow) {
     schedule: scheduleOfRow(row),
     retention: retentionOfRow(row), retentionLabel: `${row.retention_latest}L ${row.retention_daily}D ${row.retention_weekly}W ${row.retention_monthly}M`,
     enabled: !!row.enabled, nextRunAt: row.next_run_at, lastRunAt: row.last_run_at, lastRunStatus: row.last_run_status,
+    tags: getEntityTags(db, 'backup_plan', row.id),
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
@@ -142,7 +144,7 @@ export function updatePlanRow(db: DB, existing: PlanRow, data: NonNullable<PlanI
 
 const parseJson = <T>(s: string | null | undefined, fallback: T): T => { try { return s ? JSON.parse(s) as T : fallback; } catch { return fallback; } };
 
-export function serializeSnapshot(row: SnapshotRow & { target_name?: string | null; target_kind?: string | null; plan_name?: string | null; key_name?: string | null }) {
+export function serializeSnapshot(row: SnapshotRow & { target_name?: string | null; target_kind?: string | null; plan_name?: string | null; key_name?: string | null }, tags: string[] = []) {
   return {
     id: row.id, targetId: row.target_id, targetName: row.target_name ?? null, targetKind: row.target_kind ?? null,
     runId: row.run_id, planId: row.plan_id, planName: row.plan_name ?? null,
@@ -151,7 +153,7 @@ export function serializeSnapshot(row: SnapshotRow & { target_name?: string | nu
     sourceKind: row.source_kind, hostId: row.host_id, hostName: row.host_name || row.host_id, sourceName: row.source_name,
     createdAt: row.created_at, finishedAt: row.finished_at, status: row.status, sizeBytes: row.size_bytes,
     checksum: row.checksum, warnings: parseJson<string[]>(row.warnings, []), manifest: parseJson<any>(row.manifest, {}),
-    retention: (row as any).retention ?? [],
+    retention: (row as any).retention ?? [], tags,
   };
 }
 export function listSnapshotRows(db: DB, filter: { hostId?: string; kind?: string; name?: string; targetId?: string; q?: string; planId?: string } = {}): Array<SnapshotRow & { target_name: string | null; target_kind: string | null; plan_name: string | null; key_name: string | null }> {
@@ -288,6 +290,7 @@ async function deleteSnapshotRow(db: DB, pool: SshPool, snap: SnapshotRow): Prom
   const target = getTargetRow(db, snap.target_id);
   if (target) await removeObject(db, pool, target, snap.object_key);
   db.prepare('DELETE FROM backup_snapshots WHERE id = ?').run(snap.id);
+  deleteEntityTag(db, 'backup_snapshot', snap.id);
 }
 
 async function pruneWithPolicy(db: DB, pool: SshPool, snapshots: SnapshotRow[], policy: RetentionPolicy): Promise<{ pruned: number; warnings: string[] }> {
