@@ -4,12 +4,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import { useAppState } from './hooks';
 import { Modal, useToast } from './ui';
+import { mergeTagInput } from './role-tags';
 
 export type EntityTagKind = 'stack' | 'container' | 'workload';
 
 /** Edit the tags of one stack, container or Kubernetes workload. */
-export function TagEditor({ kind, id, title, tags, suggestions = [], onClose }: {
-  kind: EntityTagKind; id: string; title: string; tags: string[]; suggestions?: string[]; onClose: () => void;
+export function TagEditor({ kind, id, title, tags, suggestions = [], roleSuggestions = [], onClose }: {
+  kind: EntityTagKind; id: string; title: string; tags: string[]; suggestions?: string[]; roleSuggestions?: string[]; onClose: () => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -17,7 +18,7 @@ export function TagEditor({ kind, id, title, tags, suggestions = [], onClose }: 
   const [value, setValue] = useState(tags.join(', '));
   const [err, setErr] = useState('');
   const save = useMutation({
-    mutationFn: () => api<{ tags: string[] }>('/api/tags', { method: 'PUT', body: { kind, id, tags: value } }),
+    mutationFn: (tags: string | string[]) => api<{ tags: string[] }>('/api/tags', { method: 'PUT', body: { kind, id, tags } }),
     onSuccess: r => { toast(`Tags saved: ${r.tags.length ? r.tags.join(', ') : 'none'}`); void qc.invalidateQueries(); onClose(); },
     onError: (e: Error) => setErr(e.message),
   });
@@ -29,8 +30,14 @@ export function TagEditor({ kind, id, title, tags, suggestions = [], onClose }: 
     ...suggestions,
   ])].filter(t => !current.has(t)).sort();
   const add = (t: string) => {
-    const next = value.trim() ? `${value.trim().replace(/,$/, '')}, ${t}` : t;
+    const next = mergeTagInput(value, [t]);
     setValue(next); setErr('');
+  };
+  const missingRole = roleSuggestions.filter(t => !current.has(t));
+  const applyRoleSuggestions = () => {
+    const next = mergeTagInput(value, roleSuggestions);
+    setValue(next); setErr('');
+    save.mutate(next);
   };
   return createPortal(
     <Modal
@@ -38,7 +45,7 @@ export function TagEditor({ kind, id, title, tags, suggestions = [], onClose }: 
       onClose={onClose}
       footer={<>
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving...' : 'Save tags'}</button>
+        <button className="btn primary" disabled={save.isPending} onClick={() => save.mutate(value)}>{save.isPending ? 'Saving...' : 'Save tags'}</button>
       </>}
     >
       <div className="field">
@@ -46,6 +53,17 @@ export function TagEditor({ kind, id, title, tags, suggestions = [], onClose }: 
         <input id="tag-input" className="input" value={value} onChange={e => { setValue(e.target.value); setErr(''); }} placeholder="prod, web, critical" autoFocus autoComplete="off" />
         <span className="sub">Lowercase letters, digits, dot, dash, underscore or colon. Up to 8 tags, 24 characters each. Leave empty to remove all tags.</span>
       </div>
+      {roleSuggestions.length > 0 && (
+        <div className="field">
+          <span className="sub">Suggested for this container</span>
+          <div className="row" style={{ marginTop: 4, flexWrap: 'wrap' }}>
+            {roleSuggestions.map(t => <button key={t} type="button" className="chip" onClick={() => add(t)}>{current.has(t) ? t : `+ ${t}`}</button>)}
+            <button type="button" className="btn sm" disabled={save.isPending || missingRole.length === 0} onClick={applyRoleSuggestions} title="Save the suggested tags together with the current ones through PUT /api/tags">
+              {save.isPending ? 'Saving...' : missingRole.length ? 'Apply suggested tags' : 'Suggested tags applied'}
+            </button>
+          </div>
+        </div>
+      )}
       {known.length > 0 && (
         <div className="field">
           <span className="sub">Existing tags</span>

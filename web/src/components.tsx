@@ -9,6 +9,7 @@ import { hasUpdate, type Container, type EventRow, type Host, type TestResult } 
 import { OnboardPanel, ComposeButton } from './compose-ui';
 import { TagChips } from './filters';
 import { TagEditor } from './tags-ui';
+import { suggestedRoleTags } from './role-tags';
 import { ContainerHistory, MuteModal } from './features';
 import { useEvents, useAppState } from './hooks';
 import { summarizeVolumes } from './volumes';
@@ -66,7 +67,7 @@ export function ContainerRows({ list, showHost }: { list: Container[]; showHost:
           </tr>
         );
       })}
-      {tagsFor && <TagEditor kind="container" id={`${tagsFor.hostId}/${tagsFor.name}`} title={`Tags: ${tagsFor.name}`} tags={tagsFor.tags} onClose={() => setTagsFor(null)} />}
+      {tagsFor && <TagEditor kind="container" id={`${tagsFor.hostId}/${tagsFor.name}`} title={`Tags: ${tagsFor.name}`} tags={tagsFor.tags} roleSuggestions={suggestedRoleTags({ name: tagsFor.name, image: tagsFor.image, service: tagsFor.service })} onClose={() => setTagsFor(null)} />}
     </>
   );
 }
@@ -188,7 +189,7 @@ function PanelHead({ c, onClose }: { c: Container; onClose: () => void }) {
         {busy && <span className="sub">working...</span>}
       </div>
       {muting && <MuteModal onClose={() => setMuting(false)} hostId={c.hostId} scope="container" target={c.name} />}
-      {tagsOpen && <TagEditor kind="container" id={`${c.hostId}/${c.name}`} title={`Tags: ${c.name}`} tags={c.tags} onClose={() => setTagsOpen(false)} />}
+      {tagsOpen && <TagEditor kind="container" id={`${c.hostId}/${c.name}`} title={`Tags: ${c.name}`} tags={c.tags} roleSuggestions={suggestedRoleTags({ name: c.name, image: c.image, service: c.service })} onClose={() => setTagsOpen(false)} />}
       {c.stack && <div className="sub">Part of stack <b>{c.stack}</b>. Use the Stacks page to update it.{hasUpdate(c) ? ' A newer image is available for this service.' : ''}</div>}
     </div>
   );

@@ -30,6 +30,27 @@ workloads are offered as one-click suggestions. Tags are:
 - The filter options come from the tags currently known in the browser; a tag whose last use was
   removed disappears from the dropdown.
 
+## Suggested role tags for containers
+
+The container tag editor suggests one role tag from the container name, image and compose service:
+
+| Suggested tag | Examples |
+|---|---|
+| `db` | postgres, mysql, mariadb, mongo, clickhouse, `*-db` |
+| `cache` | redis, valkey, memcached |
+| `proxy` | nginx, traefik, caddy, haproxy, cloudflared |
+| `media` | jellyfin, plex, sonarr, radarr, immich, navidrome |
+| `monitoring` | prometheus, grafana, loki, exporters |
+| `auth` | authelia, authentik, keycloak, vaultwarden |
+| `storage` | filebrowser, minio, nextcloud, syncthing |
+| `network` | pihole, adguard, wireguard, tailscale |
+| `worker` | workers, runners, queue consumers |
+| `app` | anything that does not match a role above |
+
+The suggestion is shown in the editor with **Apply suggested tags**, which merges the suggestion with
+the existing tags and saves through `PUT /api/tags` in one step. Clicking a suggestion adds it to the
+input so you can edit it before pressing **Save tags**. Suggestions are never applied automatically.
+
 ## How tags are stored and kept
 
 Tags for stacks, containers and workloads live in the `entity_tags` table in the same SQLite

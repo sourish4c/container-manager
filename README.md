@@ -75,7 +75,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
   ([Kubernetes guide](docs/kubernetes.md)).
 - Global search (`/`) across Docker containers, Kubernetes workloads and pods by name, image, stack,
   namespace or host.
-- Tags on hosts, stacks, containers and Kubernetes workloads, with tag editors and host/tag/status filters kept in the URL, so a filtered view can be bookmarked ([tags](docs/tags.md)).
+- Tags on hosts, stacks, containers and Kubernetes workloads, with container role suggestions (`db`, `app`, `proxy`, ...), tag editors and host/tag/status filters kept in the URL, so a filtered view can be bookmarked ([tags](docs/tags.md)).
 - 7 days of history with 1h, 6h, 24h and 7d ranges: CPU and memory per container, load and memory per host
   (load is the 1-minute load average divided by cores).
 - Footer with the version, commit and build date, and an *Update available* dot driven by `CM_UPDATE_URL`.
