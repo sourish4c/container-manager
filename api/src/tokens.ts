@@ -80,6 +80,7 @@ const SESSION_ONLY_RULES: Array<{ method?: string; pattern: RegExp }> = [
   { pattern: /^\/api\/auth(\/|$)/ },
   { pattern: /^\/api\/webhooks(\/|$)/ },
   { method: 'PUT', pattern: /^\/api\/settings(\/|$)/ },
+  { method: 'PUT', pattern: /^\/api\/tags(\/|$)/ },
   { method: 'POST', pattern: /^\/api\/settings\/slack-test(\/|$)/ },
   { method: 'POST', pattern: /^\/api\/updates\/digest(\/|$)/ },
   { method: 'POST', pattern: /^\/api\/hosts(\/|$)/ },

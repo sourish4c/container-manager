@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import { api } from './api';
 import { AddHostModal, CheckUpdatesButton, ContainerRows, ContainerTable, EventItem, StackActions, StackTag, stackPath } from './components';
 import { ScopedNotesSection } from './notes-ui';
-import { HostFilter, TagChips, useHostFilter } from './filters';
+import { HostFilter, ItemTagFilter, TagChips, useHostFilter, useItemTag } from './filters';
 import { KubeView } from './kube-ui';
 import { updatesFooter } from './links';
 import { AttentionCard, buildAttention, CrashesCard, MutesStrip, QuickActions, TopUsersCard, TrendCard, UpdatesCard } from './overview-ui';
@@ -217,6 +217,7 @@ export function Stacks() {
   const addrOf = (hostId: string) => addrs.get(hostId) ?? '';
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const hf = useHostFilter('docker');
+  const [itemTag, setItemTag] = useItemTag();
   const [sp, setSp] = useSearchParams();
   const attention = sp.get('status') === 'attention';
   const setAttention = (v: boolean) => { const n = new URLSearchParams(sp); if (v) n.set('status', 'attention'); else n.delete('status'); setSp(n, { replace: true }); };
@@ -225,8 +226,10 @@ export function Stacks() {
   const clearStack = () => { const n = new URLSearchParams(sp); n.delete('stack'); setSp(n, { replace: true }); };
   const [size, setSize] = useListSize();
 
-  const stacks = (st.data?.stacks ?? []).filter(s => (!hf.allowed || hf.allowed.has(s.hostId)) && (!attention || s.status !== 'healthy') && (!stackName || s.name === stackName));
-  const resetKey = `${hf.hostId}:${hf.tag}:${attention}:${stackName}`;
+  const allStacks = st.data?.stacks ?? [];
+  const stackTagOptions = [...new Set(allStacks.flatMap(s => s.tags))].sort();
+  const stacks = allStacks.filter(s => (!hf.allowed || hf.allowed.has(s.hostId)) && (!attention || s.status !== 'healthy') && (!stackName || s.name === stackName) && (!itemTag || s.tags.includes(itemTag)));
+  const resetKey = `${hf.hostId}:${hf.tag}:${itemTag}:${attention}:${stackName}`;
   // hooks must run before the loading early-return (hook order must not change between renders)
   const [page, setPage] = useUrlPage(stacks.length, size, resetKey, !!st.data);
   if (!st.data) return <Loading />;
@@ -238,11 +241,12 @@ export function Stacks() {
     <>
       <div className="page-head"><div><h1>Stacks</h1><p>Compose projects grouped by host. Stack members update through the stack, never one by one.</p></div><div className="spacer" /><div className="row" style={{ gap: 10 }}><CheckUpdatesButton /><NewStackButton /></div></div>
       <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}><HostFilter f={hf} />
+        <ItemTagFilter tags={stackTagOptions} value={itemTag} onChange={setItemTag} label="stack tags" />
         <div className="chips"><button className={`chip ${!attention ? 'on' : ''}`} onClick={() => setAttention(false)}>All</button><button className={`chip ${attention ? 'on' : ''}`} onClick={() => setAttention(true)}>Needs attention</button></div>
         {stackName && <button className="chip on" onClick={clearStack} title="Show every stack again">Stack: {stackName} <Icon n="x" s={12} /></button>}
       </div>
       <PageToolbar total={stacks.length} page={page} size={size} onPage={setPage} onSize={setSize} />
-      {!stacks.length ? <div className="card"><div className="empty">{stackName ? <>No stack named <b>{stackName}</b> on this host. <button className="btn sm" onClick={clearStack}>Show all stacks</button></> : hf.active || attention ? 'No compose stacks match this filter.' : 'No compose stacks discovered.'}</div></div> : (
+      {!stacks.length ? <div className="card"><div className="empty">{stackName ? <>No stack named <b>{stackName}</b> on this host. <button className="btn sm" onClick={clearStack}>Show all stacks</button></> : hf.active || attention || itemTag ? 'No compose stacks match this filter.' : 'No compose stacks discovered.'}</div></div> : (
         <>
         <div className="grid stacks">{slicedStacks.map(s => {
           const members = containers.filter(c => s.containerIds.includes(c.id));
@@ -253,7 +257,7 @@ export function Stacks() {
               <div className="card-h stack-h" style={{ cursor: 'pointer' }} onClick={() => setOpen(o => ({ ...o, [s.key]: !isOpen }))}>
                 <div className="sh-name">
                   <span style={{ transform: `rotate(${isOpen ? 90 : 0}deg)`, display: 'inline-flex', transition: '.12s' }}><Icon n="chev" s={14} /></span>
-                  <div><div className="name">{s.name}</div><div className="sub">{s.hostName}{addrOf(s.hostId) && <> <span className="mono">{addrOf(s.hostId)}</span><CopyValue value={addrOf(s.hostId)} label={`Copy the address of ${s.hostName}`} /></>} · {s.running}/{s.total} services running</div></div>
+                  <div><div className="name">{s.name}</div><div className="sub">{s.hostName}{addrOf(s.hostId) && <> <span className="mono">{addrOf(s.hostId)}</span><CopyValue value={addrOf(s.hostId)} label={`Copy the address of ${s.hostName}`} /></>} · {s.running}/{s.total} services running</div>{s.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={s.tags} /></div>}</div>
                 </div>
                 <div className="sh-status"><StackBadge s={s} /></div>
                 <div className="sh-update">{upd > 0 && <span className="badge accent">{upd} update{upd === 1 ? '' : 's'}</span>}</div>
@@ -281,12 +285,15 @@ export function Containers() {
   const f = sp.get('state') ?? 'all';
   const q = (sp.get('q') ?? '').toLowerCase();
   const hf = useHostFilter('docker');
+  const [itemTag, setItemTag] = useItemTag();
   const [size, setSize] = useListSize();
 
-  const list = (st.data?.containers ?? []).filter(c => (!hf.allowed || hf.allowed.has(c.hostId)) && (f === 'all' || (f === 'running' ? c.state === 'running' : f === 'updates' ? hasUpdate(c) : c.state !== 'running')) && (!q || `${c.name} ${c.image} ${c.stack ?? ''} ${c.hostName}`.toLowerCase().includes(q)));
+  const allContainers = st.data?.containers ?? [];
+  const containerTagOptions = [...new Set(allContainers.flatMap(c => c.tags))].sort();
+  const list = allContainers.filter(c => (!hf.allowed || hf.allowed.has(c.hostId)) && (f === 'all' || (f === 'running' ? c.state === 'running' : f === 'updates' ? hasUpdate(c) : c.state !== 'running')) && (!itemTag || c.tags.includes(itemTag)) && (!q || `${c.name} ${c.image} ${c.stack ?? ''} ${c.hostName} ${c.tags.join(' ')}`.toLowerCase().includes(q)));
   const setF = (v: string) => { const n = new URLSearchParams(sp); n.set('state', v); setSp(n, { replace: true }); };
 
-  const resetKey = `${hf.hostId}:${hf.tag}:${f}:${q}`;
+  const resetKey = `${hf.hostId}:${hf.tag}:${itemTag}:${f}:${q}`;
   // hooks must run before the loading early-return
   const [page, setPage] = useUrlPage(list.length, size, resetKey, !!st.data);
   if (!st.data) return <Loading />;
@@ -296,8 +303,9 @@ export function Containers() {
   return (
     <>
       <div className="page-head"><div><h1>Containers</h1><p>{list.length} of {st.data.containers.length} containers across all docker hosts.</p></div><div className="spacer" /><div className="row" style={{ gap: 10 }}><CheckUpdatesButton /><NewContainerButton /></div></div>
-      <div className="row" style={{ marginBottom: 12 }}>
+      <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
         <HostFilter f={hf} />
+        <ItemTagFilter tags={containerTagOptions} value={itemTag} onChange={setItemTag} label="container tags" />
         <div className="chips">
         {[['all', 'All'], ['running', 'Running'], ['problem', 'Not running'], ['updates', 'Updates available']].map(([k, l]) => <button key={k} className={`chip ${f === k ? 'on' : ''}`} onClick={() => setF(k!)}>{l}</button>)}
       </div></div>

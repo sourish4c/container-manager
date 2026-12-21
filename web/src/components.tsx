@@ -7,6 +7,8 @@ import { useUpdateJob } from './update-progress';
 import { ago, clock, copyText, CopyValue, Icon, Modal, mb, StatusBadge, UpdateBadge, useConfirm, useToast } from './ui';
 import { hasUpdate, type Container, type EventRow, type Host, type TestResult } from './types';
 import { OnboardPanel, ComposeButton } from './compose-ui';
+import { TagChips } from './filters';
+import { TagEditor } from './tags-ui';
 import { ContainerHistory, MuteModal } from './features';
 import { useEvents, useAppState } from './hooks';
 import { summarizeVolumes } from './volumes';
@@ -27,6 +29,7 @@ const wrapAt = (text: string) => text.split(/([/:@])/).map((part, i) => <span ke
 export function ContainerRows({ list, showHost }: { list: Container[]; showHost: boolean }) {
   const panel = usePanel();
   const backup = useBackup();
+  const [tagsFor, setTagsFor] = useState<Container | null>(null);
   // The Host column carries the address in small type under the name: on these pages the host is a
   // reference (which box to SSH to), and the name alone does not say it.
   const addr = new Map((useAppState().data?.hosts ?? []).map(h => [h.id, h.address]));
@@ -37,7 +40,7 @@ export function ContainerRows({ list, showHost }: { list: Container[]; showHost:
         const vols = summarizeVolumes(c.volumes);
         return (
           <tr key={c.id} className="click" onClick={() => panel.open(c.id)}>
-            <td><div className="name">{wrapAt(c.name)}</div><div className="sub mono">{wrapAt(c.image)}</div></td>
+            <td><div className="name">{wrapAt(c.name)}</div><div className="sub mono">{wrapAt(c.image)}</div>{c.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={c.tags} /></div>}</td>
             <td><StatusBadge c={c} /></td>
             <td><UpdateBadge c={c} /></td>
             {showHost && <td><div>{c.hostName}</div><div className="sub mono">{addr.get(c.hostId) ?? '-'}<CopyValue value={addr.get(c.hostId) ?? ''} label={`Copy the address of ${c.hostName}`} /></div></td>}
@@ -55,11 +58,15 @@ export function ContainerRows({ list, showHost }: { list: Container[]; showHost:
             </td>
             <td className="muted">{c.statusText}</td>
             <td className="r nowrap" onClick={e => e.stopPropagation()}>
-              <button className="btn sm" title={`Back up ${c.name}`} onClick={() => backup.open({ kind: 'container', hostId: c.hostId, name: c.name })}><Icon n="archive" s={13} />Back up</button>
+              <div className="row-actions">
+                <button className="btn sm" title={`Edit tags for ${c.name}`} aria-label={`Edit tags for ${c.name}`} onClick={() => setTagsFor(c)}><Icon n="tag" s={13} />Tags</button>
+                <button className="btn sm" title={`Back up ${c.name}`} onClick={() => backup.open({ kind: 'container', hostId: c.hostId, name: c.name })}><Icon n="archive" s={13} />Back up</button>
+              </div>
             </td>
           </tr>
         );
       })}
+      {tagsFor && <TagEditor kind="container" id={`${tagsFor.hostId}/${tagsFor.name}`} title={`Tags: ${tagsFor.name}`} tags={tagsFor.tags} onClose={() => setTagsFor(null)} />}
     </>
   );
 }
@@ -159,11 +166,12 @@ function PanelHead({ c, onClose }: { c: Container; onClose: () => void }) {
   const { run, busy } = useContainerAction(c);
   const backup = useBackup();
   const [muting, setMuting] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const running = c.state === 'running';
   return (
     <div className="panel-h">
       <div className="row">
-        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 16, fontWeight: 600 }}>{c.name}</div><div className="sub mono" style={{ wordBreak: 'break-all' }}>{c.image}</div></div>
+        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 16, fontWeight: 600 }}>{c.name}</div><div className="sub mono" style={{ wordBreak: 'break-all' }}>{c.image}</div>{c.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={c.tags} /></div>}</div>
         <StatusBadge c={c} />
         <button className="btn sm icon" onClick={onClose} aria-label="Close"><Icon n="x" s={14} /></button>
       </div>
@@ -175,10 +183,12 @@ function PanelHead({ c, onClose }: { c: Container; onClose: () => void }) {
         </>}
         <button className={`btn sm ${hasUpdate(c) && !c.stack ? 'primary' : ''}`} disabled={busy || !!c.stack} title={c.stack ? 'Stack members update through their stack' : ''} onClick={() => run('update')}><Icon n="down" s={13} />Update image</button>
         <button className="btn sm" onClick={() => setMuting(true)} title="Stop Slack alerts for this container for a while"><Icon n="bell" s={13} />Mute</button>
+        <button className="btn sm" onClick={() => setTagsOpen(true)} title={`Edit tags for ${c.name}`} aria-label={`Edit tags for ${c.name}`}><Icon n="tag" s={13} />Tags</button>
         <button className="btn sm" onClick={() => backup.open({ kind: 'container', hostId: c.hostId, name: c.name })} title={`Back up ${c.name}`}><Icon n="archive" s={13} />Back up</button>
         {busy && <span className="sub">working...</span>}
       </div>
       {muting && <MuteModal onClose={() => setMuting(false)} hostId={c.hostId} scope="container" target={c.name} />}
+      {tagsOpen && <TagEditor kind="container" id={`${c.hostId}/${c.name}`} title={`Tags: ${c.name}`} tags={c.tags} onClose={() => setTagsOpen(false)} />}
       {c.stack && <div className="sub">Part of stack <b>{c.stack}</b>. Use the Stacks page to update it.{hasUpdate(c) ? ' A newer image is available for this service.' : ''}</div>}
     </div>
   );
@@ -329,6 +339,7 @@ export function StackActions({ stackKey }: { stackKey: string }) {
   });
   const upd = useUpdateJob(s ? `/api/stacks/${encodeURIComponent(s.hostId)}/${encodeURIComponent(s.name)}/action` : '');
   const [notesOpen, setNotesOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const notes = useNotes();
   if (!s) return null;
   const noteCount = (notes.data ?? []).filter(n => n.scope === 'stack' && n.targetId === s.key).length;
@@ -359,6 +370,7 @@ export function StackActions({ stackKey }: { stackKey: string }) {
         title={`Notes for the ${s.name} stack (${noteCount})`}
         aria-label={`Notes for the ${s.name} stack`}
       ><Icon n="file" s={13} />Notes{noteCount > 0 && <span className="badge plain" style={{ marginLeft: 4, height: 16, padding: '0 5px', fontSize: 11 }}>{noteCount}</span>}</button>
+      <button className="btn sm" onClick={() => setTagsOpen(true)} title={`Edit tags for ${s.name}`} aria-label={`Edit tags for ${s.name}`}><Icon n="tag" s={13} />Tags</button>
       <button className="btn sm" onClick={() => backup.open({ kind: 'stack', hostId: s.hostId, name: s.name })} title={`Back up stack ${s.name}`}><Icon n="archive" s={13} />Back up</button>
       <button
         className={`btn sm ${pending || stale.length ? 'primary' : ''}`}
@@ -368,6 +380,7 @@ export function StackActions({ stackKey }: { stackKey: string }) {
       ><Icon n="down" s={13} />{label}</button>
       <button className="btn sm danger" disabled={m.isPending} onClick={() => go('stop')}><Icon n="stop" s={12} />Stop</button>
     </div>
+    {tagsOpen && <div onClick={e => e.stopPropagation()}><TagEditor kind="stack" id={s.key} title={`Tags: ${s.name}`} tags={s.tags} onClose={() => setTagsOpen(false)} /></div>}
     {/* the card header toggles on click, so the dialog must not bubble into it */}
     {notesOpen && <div onClick={e => e.stopPropagation()}>
       <Modal wide title={`Notes: ${s.name}`} onClose={() => setNotesOpen(false)} footer={<button className="btn" onClick={() => setNotesOpen(false)}>Close</button>}>

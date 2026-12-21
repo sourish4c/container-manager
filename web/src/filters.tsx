@@ -51,3 +51,26 @@ export function HostFilter({ f, hideHost }: { f: HostFilterState; hideHost?: boo
 export function TagChips({ tags }: { tags: string[] }) {
   return tags.length ? <>{tags.map(t => <span key={t} className="tag">{t}</span>)}</> : null;
 }
+
+/** Entity-tag filter kept in the URL (?itemTag=...), independent of the host tag filter. */
+export function useItemTag(): [string, (tag: string) => void] {
+  const [sp, setSp] = useSearchParams();
+  const tag = sp.get('itemTag') ?? '';
+  const set = (v: string) => {
+    const n = new URLSearchParams(sp);
+    if (v) n.set('itemTag', v); else n.delete('itemTag');
+    setSp(n, { replace: true });
+  };
+  return [tag, set];
+}
+
+export function ItemTagFilter({ tags, value, onChange, label }: { tags: string[]; value: string; onChange: (v: string) => void; label: string }) {
+  const options = value && !tags.includes(value) ? [...tags, value].sort() : tags;
+  if (!options.length) return null;
+  return (
+    <select className="input" style={{ width: 170 }} aria-label={`Filter by ${label}`} value={value} onChange={e => onChange(e.target.value)}>
+      <option value="">All {label}</option>
+      {options.map(t => <option key={t} value={t}>{t}</option>)}
+    </select>
+  );
+}

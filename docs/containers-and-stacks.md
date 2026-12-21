@@ -40,6 +40,10 @@ The **New stack** button on the Stacks page writes a new compose file on a host 
 - Building runs arbitrary `RUN` steps on the host as the SSH user, so it is session-only and audited (`image <tag> built by <actor> from <dir>`); build-arg values are masked in the job log.
 - All endpoints are session-only; a failed validate leaves nothing behind.
 
+## Tags
+
+Stacks and containers can each carry their own tags. Use the **Tags** button on a stack card, a container row or the container detail panel, and filter the Stacks and Containers pages with the stack/container tag dropdown. Tags follow the stack or container name across recreates and updates; see [Tags](tags.md).
+
 ## Notes
 
 The **Notes** page (`#/notes`) holds every note. The same section appears on a stack card, in a container's panel, in a pod's log window, in a workload's notes dialog and next to a host.

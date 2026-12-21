@@ -356,18 +356,18 @@ const state = {
 (function seed() {
   const C = (host, name, image, stack, st, o = {}) => state.containers.push(Object.assign({
     id: host + '/' + name, host, name, image, stack, state: st, exit: 0, health: null, up: '6 days', ports: [], restarts: 0,
-    cpu: 2, mem: 120, memLimit: 512, vols: [], nets: [stack ? stack + '_default' : 'bridge']
+    cpu: 2, mem: 120, memLimit: 512, vols: [], nets: [stack ? stack + '_default' : 'bridge'], tags: []
   }, o));
   C('nas-01', 'pihole', 'pihole/pihole:2025.08', null, 'running', { health: 'healthy', ports: ['53/tcp', '53/udp', '8081:80'], mem: 96, memLimit: 256, vols: ['/opt/pihole:/etc/pihole'], up: '18 days' });
   C('nas-01', 'vaultwarden', 'vaultwarden/server:1.32', null, 'running', { ports: ['8222:80'], mem: 58, vols: ['/opt/vw:/data'], up: '18 days' });
-  C('nas-01', 'jellyfin', 'jellyfin/jellyfin:10.10', 'media', 'running', { ports: ['8096:8096'], cpu: 14, mem: 612, memLimit: 1024, vols: ['/mnt/media:/media:ro', '/opt/jf:/config'], up: '4 days', health: 'healthy' });
+  C('nas-01', 'jellyfin', 'jellyfin/jellyfin:10.10', 'media', 'running', { ports: ['8096:8096'], cpu: 14, mem: 612, memLimit: 1024, vols: ['/mnt/media:/media:ro', '/opt/jf:/config'], up: '4 days', health: 'healthy', tags: ['media', 'prod'] });
   C('nas-01', 'sonarr', 'linuxserver/sonarr:4.0', 'media', 'running', { ports: ['8989:8989'], cpu: 3, mem: 210, health: 'healthy', up: '4 days' });
   C('nas-01', 'radarr', 'linuxserver/radarr:5.14', 'media', 'exited', { exit: 137, ports: ['7878:7878'], cpu: 0, mem: 0, up: 'exited 52 min ago', restarts: 1 });
   C('nas-01', 'prowlarr', 'linuxserver/prowlarr:1.28', 'media', 'running', { ports: ['9696:9696'], mem: 140, up: '4 days' });
   C('nas-01', 'gitea', 'gitea/gitea:1.22', 'gitea', 'running', { ports: ['3000:3000', '2222:22'], cpu: 4, mem: 240, vols: ['/opt/gitea:/data'], up: '1 day' });
   C('nas-01', 'gitea-db', 'postgres:16', 'gitea', 'running', { cpu: 2, mem: 180, memLimit: 256, vols: ['/opt/gitea-db:/var/lib/postgresql/data'], restarts: 1, up: '23 hours', health: 'healthy' });
   C('nas-01', 'act-runner', 'gitea/act_runner:0.2', 'gitea', 'running', { cpu: 1, mem: 70, up: '1 day' });
-  C('media-01', 'immich-server', 'ghcr.io/immich-app/immich-server:v1.119', 'immich', 'running', { ports: ['2283:2283'], cpu: 9, mem: 890, memLimit: 2048, up: '3 days', health: 'healthy' });
+  C('media-01', 'immich-server', 'ghcr.io/immich-app/immich-server:v1.119', 'immich', 'running', { ports: ['2283:2283'], cpu: 9, mem: 890, memLimit: 2048, up: '3 days', health: 'healthy', tags: ['media'] });
   C('media-01', 'immich-ml', 'ghcr.io/immich-app/immich-machine-learning:v1.119', 'immich', 'restarting', { exit: 137, cpu: 0, mem: 0, memLimit: 1024, restarts: 14, up: 'restarting (137) 8 s ago', health: 'unhealthy' });
   C('media-01', 'immich-redis', 'redis:7-alpine', 'immich', 'running', { mem: 12, memLimit: 128, up: '3 days' });
   C('media-01', 'immich-postgres', 'tensorchord/pgvecto-rs:pg16', 'immich', 'running', { cpu: 3, mem: 340, memLimit: 1024, up: '3 days', health: 'healthy' });
@@ -449,10 +449,10 @@ state.clusters = [
       { name: 'k3s-lab-w2', ready: false, roles: ['worker'], version: 'v1.31.4+k3s1', pressure: ['MemoryPressure'] }
     ],
     workloads: [
-      { ns: 'apps', kind: 'Deployment', name: 'paperless', ready: 2, desired: 2, images: ['ghcr.io/paperless-ngx/paperless-ngx:2.14'], status: 'healthy' },
+      { ns: 'apps', kind: 'Deployment', name: 'paperless', ready: 2, desired: 2, images: ['ghcr.io/paperless-ngx/paperless-ngx:2.14'], status: 'healthy', tags: ['prod', 'docs'] },
       { ns: 'apps', kind: 'Deployment', name: 'kiwix', ready: 1, desired: 1, images: ['ghcr.io/kiwix/kiwix-serve:3.13'], status: 'healthy' },
       { ns: 'apps', kind: 'StatefulSet', name: 'paperless-redis', ready: 1, desired: 1, images: ['redis:7-alpine'], status: 'healthy' },
-      { ns: 'media', kind: 'Deployment', name: 'prowlarr', ready: 1, desired: 1, images: ['linuxserver/prowlarr:1.28'], status: 'healthy' },
+      { ns: 'media', kind: 'Deployment', name: 'prowlarr', ready: 1, desired: 1, images: ['linuxserver/prowlarr:1.28'], status: 'healthy', tags: ['media'] },
       { ns: 'media', kind: 'Deployment', name: 'navidrome', ready: 0, desired: 1, images: ['deluan/navidrome:0.54'], status: 'down' },
       { ns: 'observability', kind: 'Deployment', name: 'alloy', ready: 3, desired: 3, images: ['grafana/alloy:v1.5'], status: 'healthy' },
       { ns: 'observability', kind: 'Deployment', name: 'loki', ready: 1, desired: 1, images: ['grafana/loki:3.2'], status: 'healthy' },
@@ -501,7 +501,8 @@ function hostBadge(h) {
 function orchBadge(h) { return h.orch === 'kubernetes' ? '<span class="badge plain">kubernetes</span>' : '<span class="badge plain">docker</span>'; }
 function stacks() {
   const m = {};
-  state.containers.forEach(c => { if (c.stack) { (m[c.host + '/' + c.stack] ||= { key: c.host + '/' + c.stack, host: c.host, name: c.stack, items: [] }).items.push(c); } });
+  const stackTags = { 'nas-01/media': ['media', 'prod'], 'media-01/immich': ['media'], 'nas-01/gitea': ['tools'] };
+  state.containers.forEach(c => { if (c.stack) { const k = c.host + '/' + c.stack; (m[k] ||= { key: k, host: c.host, name: c.stack, items: [], tags: stackTags[k] || [] }).items.push(c); } });
   return Object.values(m).map(s => {
     const run = s.items.filter(i => i.state === 'running').length;
     s.status = run === s.items.length ? 'healthy' : run === 0 ? 'down' : 'degraded'; s.run = run; return s;
@@ -573,7 +574,7 @@ function renderChrome() {
 function containerRows(list, showHost) {
   if (!list.length) return `<tr><td colspan="7" class="empty">No containers match.</td></tr>`;
   return list.map(c => `<tr class="click" data-action="open-c" data-id="${esc(c.id)}">
-    <td><div class="name">${esc(c.name)}</div><div class="sub mono">${wrapAt(c.image)}</div></td>
+    <td><div class="name">${esc(c.name)}</div><div class="sub mono">${wrapAt(c.image)}</div>${(c.tags || []).length ? `<div class="tags" style="margin-top:4px">${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}</td>
     <td>${stBadge(c)}</td>
     ${showHost ? `<td style="white-space:nowrap"><div>${esc(c.host)}</div><div class="sub mono">${esc((state.hosts.find(h => h.name === c.host) || {}).ip || '-')}</div></td>` : ''}
     <td>${c.stack ? `<span class="tag">${esc(c.stack)}</span>` : '<span class="faint">standalone</span>'}</td>
@@ -664,10 +665,11 @@ function pageHostDetail(id) {
 function pageStacks() {
   const list = stacks();
   return `<div class="page-head"><div><h1>Stacks</h1><p>Compose projects grouped by host. Stack members update through the stack, never one by one.</p></div><div class="spacer"></div><button class="btn primary" data-action="new-stack">${ic('plus', 14)}New stack</button></div>
+  <div class="row" style="margin-bottom:12px"><select class="input" aria-label="Filter by stack tags" style="width:170px"><option>All stack tags</option><option>media</option><option>prod</option><option>tools</option></select></div>
   <div class="grid">${list.map(s => {
     const open = state.open.stacks[s.key];
     return `<div class="card"><div class="card-h" style="cursor:pointer" data-action="toggle-stack" data-key="${s.key}"><span style="transform:rotate(${open ? 90 : 0}deg);display:inline-flex;transition:.12s">${ic('chev', 14)}</span>
-      <div><div class="name">${esc(s.name)}</div><div class="sub">${esc(s.host)} &middot; ${s.run}/${s.items.length} services running</div></div>${stBadgeStack(s)}<div class="spacer"></div>
+      <div><div class="name">${esc(s.name)}</div><div class="sub">${esc(s.host)} &middot; ${s.run}/${s.items.length} services running</div>${(s.tags || []).length ? `<div class="tags" style="margin-top:4px">${s.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}</div>${stBadgeStack(s)}<div class="spacer"></div>
       <button class="btn sm" data-action="stack-act" data-key="${s.key}" data-a="restart">${ic('restart', 13)}Restart</button>
       <button class="btn sm" data-action="stack-confirm-update" data-key="${s.key}">${ic('down', 13)}Update</button>
       <button class="btn sm danger" data-action="stack-confirm-stop" data-key="${s.key}">${ic('stop', 12)}Stop</button></div>
@@ -678,7 +680,7 @@ function pageContainers() {
   const f = state.filters, q = f.q.toLowerCase();
   const list = state.containers.filter(c => (f.cstate === 'all' || (f.cstate === 'running' ? c.state === 'running' : c.state !== 'running')) && (!q || (c.name + c.image + c.stack + c.host).toLowerCase().includes(q)));
   return `<div class="page-head"><div><h1>Containers</h1><p>${list.length} of ${state.containers.length} containers across all docker hosts.</p></div><div class="spacer"></div><button class="btn primary" data-action="new-container">${ic('plus', 14)}New container</button></div>
-  <div class="row" style="margin-bottom:12px"><div class="chips">${[['all', 'All'], ['running', 'Running'], ['problem', 'Not running']].map(([k, l]) => `<button class="chip ${f.cstate === k ? 'on' : ''}" data-action="cfilter" data-v="${k}">${l}</button>`).join('')}</div></div>
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><div class="chips">${[['all', 'All'], ['running', 'Running'], ['problem', 'Not running']].map(([k, l]) => `<button class="chip ${f.cstate === k ? 'on' : ''}" data-action="cfilter" data-v="${k}">${l}</button>`).join('')}</div><select class="input" aria-label="Filter by container tags" style="width:170px"><option>All container tags</option><option>media</option><option>prod</option></select></div>
   <div class="card tbl-wrap"><table><thead><tr><th>Container</th><th>Status</th><th>Host</th><th>Stack</th><th>Ports</th><th class="r">Memory</th><th>Uptime</th></tr></thead><tbody>${containerRows(list, true)}</tbody></table></div>`;
 }
 function pageAlerts() {
@@ -917,9 +919,10 @@ function pageWorkloads() {
   const byNs = {};
   cl.workloads.forEach(w => (byNs[w.ns] ||= []).push(w));
   return `<div class="page-head"><div><h1>Workloads</h1><p>Namespaces across every cluster, with Deployments, StatefulSets and DaemonSets and their pods.</p></div></div>
+  <div class="row" style="margin-bottom:12px"><select class="input" aria-label="Filter by workload tags" style="width:170px"><option>All workload tags</option><option>prod</option><option>media</option><option>docs</option></select></div>
   ${Object.entries(byNs).map(([ns, ws]) => `<div class="card" style="margin-bottom:14px"><div class="card-h" style="padding:12px 14px"><h2 class="mono">${esc(ns)}</h2><div class="spacer"></div><span class="sub">${ws.length} workloads on ${esc(cl.name)}</span></div>
     <div class="tbl-wrap"><table><thead><tr><th>Workload</th><th>Kind</th><th>Ready</th><th>Images</th><th>Status</th></tr></thead><tbody>
-    ${ws.map(w => `<tr><td class="name">${esc(w.name)}</td><td class="muted">${w.kind}</td><td class="mono">${w.ready}/${w.desired}</td>
+    ${ws.map(w => `<tr><td class="name">${esc(w.name)}${(w.tags || []).length ? ` <span class="tags" style="display:inline-flex;vertical-align:middle;margin-left:4px">${w.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span>` : ''}</td><td class="muted">${w.kind}</td><td class="mono">${w.ready}/${w.desired}</td>
       <td class="mono muted" style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(w.images[0])}</td>
       <td><span class="badge ${w.status === 'healthy' ? 'green' : 'red'}">${w.status}</span></td></tr>`).join('')}
     </tbody></table></div>

@@ -607,6 +607,11 @@ export function HelpApiPage() {
                     <td>Create a note: <code>{`{"title": "...", "content": "...", "tags": [...]}`}</code></td>
                   </tr>
                   <tr>
+                    <td><span className="badge amber">PUT</span></td>
+                    <td className="mono">/api/tags</td>
+                    <td>Set tags for a stack, container or workload: <code>{`{"kind": "stack"|"container"|"workload", "id": "...", "tags": ["prod"]}`}</code> (session-only; <code>GET /api/state</code> and <code>GET /api/kube</code> return tags)</td>
+                  </tr>
+                  <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/stacks/:hostId/:name/action</td>
                     <td>Stack action: <code>{`{"action": "start"|"stop"|"restart"|"update", "async": true, "recreate": true}`}</code>. <code>recreate</code> force-recreates only the services whose image changed and skips nothing else</td>
