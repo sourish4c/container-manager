@@ -181,16 +181,20 @@ export function Modal({ title, children, footer, onClose, wide, medium }: { titl
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', k);
-    // Focus the first control so a keyboard user starts inside the dialog, and give the focus back
-    // to whatever opened it on close.
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  useEffect(() => {
+    // Focus only when the dialog opens, not on every parent render: callers pass inline onClose
+    // callbacks, so depending on it here pulled the cursor back to the first field while typing.
     const prev = document.activeElement as HTMLElement | null;
-    const first = box.current?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? box.current)?.focus();
+    if (box.current && !box.current.contains(document.activeElement)) {
+      const first = box.current.querySelector<HTMLElement>(FOCUSABLE);
+      (first ?? box.current)?.focus();
+    }
     return () => {
-      window.removeEventListener('keydown', k);
       if (prev?.isConnected) prev.focus();
     };
-  }, [onClose]);
+  }, []);
   const trap = (e: React.KeyboardEvent) => {
     if (e.key !== 'Tab' || !box.current) return;
     const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
