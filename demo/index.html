@@ -177,13 +177,13 @@ td.r, th.r { text-align: right; }
 /* overlay */
 .overlay { position: fixed; inset: 0; background: var(--overlay); z-index: 50; display: none; }
 .overlay.open { display: block; }
-.panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); background: var(--surface); border-left: 1px solid var(--border); border-radius: 16px 0 0 16px; box-shadow: var(--shadow); z-index: 51; display: none; flex-direction: column; }
+.panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(720px, 100vw); background: var(--surface); border-left: 1px solid var(--border); border-radius: 16px 0 0 16px; box-shadow: var(--shadow); z-index: 51; display: none; flex-direction: column; }
 .panel.open { display: flex; }
 .panel-h { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
 .panel-b { padding: 16px 18px 24px; overflow-y: auto; flex: 1; }
-.modal { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); width: min(480px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); z-index: 61; display: none; }
+.modal { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); z-index: 61; display: none; }
 .modal.open { display: block; }
-.modal.wide { width: min(920px, calc(100vw - 32px)); top: 7vh; }
+.modal.wide { width: min(1040px, calc(100vw - 32px)); top: 7vh; }
 .modal.wide .modal-b { max-height: 70vh; }
 .editor { width: 100%; min-height: 210px; resize: vertical; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--sunken); color: var(--text); outline: none; white-space: pre; overflow: auto; }
 .editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.1
+
+- **Wider detail panel and dialogs.** The container detail side panel now uses 720 px (previously 520 px)
+  so actions, charts and details have more room. Default dialogs widen to 560 px, medium dialogs to 760 px
+  and wide dialogs to 1040 px; the demo mockup matches.
+
 ## 0.30.0
 
 - **Tags for stacks, containers and Kubernetes workloads.** Every stack card, container row/detail
