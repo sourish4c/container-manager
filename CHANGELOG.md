@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.2
+
+- **Documentation and in-app Help consistency pass.** Updated the tags guide, README documentation
+  index, API reference, site API page, in-app Help capability list and demo About card to describe
+  tags consistently across hosts, stacks, containers, Kubernetes workloads and backups (including
+  role suggestions and filters). No API or behaviour changes.
+
 ## 0.31.1
 
 - **Backup tags (Phase 2 of entity tags).** Backup plans, targets and snapshots now have a **Tags**

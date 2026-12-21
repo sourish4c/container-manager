@@ -1,7 +1,8 @@
-# Tags: hosts, stacks, containers and workloads
+# Tags: hosts, stacks, containers, workloads and backups
 
 Tags group and filter the things you manage. Hosts and Kubernetes clusters have had tags since early
-releases; stacks, containers and Kubernetes workloads can be tagged too.
+releases; stacks, containers, Kubernetes workloads, backup plans, targets and snapshots can be tagged
+too.
 
 [Back to the README](../README.md)
 
@@ -12,9 +13,11 @@ releases; stacks, containers and Kubernetes workloads can be tagged too.
 - **Containers:** each container row and the container detail panel show tags and have a **Tags** button.
 - **Kubernetes workloads:** each workload row has a **Tags** button next to **Notes**, on both the
   cluster page and the Workloads page.
+- **Backups:** backup plans, targets and snapshots each have a **Tags** button in their row; plan and
+  target dialogs also accept tags when creating or editing.
 
-The tag editor accepts a comma-separated list. Existing tags from hosts, stacks, containers and
-workloads are offered as one-click suggestions. Tags are:
+The tag editor accepts a comma-separated list. Existing tags from hosts, stacks, containers, workloads
+and backups are offered as one-click suggestions. Tags are:
 
 - lowercase letters, digits, dot, dash, underscore or colon;
 - at most 24 characters each, at most 8 tags per item;
@@ -53,25 +56,28 @@ input so you can edit it before pressing **Save tags**. Suggestions are never ap
 
 ## How tags are stored and kept
 
-Tags for stacks, containers and workloads live in the `entity_tags` table in the same SQLite
-database. The target IDs match notes, so a tag follows the thing it names:
+Tags for stacks, containers, workloads, backup plans, targets and snapshots live in the `entity_tags`
+table in the same SQLite database. The target IDs match notes for the first three, so a tag follows the
+thing it names:
 
 - stack: `<hostId>/<stackName>`
 - container: `<hostId>/<containerName>`
 - workload: `<hostId>/<namespace>/<Kind>/<name>`
+- backup plan, target or snapshot: the entity UUID
 
 Tags survive a container recreate, a stack update or a workload rollout. If a stack, container or
 workload disappears temporarily, its tag row is kept so the tags return when the same name appears
-again. Removing a host deletes the tags for its stacks, containers and workloads. Tag edits are
-written to the audit log with the actor and the `edit` category.
+again. Removing a host deletes the tags for its stacks, containers and workloads; deleting a backup
+plan, target or snapshot (or pruning a snapshot) removes its tag row. Tag edits are written to the
+audit log with the actor and the `edit` category.
 
-## Backup tags (Phase 2)
+## Backup tags
 
-Backup plans, targets and snapshots can be tagged too. Each has a **Tags** button in its row and shows
-its tags as chips; the Plans, Backups and Targets tabs each have a tag filter using the same
-`?itemTag=` URL parameter. The New/Edit plan and Add/Edit target dialogs also include an optional
-**Tags** field. Tags are independent per entity (a snapshot does not automatically inherit its plan's
-tags), and are removed when the plan, target or snapshot is deleted or pruned by retention.
+Each backup plan, target and snapshot has a **Tags** button and shows its tags as chips; the Plans,
+Backups and Targets tabs each have a tag filter using the same `?itemTag=` URL parameter. The
+New/Edit plan and Add/Edit target dialogs also include an optional **Tags** field. Tags are independent
+per entity (a snapshot does not automatically inherit its plan's tags), and are removed when the plan,
+target or snapshot is deleted or pruned by retention.
 
 ## API
 
@@ -88,4 +94,4 @@ curl -s -X PUT http://<HOST>:3100/api/tags \
 `kind` is `stack`, `container`, `workload`, `backup_plan`, `backup_target` or `backup_snapshot`; `tags` may be a comma-separated string or an array. Backup IDs are UUIDs.
 An empty list removes the tags. `GET /api/state` includes `tags` on every stack and container, `GET /api/kube` / `GET /api/kube/:hostId` include `tags` on every workload, and the backup plans, targets and snapshots endpoints include `tags` on each item.
 
-Related: [Hosts](hosts.md), [Stacks and containers](containers-and-stacks.md), [Kubernetes](kubernetes.md), [HTTP API](api.md).
+Related: [Hosts](hosts.md), [Stacks and containers](containers-and-stacks.md), [Kubernetes](kubernetes.md), [Backups](backups.md), [HTTP API](api.md).

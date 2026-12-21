@@ -163,5 +163,5 @@ job:
 Plans, targets and snapshots each have a **Tags** button and show their tags as chips. The Plans,
 Backups and Targets tabs have a tag filter kept in the URL as `?itemTag=`, combined with search and
 type filters. Plan and target dialogs also accept tags when creating or editing. Tags are stored per
-entity and removed when the plan, target or snapshot is deleted; see [Tags](tags.md#backup-tags-phase-2).
+entity and removed when the plan, target or snapshot is deleted; see [Tags](tags.md#backup-tags).
 
