@@ -24,7 +24,9 @@ the Backups overview.
   - **Named volumes** (deduplicated across a stack, with the services that use them) and **anonymous volumes**.
   - **Bind mounts** outside the stack folder, unchecked by default; mounts inside the stack folder are covered by
     **Stack folder**. Docker sockets and system paths (`/etc`, `/proc`, `/sys`, `/dev`, `/boot`, `/root`,
-    `/var/lib/docker`, `/var/run/docker.sock`, …) are rejected server-side and cannot be selected.
+    `/var/lib/docker`, `/var/run/docker.sock`, …) are rejected server-side and cannot be selected. Set
+    `CM_BACKUP_ALLOW_ROOT=true` to allow `/root` (including folders under it) for stack folders, bind mounts,
+    backup targets and restores; the other protected paths stay blocked.
   - **Stack folder**: the Compose working directory with `docker-compose.yml`, `.env` and local data, checked by
     default for stacks.
   - **Container configuration**: raw `docker inspect` JSON per container (image, image ID/digest, ports, networks,
@@ -74,6 +76,22 @@ target becomes the default and any target can be marked default.
 
 Target credentials are encrypted in SQLite with the app encryption key and are never returned by the API. **Test**
 writes and removes a probe file (creates the folder/share subfolder if needed) and records the last result.
+
+## Protected paths
+
+Backups and restores refuse protected system paths by default: `/`, `/proc`, `/sys`, `/dev`, `/boot`, `/root`,
+`/etc`, `/var/lib/docker` and the Docker sockets. This applies to stack folders, bind mounts, local backup targets
+and restore destinations.
+
+Set `CM_BACKUP_ALLOW_ROOT=true` in the container environment to remove `/root` from the protected list, so stacks
+and data under `/root` (for example `/root/AppData/...`) can be archived and restored. The bundled compose files
+pass this variable through from the host environment or `.env`:
+
+```yaml
+      CM_BACKUP_ALLOW_ROOT: "true"
+```
+
+All other protected paths remain blocked. The default is `false`.
 
 ## Plans, schedules and retention
 

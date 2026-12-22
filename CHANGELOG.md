@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.0
+
+- **Allow `/root` backups with `CM_BACKUP_ALLOW_ROOT=true`.** Setting the environment variable removes `/root` (and paths under it) from the backup protected-path list, so stack folders, bind mounts, local backup targets and restores under `/root` can be used. The other protected paths (`/`, `/etc`, `/proc`, `/sys`, `/dev`, `/boot`, `/var/lib/docker` and Docker sockets) remain blocked. Default is `false`.
+- Compose files pass `CM_BACKUP_ALLOW_ROOT` through from the host environment; docs and tests updated. No API changes.
+
 ## 0.31.5
 
 - **Fix the Uptime column on Stacks and Containers.** Removed the redundant **Tags** button from container table rows, where it overflowed into the Uptime column and hid the container's status text. Tags are still shown as chips under the name and remain editable from the container detail panel (and from the stack card for stacks). No API changes.

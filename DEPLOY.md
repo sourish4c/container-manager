@@ -198,6 +198,7 @@ in step 7 before starting the older image.
 | Kubernetes cluster not detected | no `kubectl`/`k3s` for the SSH user | give the user passwordless sudo, or add the cluster by kubeconfig |
 | Update checks show `unknown` | registry rate limit or private image | add registry credentials in **Settings**, or wait; the reason is shown in the UI |
 | Login loop after a deploy | `CM_COOKIE_SECURE=true` without HTTPS | set it back to `false` or reach the app over TLS |
+| Backup says `Protected system path` for a stack under `/root` | `/root` is protected by default | set `CM_BACKUP_ALLOW_ROOT=true` in the environment or `.env` and restart; other system paths stay blocked |
 | Disk filling up | logs and backups | the app prunes what it can; back up `data/backups` and remove old archives |
 
 ## Hard rules
