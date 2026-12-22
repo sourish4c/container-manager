@@ -30,7 +30,6 @@ const wrapAt = (text: string) => text.split(/([/:@])/).map((part, i) => <span ke
 export function ContainerRows({ list, showHost }: { list: Container[]; showHost: boolean }) {
   const panel = usePanel();
   const backup = useBackup();
-  const [tagsFor, setTagsFor] = useState<Container | null>(null);
   // The Host column carries the address in small type under the name: on these pages the host is a
   // reference (which box to SSH to), and the name alone does not say it.
   const addr = new Map((useAppState().data?.hosts ?? []).map(h => [h.id, h.address]));
@@ -60,14 +59,12 @@ export function ContainerRows({ list, showHost }: { list: Container[]; showHost:
             <td className="muted">{c.statusText}</td>
             <td className="r nowrap" onClick={e => e.stopPropagation()}>
               <div className="row-actions">
-                <button className="btn sm" title={`Edit tags for ${c.name}`} aria-label={`Edit tags for ${c.name}`} onClick={() => setTagsFor(c)}><Icon n="tag" s={13} />Tags</button>
                 <button className="btn sm" title={`Back up ${c.name}`} onClick={() => backup.open({ kind: 'container', hostId: c.hostId, name: c.name })}><Icon n="archive" s={13} />Back up</button>
               </div>
             </td>
           </tr>
         );
       })}
-      {tagsFor && <TagEditor kind="container" id={`${tagsFor.hostId}/${tagsFor.name}`} title={`Tags: ${tagsFor.name}`} tags={tagsFor.tags} roleSuggestions={suggestedRoleTags({ name: tagsFor.name, image: tagsFor.image, service: tagsFor.service })} onClose={() => setTagsFor(null)} />}
     </>
   );
 }

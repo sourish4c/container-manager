@@ -10,7 +10,7 @@ too.
 
 - **Hosts and Kubernetes clusters:** **Add host** / **Edit host** has a comma-separated **Tags** field.
 - **Stacks:** each stack card shows its tags and has a **Tags** button in its actions.
-- **Containers:** each container row and the container detail panel show tags and have a **Tags** button.
+- **Containers:** each container row and the container detail panel show tags; use the **Tags** button in the container detail panel to edit them.
 - **Kubernetes workloads:** each workload row has a **Tags** button next to **Notes**, on both the
   cluster page and the Workloads page.
 - **Backups:** backup plans, targets and snapshots each have a **Tags** button in their row; plan and
