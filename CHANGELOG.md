@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.5
+
+- **Fix the Uptime column on Stacks and Containers.** Removed the redundant **Tags** button from container table rows, where it overflowed into the Uptime column and hid the container's status text. Tags are still shown as chips under the name and remain editable from the container detail panel (and from the stack card for stacks). No API changes.
+
 ## 0.31.4
 
 - **Catalog refresh.** Removed **Welcome to Docker** from the curated catalog and added four new app

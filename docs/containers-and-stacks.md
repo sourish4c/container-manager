@@ -42,7 +42,7 @@ The **New stack** button on the Stacks page writes a new compose file on a host 
 
 ## Tags
 
-Stacks and containers can each carry their own tags. Use the **Tags** button on a stack card, a container row or the container detail panel, and filter the Stacks and Containers pages with the stack/container tag dropdown. Tags follow the stack or container name across recreates and updates; see [Tags](tags.md).
+Stacks and containers can each carry their own tags. Use the **Tags** button on a stack card or the container detail panel, and filter the Stacks and Containers pages with the stack/container tag dropdown. Tags follow the stack or container name across recreates and updates; see [Tags](tags.md).
 
 ## Notes
 
