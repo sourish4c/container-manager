@@ -24,6 +24,7 @@ What is not, and what you should do:
 
 - **No TLS.** Serve it over HTTPS through a reverse proxy (Caddy, Traefik, nginx) and set `CM_COOKIE_SECURE=true` and `CM_TRUST_PROXY=true`. Do not expose it directly to the internet.
 - **One shared SSH key without a passphrase**, needed for unattended logins. Authorize it for a dedicated, docker-only user on each host, and consider restricting it in `authorized_keys` with `from="<app-ip>"`.
+- **Backup protected paths are enforced by default.** `/root`, `/etc`, `/proc`, `/sys`, `/dev`, `/boot`, `/var/lib/docker` and the Docker sockets cannot be archived or restored. `CM_BACKUP_ALLOW_ROOT=true` removes only `/root`; enable it only when you understand that snapshots can then contain data from `/root`.
 - **No 2FA and a single user.** Put it behind your SSO or VPN if you need more.
 - Back up `data/` (SQLite) together with `secrets/` (see *Backup and restore*), and keep `secrets/` out of version control. The provided `.gitignore` already excludes both.
 

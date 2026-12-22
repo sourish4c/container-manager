@@ -18,6 +18,7 @@ export const config = {
   adminPassword: readSecret('CM_ADMIN_PASSWORD_FILE', 'CM_ADMIN_PASSWORD'),
   slackWebhookDefault: readSecret('CM_SLACK_WEBHOOK_FILE', 'CM_SLACK_WEBHOOK'),
   cookieSecure: process.env.CM_COOKIE_SECURE === 'true',
+  backupAllowRoot: process.env.CM_BACKUP_ALLOW_ROOT === 'true',
   pollIntervalSec: Number(process.env.CM_POLL_INTERVAL_SEC ?? 20),
   publicUrl: process.env.CM_PUBLIC_URL ?? '',
   projectUrl: process.env.CM_PROJECT_URL ?? '',

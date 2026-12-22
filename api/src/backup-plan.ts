@@ -1,5 +1,6 @@
 /** Pure backup planning helpers: naming, schedule maths, retention, mount safety and database detection. */
 import crypto from 'node:crypto';
+import { config } from './config.js';
 
 export type BackupSourceKind = 'stack' | 'container' | 'volume';
 export interface BackupSource { kind: BackupSourceKind; hostId: string; name: string }
@@ -66,13 +67,13 @@ export const snapshotObjectKey = (hostName: string, filename: string): string =>
 export const SNAPSHOT_FILE_RE = /^snap-(stack|container|volume)-[A-Za-z0-9_-]+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9]{8}\.tar\.gz(\.cmenc)?$/;
 export const OBJECT_KEY_RE = /^[A-Za-z0-9_-]{1,60}\/snap-(stack|container|volume)-[A-Za-z0-9_-]+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9]{8}\.tar\.gz(\.cmenc)?$/;
 
-/** Docker sockets and system paths that must never be archived from a bind mount. */
+/** Docker sockets and system paths that must never be archived from a bind mount. `/root` can be allowed with CM_BACKUP_ALLOW_ROOT=true. */
 const PROTECTED_PATHS = ['/', '/proc', '/sys', '/dev', '/boot', '/root', '/etc', '/var/run/docker.sock', '/run/docker.sock', '/var/lib/docker'];
-export function isProtectedPath(p: string): boolean {
+export function isProtectedPath(p: string, allowRoot = config.backupAllowRoot): boolean {
   if (!p || !p.startsWith('/')) return false;
   const norm = p.replace(/\/+$/, '') || '/';
   if (norm === '/') return true;
-  return PROTECTED_PATHS.filter(x => x !== '/').some(x => norm === x || norm.startsWith(`${x}/`));
+  return PROTECTED_PATHS.some(x => x !== '/' && !(allowRoot && x === '/root') && (norm === x || norm.startsWith(`${x}/`)));
 }
 
 export function isWithin(child: string, parent: string): boolean {

@@ -73,6 +73,26 @@ describe('backup planning helpers', () => {
     expect(isWithin('/srv/app', '/')).toBe(false);
   });
 
+  it('allows /root backups only when CM_BACKUP_ALLOW_ROOT is enabled', () => {
+    expect(isProtectedPath('/root/proxy')).toBe(true);
+    expect(isProtectedPath('/root/proxy', true)).toBe(false);
+    expect(isProtectedPath('/root', true)).toBe(false);
+    expect(isProtectedPath('/', true)).toBe(true);
+    expect(isProtectedPath('/etc/nginx', true)).toBe(true);
+    expect(isProtectedPath('/var/lib/docker/volumes/x', true)).toBe(true);
+    const previous = config.backupAllowRoot;
+    try {
+      config.backupAllowRoot = true;
+      expect(isProtectedPath('/root/AppData/app')).toBe(false);
+      const entries = buildVolumeEntries([
+        { type: 'bind' as const, name: '/root/AppData/app/data', source: '/root/AppData/app/data', destination: '/data', rw: true, service: 'app' },
+      ], null);
+      expect(entries[0]?.selectable).toBe(true);
+    } finally {
+      config.backupAllowRoot = previous;
+    }
+  });
+
   it('detects database engines from images and env keys', () => {
     expect(detectDb('postgres:17', [])?.engine).toBe('postgres');
     expect(detectDb('tensorchord/pgvecto-rs:pg16', ['POSTGRES_DB'])?.engine).toBe('postgres');
