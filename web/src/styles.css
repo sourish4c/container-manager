@@ -1,6 +1,6 @@
 /* All theme values live here. Change colors in this block only. */
 :root, [data-theme="light"] {
-  --bg: #eceae6; --surface: #f7f5f1; --sunken: #e8e5e0; --hover: #efede8;
+  --bg: #eceae6; --surface: #f7f5f1; --sunken: #e8e5e0; --hover: #efede8; --modal-bg: #ffffff; --modal-border: #cfcac2; --chip-border: var(--border-strong); --chip-on-border: var(--btn);
   --border: #dedad3; --border-strong: #cfcac2;
   --text: #14142b; --muted: #77747f; --faint: #a39fa8;
   --accent: #e8496e; --accent-fg: #ffffff; --accent-soft: rgba(232,73,110,.12);
@@ -16,7 +16,7 @@
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --bg: #202027; --surface: #161619; --sunken: #1d1d21; --hover: #26262d;
+  --bg: #202027; --surface: #161619; --sunken: #1d1d21; --hover: #26262d; --modal-bg: #09090b; --modal-border: #5c5c68; --chip-border: var(--accent); --chip-on-border: var(--accent);
   --border: #26262b; --border-strong: #34343b;
   --text: #ededf0; --muted: #94949e; --faint: #62626b;
   --accent: #f4806e; --accent-fg: #1a0a07; --accent-soft: rgba(244,128,110,.15);
@@ -99,8 +99,8 @@ a:not(.btn):not(.nav):hover { text-decoration: underline; }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--border-strong); background: none; cursor: pointer; color: var(--muted); }
-.chip.on { background: var(--btn); color: var(--btn-fg); border-color: var(--btn); }
+.chip { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--chip-border); background: none; cursor: pointer; color: var(--muted); }
+.chip.on { background: var(--btn); color: var(--btn-fg); border-color: var(--chip-on-border); }
 .switch { position: relative; width: 32px; height: 18px; flex: none; }
 .switch input { opacity: 0; position: absolute; inset: 0; margin: 0; cursor: pointer; }
 .switch i { position: absolute; inset: 0; border-radius: 9px; background: var(--border-strong); transition: .15s; pointer-events: none; }
@@ -237,7 +237,7 @@ table.ctable .bar { width: 48px; }
 .panel.open { display: flex; }
 .panel-h { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
 .panel-b { padding: 16px 18px 24px; overflow-y: auto; flex: 1; }
-.modal { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); z-index: 61; display: none; }
+.modal { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); background: var(--modal-bg); border: 1px solid var(--modal-border); border-radius: 18px; box-shadow: var(--shadow); z-index: 61; display: none; }
 .modal.open { display: block; }
 .modal-h { padding: 14px 18px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 14px; }
 .modal-b { padding: 16px 18px; max-height: 62vh; overflow-y: auto; }
@@ -434,11 +434,12 @@ a.list-item.attn { text-decoration: none; color: inherit; }
   background: var(--bg); box-shadow: 0 1px 0 var(--border);
 }
 .sec-nav a {
+  display: inline-flex; align-items: center; height: 30px; padding: 0 12px;
   font-size: 12.5px; color: var(--muted); text-decoration: none; white-space: nowrap;
-  padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  border: 1px solid var(--chip-border); border-radius: 999px; background: none;
 }
-.sec-nav a:hover { color: var(--text); border-color: var(--border-strong); text-decoration: none; }
-.sec-nav a.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.sec-nav a:hover { color: var(--text); text-decoration: none; }
+.sec-nav a.on { color: var(--btn-fg); border-color: var(--chip-on-border); background: var(--btn); }
 .sec { margin-top: 20px; scroll-margin-top: 60px; }
 .sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
 .sec-head h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
