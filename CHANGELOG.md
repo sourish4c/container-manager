@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0
+
+- **Clearer modal dialogs.** Dark-theme dialogs now use the sidebar background (`#09090b`) with a lighter border (`#5c5c68`) so Add host and other dialogs stand out from the page; light-theme dialogs use white with a stronger border.
+- **Visible filter and tab buttons.** In dark theme, every chip-style filter and tab button (Backups sections, filters across pages and Settings section buttons) now has the `#f4806e` orange border; active chips keep their filled state and border. In light theme, chip and Settings buttons keep their original styling.
+- **Settings section buttons aligned.** The Settings section bar now uses the same button styling as filter/tab chips on the other pages in both themes. No API changes.
+
 ## 0.32.0
 
 - **Allow `/root` backups with `CM_BACKUP_ALLOW_ROOT=true`.** Setting the environment variable removes `/root` (and paths under it) from the backup protected-path list, so stack folders, bind mounts, local backup targets and restores under `/root` can be used. The other protected paths (`/`, `/etc`, `/proc`, `/sys`, `/dev`, `/boot`, `/var/lib/docker` and Docker sockets) remain blocked. Default is `false`.
