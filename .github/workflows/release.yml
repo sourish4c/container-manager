@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   assets:
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: write         # create the release and upload assets
@@ -110,7 +111,7 @@ jobs:
             printf '### Verifying an asset\n\nEvery file below is listed in `SHA256SUMS`, which is signed by this\n'
             printf 'repository'"'"'s release workflow. Check the signature, then the files:\n\n```bash\n'
             printf 'cosign verify-blob --bundle SHA256SUMS.sigstore.json \\\n'
-            printf '  --certificate-identity-regexp "^https://github.com/sourish4c/container-manager/" \\\n'
+            printf '  --certificate-identity "https://github.com/sourish4c/container-manager/.github/workflows/release.yml@refs/tags/%s" \\\n' "$TAG"
             printf '  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS\n'
             printf 'sha256sum --check SHA256SUMS\n```\n'
           } > full-body.md

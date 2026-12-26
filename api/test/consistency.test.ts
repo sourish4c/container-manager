@@ -45,4 +45,15 @@ describe('server and web lists agree', () => {
     expect(release).toContain("TAG_INPUT");
     expect(release).toContain('^v[0-9]+\\.[0-9]+\\.[0-9]+$');
   });
+
+  it('pins release signature verification to the workflow and tag identity', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+    const release = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
+    const security = readFileSync(join(root, 'SECURITY.md'), 'utf8');
+    expect(release).not.toContain('certificate-identity-regexp');
+    expect(release).toContain('refs/tags/%s');
+    expect(release).toContain("github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))");
+    expect(security).not.toContain('certificate-identity-regexp');
+    expect(security).toContain('release.yml@refs/tags/vX.Y.Z');
+  });
 });
