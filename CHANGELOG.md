@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.33.3
+
+- **Security and data safety:** normalize host paths before protected-path checks (backup targets, mounts, build dirs and catalog findings); reject IPv4-mapped/IPv6 link-local and metadata targets, resolve hosts for webhooks/compose/S3, pin registry token realms to HTTPS with safe hosts, and cap streamed compose downloads; redact `*_KEY` secrets in env/log output; restore preflights targets, stages volumes/binds, clears stale data and rolls back replaced stack folders/volumes; audit manual incident resolves, note changes and install onboarding; make Kubernetes cleanup/pod deletion and onboarding logs session-only; accept synchronous Kubernetes workload updates; keep disabled backup plans disabled on partial PUT; reject malformed note updates; honor catalog Dockerfile paths; reject credentials in `ssh://` build URLs and mask them in logs/recipes; pin release verification to workflow@tag and restrict dispatch to main.
+- No API shape changes; 539 tests in 34 files.
+
 ## 0.33.2
 
 - **Restore and shutdown safety:** shutdown closes active SSE and terminal WebSocket connections so database restore restarts immediately. Restored Compose files are validated before stopping or writing to the destination, dangerous services (privileged, host namespaces, added capabilities, host devices, system/Docker-socket binds, imported builds) are refused, imported snapshots stay inside the restored stack folder, and manifest/archive paths reject traversal.
