@@ -384,10 +384,15 @@ function PlanModal({ plan, targets, keys, items, onClose }: { plan: BackupPlanVi
       const bad = items.filter(i => selected.has(i.key) && i.hostId !== target.hostId);
       if (bad.length) { toast(`Local target "${target.name}" only works for host ${target.hostName ?? target.hostId}`); return; }
     }
+    const preserved = plan ? {
+      binds: plan.options.binds,
+      ...(plan.options.dbs !== undefined ? { dbs: plan.options.dbs } : {}),
+      ...(plan.options.volumeKeys !== undefined ? { volumeKeys: plan.options.volumeKeys } : {}),
+    } : {};
     const body = {
       name: name.trim(), targetId, keyId: keyId || null, enabled, tags,
       items: items.filter(i => selected.has(i.key)).map(i => ({ kind: i.kind, hostId: i.hostId, name: i.name })),
-      schedule, retention, options: { ...opt, binds: [], dbs: undefined },
+      schedule, retention, options: { ...opt, ...preserved },
     };
     setBusy(true);
     try {

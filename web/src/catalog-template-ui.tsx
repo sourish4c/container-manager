@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { Icon, Modal, useToast } from './ui';
-import type { CatalogKind, CatalogMount, CatalogTemplate, CatalogVariable, ComposeFetch } from './types';
+import { parseMounts, toMountText } from './catalog-mounts';
+import type { CatalogKind, CatalogTemplate, CatalogVariable, ComposeFetch } from './types';
 
 const ICONS = ['box', 'grid', 'store', 'activity', 'database', 'home', 'play', 'gear', 'cli', 'lan', 'file', 'server', 'layers', 'shield'];
 const RESTARTS = ['unless-stopped', 'always', 'on-failure', 'no'];
@@ -20,24 +21,6 @@ const normalizeVars = (list: CatalogVariable[]): CatalogVariable[] => list.map(v
   default: v.type === 'password' ? '' : (v.default ?? ''),
   required: !!v.required, generate: v.type === 'password' && !!v.generate, help: v.help ?? '',
 }));
-
-const toMountText = (mounts: CatalogMount[]): string =>
-  mounts.map(m => `${m.host}:${m.container}${m.ro ? ':ro' : ''}`).join('\n');
-
-function parseMounts(text: string): CatalogMount[] {
-  const out: CatalogMount[] = [];
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) continue;
-    const parts = line.split(':');
-    if (parts.length < 2) continue;
-    const ro = parts[parts.length - 1] === 'ro';
-    const host = parts.slice(0, -1).join(':').trim();
-    const container = ro ? parts[parts.length - 2]?.trim() : parts.slice(1).join(':').trim();
-    if (host && container) out.push({ host, container, ...(ro ? { ro: true } : {}) });
-  }
-  return out;
-}
 
 function parseArgs(text: string): { args: Record<string, string>; bad: string | null } {
   const args: Record<string, string> = {};

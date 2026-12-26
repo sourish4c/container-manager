@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.33.2
+
+- **Restore and shutdown safety:** shutdown closes active SSE and terminal WebSocket connections so database restore restarts immediately. Restored Compose files are validated before stopping or writing to the destination, dangerous services (privileged, host namespaces, added capabilities, host devices, system/Docker-socket binds, imported builds) are refused, imported snapshots stay inside the restored stack folder, and manifest/archive paths reject traversal.
+- **Install ownership:** both compose files run as `${CM_UID:-1000}:${CM_GID:-1000}`; `init-secrets.sh` handles root and non-1000 users (writing `CM_UID`/`CM_GID` to `.env` when needed), and `deploy-remote.sh` matches the remote UID/GID.
+- **Alerts and release integrity:** no Slack retry/event-log flood when no webhook is configured; image publishing and release workflow require full `vMAJOR.MINOR.PATCH` tags.
+- **UI fixes:** editing a backup plan preserves bind mounts, database dumps and volume keys; the Add app/template editor round-trips read-only `:ro` mounts correctly.
+- No API shape changes; 533 tests in 34 files.
+
 ## 0.33.1
 
 - **Frontend fixes:** the container terminal **Reconnect** button now opens a fresh connection; Escape closes only the top-most dialog/confirm instead of also closing the container panel underneath; pausing container logs keeps the displayed buffer.

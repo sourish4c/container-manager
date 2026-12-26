@@ -16,6 +16,7 @@ import {
 import { smbQuote, smbRemote, smbScript } from '../src/backup-targets.js';
 import { backupOverview, serializePlan, createPlanRow, parsePlanInput } from '../src/backup-runs.js';
 import { encryptFile, decryptFile, sha256File } from '../src/backup-crypto.js';
+import { composeRestoreRisk, normalizeHostPath, validateSnapshotManifest } from '../src/backup-safety.js';
 import { canonicalRequest, signature, stringToSign, sha256Hex, targetUrl } from '../src/backup-s3.js';
 import { parseCron, nextCronRun } from '../src/backup-plan.js';
 import fs from 'node:fs';
@@ -147,6 +148,45 @@ describe('backup planning helpers', () => {
     expect(wide.keep).toContain('newest');
     expect(wide.keep).toContain('day1');
     expect(selectRetention(items, { latest: 5, daily: 0, weekly: 0, monthly: 0 }).prune).toEqual(['month-a', 'old']);
+  });
+
+  it('normalizes restore paths and refuses traversal', () => {
+    expect(normalizeHostPath('/./root')).toBe('/root');
+    expect(normalizeHostPath('//etc')).toBe('/etc');
+    expect(normalizeHostPath('/home/../etc')).toBeNull();
+    expect(normalizeHostPath('/srv/app/')).toBe('/srv/app');
+    expect(normalizeHostPath('relative/path')).toBeNull();
+  });
+
+  it('validates manifest paths and refuses unsafe snapshot content', () => {
+    const safe = {
+      schema: 1, source: { kind: 'stack', name: 'media' }, stackFolder: { path: '/srv/media' },
+      volumes: [
+        { type: 'volume', name: 'media_data', file: 'volumes/v01-media_data.tar' },
+        { type: 'bind', name: '/srv/media/uploads', source: '/srv/media/uploads', file: 'binds/b01-uploads.tar' },
+      ],
+      databases: [{ service: 'db', engine: 'postgres', file: 'db/sql-db.sql' }],
+      files: { manifest: ['manifest.json', 'RESTORE.md'], stack: ['stack/stack-folder.tar'], volumes: ['volumes/v01-media_data.tar'] },
+    };
+    expect(validateSnapshotManifest(safe)).toBeNull();
+    expect(validateSnapshotManifest({ ...safe, source: { kind: 'stack', name: '../escape' } })).toMatch(/source name/);
+    expect(validateSnapshotManifest({ ...safe, stackFolder: { path: '/srv/../etc' } })).toMatch(/stack folder/);
+    expect(validateSnapshotManifest({ ...safe, volumes: [{ type: 'volume', name: 'media_data', file: '../escape/passwd' }] })).toMatch(/volume archive path/);
+    expect(validateSnapshotManifest({ ...safe, volumes: [{ type: 'bind', name: 'relative', source: 'relative' }] })).toMatch(/bind mount/);
+    expect(validateSnapshotManifest({ ...safe, databases: [{ service: 'db', engine: 'postgres', file: '/etc/passwd' }] })).toMatch(/database dump/);
+    expect(validateSnapshotManifest({ ...safe, files: { volumes: ['volumes/../escape'] } })).toMatch(/file path/);
+  });
+
+  it('refuses dangerous Compose services on restore', () => {
+    const project = (service: any) => ({ services: { web: { image: 'nginx:alpine', ...service } } });
+    expect(composeRestoreRisk(project({ volumes: [{ type: 'bind', source: '/srv/stack/data', target: '/data' }] }), { imported: false, allowedRoot: '/srv/stack' })).toBeNull();
+    expect(composeRestoreRisk(project({ privileged: true }), { imported: false })).toMatch(/privileged/);
+    expect(composeRestoreRisk(project({ network_mode: 'host' }), { imported: false })).toMatch(/host namespace/);
+    expect(composeRestoreRisk(project({ volumes: [{ type: 'bind', source: '/var/run/docker.sock', target: '/var/run/docker.sock' }] }), { imported: false })).toMatch(/protected/);
+    expect(composeRestoreRisk(project({ volumes: [{ type: 'bind', source: '/home/user/.ssh', target: '/keys' }] }), { imported: true, allowedRoot: '/home/ubuntu/restore/stack' })).toMatch(/outside the restored stack folder/);
+    expect(composeRestoreRisk(project({ build: '.' }), { imported: true, allowedRoot: '/home/ubuntu/restore/stack' })).toMatch(/builds an image/);
+    expect(composeRestoreRisk(project({ volumes: [{ type: 'bind', source: '/home/ubuntu/restore/stack/data', target: '/data' }] }), { imported: true, allowedRoot: '/home/ubuntu/restore/stack' })).toBeNull();
+    expect(composeRestoreRisk(project({ volumes: [{ type: 'bind', source: '/home/ubuntu/final/stack/data', target: '/data' }] }), { imported: true, allowedRoot: '/home/ubuntu/restore/stack', finalRoot: '/home/ubuntu/final/stack' })).toBeNull();
   });
 
   it('cleans SMB paths and builds safe smbclient commands', () => {
@@ -330,6 +370,28 @@ describe('phase 2 API additions', () => {
       expect(snaps.json()[0]).toMatchObject({ sourceName: 'media', origin: 'import', targetName: 'Local' });
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     await server.close();
+  });
+
+  it('closes a live SSE stream before server shutdown resolves', async () => {
+    const { server, cookies } = await seedApp();
+    const address = await server.listen({ port: 0, host: '127.0.0.1' });
+    const ac = new AbortController();
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      const cookie = Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ');
+      const res = await fetch(`${address}/api/stream`, { headers: { cookie }, signal: ac.signal });
+      expect(res.status).toBe(200);
+      reader = res.body!.getReader();
+      expect((await reader.read()).done).toBe(false);
+      const closed = server.close().then(() => true);
+      const done = await Promise.race([closed, new Promise<boolean>(r => setTimeout(() => r(false), 1500))]);
+      expect(done).toBe(true);
+      ac.abort();
+      await reader.cancel().catch(() => undefined);
+    } finally {
+      ac.abort();
+      await server.close().catch(() => undefined);
+    }
   });
 
   it('validates S3 and cron input', async () => {

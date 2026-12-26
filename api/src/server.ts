@@ -36,6 +36,7 @@ const app = fastify({
   logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] },
   bodyLimit: 512 * 1024, // compose files up to 256 KB, JSON-escaped
   trustProxy: process.env.CM_TRUST_PROXY === 'true',
+  forceCloseConnections: true, // SSE and terminal sockets must not hold up restore/restart
 });
 // Browsers send content-type: application/json even on bodyless POST/DELETE; accept an empty body instead of answering 400.
 app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
@@ -73,8 +74,18 @@ const backupTick = () => dailyBackup(db, config.dataDir).then(n => { if (n) app.
 setTimeout(backupTick, 60_000).unref();
 setInterval(backupTick, 3600_000).unref();
 
+let shuttingDown = false;
 const shutdown = async () => {
-  poller.stop(); pool.closeAll(); await app.close(); db.close(); process.exit(0);
+  if (shuttingDown) return;
+  shuttingDown = true;
+  poller.stop(); pool.closeAll();
+  // Restore waits for this exit; never let a stuck socket keep the old database alive.
+  const hardExit = setTimeout(() => process.exit(0), 5000);
+  hardExit.unref();
+  try { await app.close(); } catch { /* the process is exiting anyway */ }
+  db.close();
+  clearTimeout(hardExit);
+  process.exit(0);
 };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

@@ -15,11 +15,22 @@ const pull = compose('docker-compose.ghcr.yml').services['container-manager'];
 
 describe('compose files', () => {
   it('hardens the container identically whether it is built or pulled', () => {
-    for (const key of ['mem_limit', 'cap_drop', 'read_only', 'security_opt', 'restart', 'tmpfs', 'logging', 'ports', 'volumes', 'container_name']) {
+    for (const key of ['mem_limit', 'cap_drop', 'read_only', 'security_opt', 'restart', 'tmpfs', 'logging', 'ports', 'volumes', 'container_name', 'user']) {
       expect(pull[key], key).toEqual(build[key]);
     }
+    expect(build.user).toBe('${CM_UID:-1000}:${CM_GID:-1000}');
     expect(pull.environment).toEqual(build.environment);
     expect(pull.secrets).toEqual(build.secrets);
+  });
+
+  it('initialises secrets for the same UID/GID the compose files run as', () => {
+    const init = readFileSync(resolve(root, 'scripts/init-secrets.sh'), 'utf8');
+    const deploy = readFileSync(resolve(root, 'scripts/deploy-remote.sh'), 'utf8');
+    for (const text of [init, deploy]) {
+      expect(text).toContain('CM_UID');
+      expect(text).toContain('CM_GID');
+      expect(text).toContain('chown');
+    }
   });
 
   it('mounts the same five secrets in both', () => {

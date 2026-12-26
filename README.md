@@ -255,8 +255,10 @@ docker compose -f docker-compose.ghcr.yml up -d
 ```
 
 Pin a release with `CM_TAG=<version> docker compose -f docker-compose.ghcr.yml up -d`. The container runs as
-uid 1000: if your user has a different uid, make `secrets/*` readable and `data/` writable by uid 1000
-(`sudo chown -R 1000:1000 data` and `sudo chown 1000:1000 secrets/*`).
+`${CM_UID:-1000}:${CM_GID:-1000}` so it matches the owner of `secrets/` and `data/`. `init-secrets.sh` handles
+the common cases: as root it gives both folders to uid/gid 1000, and for a non-1000 user it writes matching
+`CM_UID`/`CM_GID` values to `.env`. To override, set `CM_UID` and `CM_GID` in `.env` and chown `secrets/` and
+`data/` to the same values.
 
 `docker-compose.ghcr.yml` and `docker-compose.yml` carry the same hardening (read-only root, `cap_drop: ALL`,
 384 MB memory limit, the five secrets); a test fails if they drift.

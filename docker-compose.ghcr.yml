@@ -10,6 +10,7 @@ services:
   container-manager:
     image: ghcr.io/sourish4c/container-manager:${CM_TAG:-latest}   # pin a release with CM_TAG=<version>
     container_name: container-manager
+    user: "${CM_UID:-1000}:${CM_GID:-1000}"   # match the host user that owns ./data and ./secrets
     restart: unless-stopped
     ports:
       - "3100:3100"   # bind to 127.0.0.1:3100 if you put a reverse proxy in front

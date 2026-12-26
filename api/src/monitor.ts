@@ -1,6 +1,6 @@
 import { getSetting, setSetting, type DB } from './db.js';
 import { bus } from './bus.js';
-import { sendSlack } from './slack.js';
+import { getWebhook, sendSlack } from './slack.js';
 import { sendWebhooks, toSlackMessage, type AlertRuleKey, type NotifyEvent } from './webhooks.js';
 import { DeliveryQueue } from './delivery-queue.js';
 import { config } from './config.js';
@@ -242,9 +242,9 @@ export class Monitor {
     return out;
   }
 
-  /** True when at least one channel would actually deliver: Slack is on, or any webhook is enabled. */
+  /** True when at least one channel would actually deliver: Slack is on with a webhook, or any webhook is enabled. */
   private anyChannel(a: AlertSettings): boolean {
-    if (a.slack) return true;
+    if (a.slack && getWebhook(this.db)) return true;
     const row = this.db.prepare('SELECT COUNT(*) AS n FROM webhooks WHERE enabled = 1').get() as { n: number };
     return row.n > 0;
   }
@@ -298,11 +298,12 @@ export class Monitor {
       incidentId: i.id, url: config.publicUrl ? `${config.publicUrl}/#/alerts` : null,
     };
     const a = loadAlerts(this.db);
+    const slackOn = a.slack && !!getWebhook(this.db);
     const [slack, hooks] = await Promise.all([
-      a.slack ? sendSlack(this.db, toSlackMessage(e)) : Promise.resolve({ ok: false, error: 'Slack alerts are switched off' }),
+      slackOn ? sendSlack(this.db, toSlackMessage(e)) : Promise.resolve({ ok: false, error: 'Slack alerts are switched off' }),
       sendWebhooks(this.db, e),
     ]);
-    if (!slack.ok && a.slack) this.logEvent(null, 'alert-failed', i.target, slack.error ?? 'Slack send failed');
+    if (!slack.ok && slackOn) this.logEvent(null, 'alert-failed', i.target, slack.error ?? 'Slack send failed');
     for (const f of hooks.failed) this.logEvent(null, 'alert-failed', i.target, `webhook ${f.name}: ${f.error}`);
     for (const w of hooks.paused) this.logEvent(null, 'alert-failed', i.target, `webhook ${w.name} is paused until ${new Date(w.until).toISOString()} after repeated failures`);
     const channels: string[] = [];
