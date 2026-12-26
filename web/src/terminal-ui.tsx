@@ -15,9 +15,11 @@ export function ContainerTerminal({ containerId, containerName }: { containerId:
   const wsRef = useRef<WebSocket | null>(null);
   const [shell, setShell] = useState<'/bin/sh' | '/bin/bash'>('/bin/sh');
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
+  const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
     if (!containerRef.current) return;
+    let active = true;
 
     const term = new Terminal({
       cursorBlink: true,
@@ -43,11 +45,13 @@ export function ContainerTerminal({ containerId, containerName }: { containerId:
     wsRef.current = ws;
 
     ws.onopen = () => {
+      if (!active) return;
       setStatus('connected');
       term.focus();
     };
 
     ws.onmessage = (ev) => {
+      if (!active) return;
       if (typeof ev.data === 'string') {
         term.write(ev.data);
       } else {
@@ -56,11 +60,13 @@ export function ContainerTerminal({ containerId, containerName }: { containerId:
     };
 
     ws.onclose = () => {
+      if (!active) return;
       setStatus('disconnected');
       term.write('\r\n\x1b[33mSession disconnected.\x1b[0m\r\n');
     };
 
     ws.onerror = () => {
+      if (!active) return;
       setStatus('disconnected');
     };
 
@@ -84,18 +90,17 @@ export function ContainerTerminal({ containerId, containerName }: { containerId:
     ro.observe(containerRef.current);
 
     return () => {
+      active = false;
       window.removeEventListener('resize', handleResize);
       ro.disconnect();
       ws.close();
       term.dispose();
     };
-  }, [containerId, shell]);
+  }, [containerId, shell, nonce]);
 
   const reconnect = () => {
     setStatus('connecting');
-    if (wsRef.current) {
-      wsRef.current.close();
-    }
+    setNonce(n => n + 1);
   };
 
   return (
@@ -116,7 +121,7 @@ export function ContainerTerminal({ containerId, containerName }: { containerId:
             {status}
           </span>
         </div>
-        <button className="btn sm" onClick={reconnect}>
+        <button className="btn sm" onClick={reconnect} disabled={status === 'connecting'}>
           <Icon n="restart" s={13} /> Reconnect
         </button>
       </div>
