@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { parse } from 'yaml';
 import type { DB } from './db.js';
 import type { HostRow, SshPool, SshSession } from './ssh.js';
 import type { Poller } from './poller.js';
@@ -14,7 +15,8 @@ import { getTargetRow, downloadObjectToFile } from './backup-targets.js';
 import { getKeyRow, keyMaterialById } from './backup-keys.js';
 import { decryptFile } from './backup-crypto.js';
 import { readManifestFromArchive, type SnapshotManifest } from './backup-import.js';
-import { safeSlug, isProtectedPath } from './backup-plan.js';
+import { safeSlug, isProtectedPath, isWithin } from './backup-plan.js';
+import { composeRestoreRisk, normalizeHostPath } from './backup-safety.js';
 
 export interface RestoreOptions { hostId: string; dir?: string; replace?: boolean }
 export interface RestoreResult { message: string; warnings: string[] }
@@ -27,9 +29,11 @@ const safeHome = async (s: SshSession): Promise<string> => {
 };
 
 async function resolveDir(s: SshSession, raw: string): Promise<string> {
-  if (raw.startsWith('~/')) return `${await safeHome(s)}/${raw.slice(2)}`.replace(/\/+$/, '');
-  if (!raw.startsWith('/')) throw new Error('Restore folder must be absolute or start with ~/');
-  return raw.replace(/\/+$/, '') || '/';
+  const absolute = raw.startsWith('~/') ? `${await safeHome(s)}/${raw.slice(2)}` : raw;
+  if (!absolute.startsWith('/')) throw new Error('Restore folder must be absolute or start with ~/');
+  const normalized = normalizeHostPath(absolute);
+  if (!normalized || normalized === '/') throw new Error('Restore folder must not contain .., control characters or point at /.');
+  return normalized;
 }
 
 async function exists(s: SshSession, p: string): Promise<boolean> {
@@ -71,6 +75,7 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
     const plain = await fetchPlain(db, pool, row, tmpDir);
     const manifest = await readManifestFromArchive(plain);
     if (manifest.source.kind !== 'stack' && manifest.source.kind !== 'volume') throw new Error('This snapshot cannot be restored automatically.');
+    const imported = row.origin === 'import';
 
     p.step('Uploading the snapshot to the destination host');
     const mk = await s.exec(`mkdir -p ${sq(workDir)} && chmod 700 ${sq(workDir)}`, 20000);
@@ -91,33 +96,49 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
     }
 
     const stackName = manifest.source.name;
-    const originalDir = manifest.stackFolder?.path;
-    const dir = args.dir ? await resolveDir(s, args.dir) : (host.id === row.host_id && originalDir && !isProtectedPath(originalDir) ? originalDir : `${home}/container-manager-stacks/${safeSlug(stackName)}`);
-    if (isProtectedPath(dir)) throw new Error('That restore folder is a protected system path.');
-    const dirExists = await exists(s, dir);
-    if (dirExists && !replace) throw new Error(`${dir} already exists. Enable Replace to overwrite the stack folder.`);
+    const originalDir = manifest.stackFolder?.path ? normalizeHostPath(manifest.stackFolder.path) ?? undefined : undefined;
+    const managedDir = `${home}/container-manager-stacks/${safeSlug(stackName)}`;
+    const dir = args.dir ? await resolveDir(s, args.dir) : (!imported && host.id === row.host_id && originalDir && !isProtectedPath(originalDir) ? originalDir : managedDir);
+    const restoreDir = normalizeHostPath(dir);
+    if (!restoreDir) throw new Error('That restore folder is an unsafe path.');
+    if (isProtectedPath(restoreDir)) throw new Error('That restore folder is a protected system path.');
+    const dirExists = await exists(s, restoreDir);
+    if (dirExists && !replace) throw new Error(`${restoreDir} already exists. Enable Replace to overwrite the stack folder.`);
     const compose = composeCmd(host.compose_binary);
-    if (dirExists && replace) {
-      p.step('Stopping the stack being replaced');
-      await s.exec(`cd ${sq(dir)} && ${compose} -p ${sq(stackName)} down --remove-orphans 2>&1`, 300000).catch(() => null);
-    }
-    p.step('Restoring the stack folder');
     const folderFile = `${workDir}/stack/stack-folder.tar`;
     if (!(await exists(s, folderFile))) throw new Error('The archive has no stack folder; a stack cannot be recreated without its compose files.');
-    const mkdir = await s.exec(`mkdir -p ${sq(dir)}`, 20000);
-    if (mkdir.code !== 0) throw new Error(`Could not create ${dir} on ${host.name}.`);
-    const untar = await s.exec(`tar -xf ${sq(folderFile)} -C ${sq(dir)}`, 600000);
+
+    // Validate the Compose project in a throwaway copy before stopping the old stack or writing to the target folder.
+    const probeDir = `${workDir}/stack-probe`;
+    const probeExtract = await s.exec(`mkdir -p ${sq(probeDir)} && chmod 700 ${sq(probeDir)} && tar -xf ${sq(folderFile)} -C ${sq(probeDir)}`, 600000);
+    if (probeExtract.code !== 0) throw new Error(`Could not inspect the restored stack folder: ${(probeExtract.stderr || 'failed').slice(0, 200)}`);
+    p.step('Validating the restored Compose file');
+    const cfg = await s.exec(`cd ${sq(probeDir)} && ${compose} -p ${sq(stackName)} config`, 60000);
+    if (cfg.code !== 0) throw new Error(`The restored Compose file is not valid: ${(cfg.stderr || cfg.stdout || 'failed').slice(-240)}`);
+    let project: unknown;
+    try { project = parse(cfg.stdout); } catch { throw new Error('The restored Compose file did not produce readable configuration.'); }
+    const risk = composeRestoreRisk(project, { imported, allowedRoot: probeDir, finalRoot: restoreDir });
+    if (risk) throw new Error(`Restored stack refused: ${risk}`);
+
+    if (dirExists && replace) {
+      p.step('Stopping the stack being replaced');
+      await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} down --remove-orphans 2>&1`, 300000).catch(() => null);
+    }
+    p.step('Restoring the stack folder');
+    const mkdir = await s.exec(`mkdir -p ${sq(restoreDir)}`, 20000);
+    if (mkdir.code !== 0) throw new Error(`Could not create ${restoreDir} on ${host.name}.`);
+    const untar = await s.exec(`tar -xf ${sq(folderFile)} -C ${sq(restoreDir)}`, 600000);
     if (untar.code !== 0) throw new Error(`Could not restore the stack folder: ${(untar.stderr || 'failed').slice(0, 200)}`);
 
     p.step('Restoring volumes and bind mounts');
     for (const v of manifest.volumes ?? []) {
       if (!v.file) continue;
       if (v.type === 'volume') await restoreVolume(s, v, workDir, replace);
-      else await restoreBind(s, v, workDir, replace, warnings, p);
+      else await restoreBind(s, v, workDir, replace, warnings, p, imported, restoreDir);
     }
 
     p.step('Starting the restored stack');
-    const up = await s.exec(`cd ${sq(dir)} && ${compose} -p ${sq(stackName)} up -d 2>&1`, 900000);
+    const up = await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} up -d 2>&1`, 900000);
     if (up.code !== 0) throw new Error(`Could not start the restored stack: ${(up.stdout || up.stderr || 'failed').slice(-300)}`);
 
     // Database dumps need the containers to be up. The service name is in the manifest.
@@ -126,6 +147,7 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
       p.step(`Restoring database ${d.service}`);
       const found = await waitService(s, compose, stackName, d.service);
       if (!found) { warnings.push(`Database container for ${d.service} did not start; restore its dump from ${d.file} manually.`); continue; }
+      if (!d.file.startsWith('db/') || d.file.split('/').length !== 2 || d.file.includes('..')) { warnings.push(`Database dump ${d.file} has an unsafe path.`); continue; }
       const file = `${workDir}/${d.file}`;
       if (!(await exists(s, file))) { warnings.push(`Database dump ${d.file} is missing from the archive.`); continue; }
       let cmd: string;
@@ -136,7 +158,7 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
         if (!vol) { warnings.push(`Redis dump ${d.file} could not be placed automatically: no volume recorded for ${d.service}.`); continue; }
         const cp = await s.exec(`docker run --rm -v ${sq(vol.name)}:/dest -v ${sq(file)}:/src.rdb:ro alpine cp /src.rdb /dest/dump.rdb`, 120000);
         if (cp.code !== 0) { warnings.push(`Could not copy the Redis dump into ${vol.name}.`); continue; }
-        await s.exec(`cd ${sq(dir)} && ${compose} -p ${sq(stackName)} restart ${sq(d.service)} 2>&1`, 300000).catch(() => null);
+        await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} restart ${sq(d.service)} 2>&1`, 300000).catch(() => null);
         continue;
       } else { warnings.push(`Unsupported database engine ${d.engine}; restore ${d.file} manually.`); continue; }
       const res = await s.exec(cmd, 900000);
@@ -146,7 +168,7 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
     p.step('Refreshing host state');
     await poller.pollHost(host.id).catch(() => undefined);
     monitor.logEvent(host.id, 'action', stackName, `stack ${stackName} restored from snapshot by ${actor} (UI)`, { actor, category: 'backup' });
-    return { message: `Stack ${stackName} restored to ${dir} on ${host.name}${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`, warnings };
+    return { message: `Stack ${stackName} restored to ${restoreDir} on ${host.name}${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`, warnings };
   } finally {
     await s.exec(`rm -rf -- ${sq(workDir)}`, 30000).catch(() => undefined);
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -154,6 +176,7 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
 }
 
 async function restoreVolume(s: SshSession, v: NonNullable<SnapshotManifest['volumes']>[number], workDir: string, replace: boolean | undefined): Promise<void> {
+  if (!v.file || !v.file.startsWith('volumes/') || v.file.split('/').length !== 2 || v.file.includes('..')) throw new Error('The volume archive path is invalid.');
   const existsVol = await s.exec(`docker volume inspect ${sq(v.name)} >/dev/null 2>&1 && echo yes || true`, 15000);
   const present = existsVol.stdout.trim() === 'yes';
   if (present && !replace) throw new Error(`Volume ${v.name} already exists. Enable Replace to write into it.`);
@@ -165,9 +188,11 @@ async function restoreVolume(s: SshSession, v: NonNullable<SnapshotManifest['vol
   if (res.code !== 0) throw new Error(`Could not restore volume ${v.name}: ${(res.stderr || res.stdout || 'failed').slice(-220)}`);
 }
 
-async function restoreBind(s: SshSession, v: NonNullable<SnapshotManifest['volumes']>[number], workDir: string, replace: boolean | undefined, warnings: string[], p: Progress): Promise<void> {
-  const target = v.source || v.name;
-  if (!target.startsWith('/') || isProtectedPath(target)) { warnings.push(`Bind mount ${target} was not restored automatically (protected or relative path).`); return; }
+async function restoreBind(s: SshSession, v: NonNullable<SnapshotManifest['volumes']>[number], workDir: string, replace: boolean | undefined, warnings: string[], p: Progress, imported: boolean, stackDir: string): Promise<void> {
+  const target = normalizeHostPath(v.source || v.name);
+  if (!target || isProtectedPath(target)) { warnings.push(`Bind mount ${v.source || v.name} was not restored automatically (protected or unsafe path).`); return; }
+  if (imported && !isWithin(target, stackDir)) { warnings.push(`Bind mount ${target} was skipped because imported restores stay inside the restored stack folder.`); return; }
+  if (!v.file || !v.file.startsWith('binds/') || v.file.split('/').length !== 2 || v.file.includes('..')) throw new Error('The bind archive path is invalid.');
   const present = await exists(s, target);
   if (present && !replace) throw new Error(`Bind mount ${target} already exists. Enable Replace to overwrite it.`);
   const listing = await s.exec(`tar -tf ${sq(`${workDir}/${v.file}`)} 2>/dev/null | head -1`, 30000);

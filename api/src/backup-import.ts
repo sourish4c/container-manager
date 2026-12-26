@@ -10,6 +10,7 @@ import type { SshPool } from './ssh.js';
 import { getTargetRow, uploadLocalFile } from './backup-targets.js';
 import { safeSlug, snapshotFilename, snapshotObjectKey } from './backup-plan.js';
 import { sha256File } from './backup-crypto.js';
+import { validateSnapshotManifest } from './backup-safety.js';
 
 const execFileP = promisify(execFile);
 
@@ -27,6 +28,20 @@ export interface SnapshotManifest {
 
 /** Reads manifest.json from a Container Manager .tar.gz archive using the system tar (present in the app image). */
 export async function readManifestFromArchive(file: string): Promise<SnapshotManifest> {
+  let listing = '';
+  try {
+    const r = await execFileP('tar', ['-tzf', file], { maxBuffer: 16 * 1024 * 1024 });
+    listing = r.stdout;
+  } catch (e) {
+    throw new Error(`Not a Container Manager snapshot archive: ${(e as Error).message.slice(0, 160)}`);
+  }
+  for (const raw of listing.split('\n')) {
+    const entry = raw.replace(/\/+$/, '');
+    if (!entry || entry === '.') continue;
+    if (entry.startsWith('/') || entry.split('/').includes('..') || /[\r\n\0]/.test(entry)) {
+      throw new Error('The snapshot archive contains an unsafe path.');
+    }
+  }
   let out = '';
   try {
     const r = await execFileP('tar', ['-xOzf', file, 'manifest.json'], { maxBuffer: 2 * 1024 * 1024 });
@@ -36,9 +51,8 @@ export async function readManifestFromArchive(file: string): Promise<SnapshotMan
   }
   let manifest: SnapshotManifest;
   try { manifest = JSON.parse(out) as SnapshotManifest; } catch { throw new Error('The snapshot manifest is not valid JSON.'); }
-  if (!manifest || manifest.schema !== 1 || !manifest.source || !['stack', 'container', 'volume'].includes(manifest.source.kind) || !manifest.source.name) {
-    throw new Error('The archive has no valid Container Manager manifest.');
-  }
+  const problem = validateSnapshotManifest(manifest);
+  if (problem) throw new Error(problem);
   return manifest;
 }
 

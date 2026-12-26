@@ -86,6 +86,18 @@ describe('Monitor reconcile', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse((fetchMock.mock.calls[1] as any)[1].body).attachments[0].title).toContain('Recovered');
   });
+  it('does not retry or log Slack failures when no Slack webhook is configured', async () => {
+    config.slackWebhookDefault = '';
+    const m = new Monitor(db, async () => '');
+    addC({ state: 'exited', exit_code: 1 });
+    await m.evaluate();
+    await m.settle();
+    await m.evaluate();
+    await m.settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((db.prepare("SELECT COUNT(*) n FROM events WHERE type = 'alert-failed'").get() as { n: number }).n).toBe(0);
+    expect(db.prepare("SELECT notified FROM incidents WHERE state = 'open'").get()).toEqual({ notified: 0 });
+  });
   it('manual resolve silences until the condition clears', async () => {
     const m = new Monitor(db, async () => '');
     addC({ state: 'exited', exit_code: 1 });

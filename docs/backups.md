@@ -163,7 +163,10 @@ job:
   `~/container-manager-stacks/<name>`), restores selected named volumes and bind mounts, starts the stack with
   Compose and runs PostgreSQL/MySQL/MariaDB dumps (Redis RDB is copied into its volume). An existing folder, volume
   or bind mount requires **Replace**; without it restore stops before writing. Bind mounts outside the stack folder
-  are restored to their recorded host paths.
+  are restored to their recorded host paths on normal snapshots; imported snapshots stay inside the restored stack
+  folder and skip other bind mounts with a warning. Before a restored stack starts, its Compose file is validated and
+  refused if it asks for privileged mode, host namespaces, added capabilities, host devices, system or Docker-socket
+  mounts, or an image build during an imported restore.
 - **Volume**: creates the named volume (or requires Replace if it exists) and extracts its archive.
 - **Container** snapshots do not carry a Compose file and are not restored automatically; download the archive and
   follow `RESTORE.md`.

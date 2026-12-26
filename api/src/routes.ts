@@ -115,6 +115,13 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   const jobs = new JobStore();
   const backupImports = new Map<string, { file: string; dir: string; targetId: string; actor: string; offset: number; createdAt: number }>();
   const ip = (req: FastifyRequest) => req.ip;
+  // Hijacked SSE/WebSocket responses are invisible to Fastify's normal close tracking. Close them before close().
+  const liveClosers = new Set<() => void>();
+  const trackLive = (close: () => void) => { liveClosers.add(close); return () => liveClosers.delete(close); };
+  app.addHook('preClose', async () => {
+    for (const close of [...liveClosers]) { try { close(); } catch { /* ignore */ } }
+    liveClosers.clear();
+  });
 
   /* ---- auth gate ---- */
   registerAuthGate(app, db);
@@ -588,7 +595,10 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Length': t.stdout.trim(), 'Content-Disposition': `attachment; filename="${file}"`, 'Cache-Control': 'no-store' });
     let handle: { close(): void } | null = null;
     let gone = false;
-    res.on('close', () => { gone = true; handle?.close(); });
+    const stop = () => { gone = true; handle?.close(); };
+    const kill = () => { stop(); try { res.destroy(); } catch { /* ignore */ } };
+    const untrack = trackLive(kill);
+    res.on('close', () => { stop(); untrack(); });
     handle = await s.streamBinary(`cat -- ${sq(path)}`, chunk => { if (!gone) res.write(chunk); }, () => { if (!gone) res.end(); });
     if (gone) handle.close();
     monitor.logEvent(h.id, 'action', file, `volume backup downloaded by ${req.actor} (${viaOf(req.actor)})`, {
@@ -625,8 +635,11 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     let buf = '';
     let gone = false;
     let handle: { close(): void } | null = null;
+    const stop = () => { gone = true; handle?.close(); };
+    const kill = () => { stop(); try { res.destroy(); } catch { /* ignore */ } };
+    const untrack = trackLive(kill);
     // Register before awaiting: a client that leaves while the stream is opening must still stop `docker logs -f`.
-    req.raw.on('close', () => { gone = true; handle?.close(); });
+    req.raw.on('close', () => { stop(); untrack(); });
     handle = await dk.logStream(pool.get(h), r.container_id, 100, chunk => {
       if (gone) return;
       buf += chunk;
@@ -640,6 +653,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     let closed = false;
     let channel: any = null;
     let closeSsh: (() => void) | null = null;
+    let untrack = () => {};
     const fail = (msg: string) => { try { socket.send(`\r\n\x1b[31m${msg}\x1b[0m\r\n`); socket.close(); } catch { /* ignore */ } };
 
     try {
@@ -652,6 +666,11 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
       const audit = sessionAudit(msg => monitor.logEvent(h.id, 'action', r.name, msg, { actor: terminalActor, category: 'terminal' }), {
         opened: `terminal (${shell}) opened by ${terminalActor} (${viaOf(terminalActor)})`,
         aborted: 'terminal not opened',
+      });
+      untrack = trackLive(() => {
+        closed = true;
+        closeSsh?.();
+        try { socket.terminate(); } catch { try { socket.close(); } catch { /* ignore */ } }
       });
 
       pool.get(h).execPty(
@@ -677,8 +696,9 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
         if (rs) { channel.setWindow(rs.rows, rs.cols, 0, 0); return; }
         channel.write(raw);
       });
-      socket.on('close', () => { closed = true; closeSsh?.(); audit.onClose('window closed'); });
+      socket.on('close', () => { untrack(); closed = true; closeSsh?.(); audit.onClose('window closed'); });
     } catch (err: any) {
+      untrack();
       fail(`Error: ${err.message}`);
     }
   });
@@ -691,6 +711,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     let closed = false;
     let channel: any = null;
     let closeSsh: (() => void) | null = null;
+    let untrack = () => {};
     const fail = (msg: string) => { try { socket.send(`\r\n\x1b[31m${msg}\x1b[0m\r\n`); socket.close(); } catch { /* ignore */ } };
 
     try {
@@ -702,6 +723,11 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
       const audit = sessionAudit(msg => monitor.logEvent(h.id, 'action', h.name, msg, { actor: shellActor, category: 'terminal' }), {
         opened: `host shell opened by ${shellActor} (${viaOf(shellActor)})`,
         aborted: 'host shell not opened',
+      });
+      untrack = trackLive(() => {
+        closed = true;
+        closeSsh?.();
+        try { socket.terminate(); } catch { try { socket.close(); } catch { /* ignore */ } }
       });
 
       pool.get(h).execPty(
@@ -727,8 +753,9 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
         if (rs) { channel.setWindow(rs.rows, rs.cols, 0, 0); return; }
         channel.write(raw);
       });
-      socket.on('close', () => { closed = true; closeSsh?.(); audit.onClose('window closed'); });
+      socket.on('close', () => { untrack(); closed = true; closeSsh?.(); audit.onClose('window closed'); });
     } catch (err: any) {
+      untrack();
       fail(`Error: ${err.message}`);
     }
   });
@@ -2056,6 +2083,8 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const on = (kind: string) => res.write(`event: changed\ndata: ${kind}\n\n`);
     bus.on('changed', on);
     const hb = setInterval(() => res.write(': hb\n\n'), 25000);
-    req.raw.on('close', () => { bus.off('changed', on); clearInterval(hb); });
+    const stop = () => { bus.off('changed', on); clearInterval(hb); };
+    const untrack = trackLive(() => { stop(); try { res.end(); res.destroy(); } catch { /* ignore */ } });
+    req.raw.on('close', () => { stop(); untrack(); });
   });
 }
