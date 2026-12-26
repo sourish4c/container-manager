@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.1
+
+- **Frontend fixes:** the container terminal **Reconnect** button now opens a fresh connection; Escape closes only the top-most dialog/confirm instead of also closing the container panel underneath; pausing container logs keeps the displayed buffer.
+- **Public docs, API reference and demo:** corrected Kubernetes workload update and Scale wording in `docs/updates.md`, `docs/kubernetes.md` and README; updated `docs/backups.md` encryption and cron claims; fixed published-image upgrade, rollback and verification commands in DEPLOY; removed the unimplemented Helm chart screen from the demo; corrected OpenAPI backup-centre response/async metadata; completed the in-app Help API table and aligned its methods and parameters.
+- No API shape changes; tests now include OpenAPI backup-response/async and Help endpoint coverage assertions.
+
 ## 0.33.0
 
 - **Clearer modal dialogs.** Dark-theme dialogs now use the sidebar background (`#09090b`) with a lighter border (`#5c5c68`) so Add host and other dialogs stand out from the page; light-theme dialogs use white with a stronger border.
