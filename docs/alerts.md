@@ -20,13 +20,13 @@ Behavior worth knowing:
 - A container is only alerted on if the app saw it running first, so containers that were already stopped when you added the host stay quiet.
 - A container that exits with code 0 and has no restart policy is treated as a finished one-shot job and ignored.
 - Stack members are reported at stack level, not once per container.
-- The disk alert stays open until usage falls 3 points below the threshold (82% for the default), so a host sitting at the line does not flap. Clear space with `docker system prune` or by removing unused volumes yourself; the app never deletes anything.
+- The disk alert stays open until usage falls 3 points below the threshold (82% for the default), so a host sitting at the line does not flap. Reclaim space from the host page's **Clean up** dialog ([host clean-up](hosts.md#cleaning-up-docker-hosts)), which scans first and asks you to pick what is removed; the monitor itself never deletes anything.
 - Resolving an incident by hand silences it until the condition clears and comes back.
 - Events and resolved incidents are kept for 30 days; audit events (those with an actor) for 180 days.
 
 ## Mutes and maintenance windows
 
-Mute a whole host, a stack or a single container for 30 minutes up to 7 days, from the Alerts page, a host page or a container panel. While a mute is active, incidents still open and appear in the UI (with a `muted` badge), but nothing is sent to Slack, including reminders. If the problem is still present when the mute ends, the alert is sent then. If it clears during the mute, nothing is sent at all, not even a recovery message. Mutes are written to the event log.
+Mute a whole host, a stack or a single container for 30 minutes up to 7 days, from the Alerts page, a host page or a container panel. While a mute is active, incidents still open and appear in the UI (with a `muted` badge), but nothing is sent to Slack or any webhook, including reminders. If the problem is still present when the mute ends, the alert is sent then. If it clears during the mute, nothing is sent at all, not even a recovery message. Mutes are written to the event log.
 
 ## Additional webhooks
 

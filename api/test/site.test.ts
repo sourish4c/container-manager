@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -129,5 +129,26 @@ describe('project page', () => {
     const paths = [...spec.matchAll(/^  (\/api\/\S+):$/gm)].map(m => m[1].replace(/\{/g, ':').replace(/\}/g, ''));
     expect(paths.length).toBeGreaterThan(100);
     expect(paths.filter(p => !help.includes(p))).toEqual([]);
+  });
+});
+
+
+describe('demo and documentation sync', () => {
+  it('keeps the demo About version and curated catalog in step with the release and data', async () => {
+    const demo = readFileSync(join(root, 'demo/index.html'), 'utf8');
+    const pkg = JSON.parse(readFileSync(join(root, 'api/package.json'), 'utf8')) as { version: string };
+    expect(demo).toContain(`<span class="mono">v${pkg.version}</span>`);
+    expect(demo).toContain(`What changed in ${pkg.version}`);
+    const { CURATED } = await import('../src/catalog-data.js');
+    for (const t of CURATED) expect(demo).toContain(`name: '${t.name}'`);
+    expect(demo).not.toMatch(/lab-01/);
+  });
+
+  it('lists every guide in site/llms.txt with distinct labels', () => {
+    const llms = staticFile('llms.txt');
+    const guides = readdirSync(join(root, 'docs')).filter(f => f.endsWith('.md') && f !== 'README.md');
+    for (const f of guides) expect(llms).toContain(`docs/${f}`);
+    const labels = [...llms.matchAll(/^- \[([^\]]+)\]\([^)]*docs\/[a-z-]+\.md\)/gm)].map(m => m[1]);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.4
+
+- **Frontend reliability and accessibility:** every copy action now reports clipboard failure instead of claiming success (including the one-time API token); Help's blank icons and missing `/api/about` method cell are fixed; Slack-only alert wording now covers webhooks and only warns when no channel is configured; SSE refreshes notes; Kubernetes, Ports, Networks, Volumes and initial load failures show an error with retry instead of an empty or endless loading screen; clipboard, switches, icon buttons, form controls, tabs and clickable rows/cards have accessible names and keyboard handling; note deletion uses the shared confirm dialog; container Check results reset when name, image, ports or mounts change.
+- **Docs, site and demo:** the demo matches v0.33.4 with the three missing curated templates, declared backup host and the v0.33.0 dialog/chip/settings styling; in-app Help covers the catalog, backup centre, webhooks and Kubernetes updates/cleanup; `docs/backups.md` lists S3 targets; `site/llms.txt` lists every guide with distinct labels; docs point at Clean up instead of `docker system prune`; backup guide labels and proxy setting counts are corrected.
+- No API shape changes; 542 tests in 34 files.
+
 ## 0.33.3
 
 - **Security and data safety:** normalize host paths before protected-path checks (backup targets, mounts, build dirs and catalog findings); reject IPv4-mapped/IPv6 link-local and metadata targets, resolve hosts for webhooks/compose/S3, pin registry token realms to HTTPS with safe hosts, and cap streamed compose downloads; redact `*_KEY` secrets in env/log output; restore preflights targets, stages volumes/binds, clears stale data and rolls back replaced stack folders/volumes; audit manual incident resolves, note changes and install onboarding; make Kubernetes cleanup/pod deletion and onboarding logs session-only; accept synchronous Kubernetes workload updates; keep disabled backup plans disabled on partial PUT; reject malformed note updates; honor catalog Dockerfile paths; reject credentials in `ssh://` build URLs and mask them in logs/recipes; pin release verification to workflow@tag and restrict dispatch to main.

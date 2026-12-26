@@ -19,16 +19,20 @@ password; API tokens (read or write) serve scripts.
 
 ## Guides
 
-- [Hosts](https://github.com/sourish4c/container-manager/blob/main/docs/hosts.md)
-- [Stacks and containers](https://github.com/sourish4c/container-manager/blob/main/docs/containers-and-stacks.md)
-- [Backups](https://github.com/sourish4c/container-manager/blob/main/docs/backups.md)
-- [Image updates](https://github.com/sourish4c/container-manager/blob/main/docs/updates.md)
-- [Kubernetes](https://github.com/sourish4c/container-manager/blob/main/docs/kubernetes.md)
-- [Alerts and webhooks](https://github.com/sourish4c/container-manager/blob/main/docs/alerts.md)
-- [Terminals, tokens, sessions, audit](https://github.com/sourish4c/container-manager/blob/main/docs/access.md)
-- [Backups](https://github.com/sourish4c/container-manager/blob/main/docs/data.md)
-- [Ports, networks, list views](https://github.com/sourish4c/container-manager/blob/main/docs/map.md)
-- [Security model](https://github.com/sourish4c/container-manager/blob/main/docs/security.md)
+- [Hosts](https://github.com/sourish4c/container-manager/blob/main/docs/hosts.md): adding hosts, editing, keys and clean-up
+- [Tags](https://github.com/sourish4c/container-manager/blob/main/docs/tags.md): tagging hosts, stacks, containers, workloads and backups
+- [Stacks and containers](https://github.com/sourish4c/container-manager/blob/main/docs/containers-and-stacks.md): compose editor, deployments, single containers and notes
+- [Backup centre](https://github.com/sourish4c/container-manager/blob/main/docs/backups.md): portable snapshots, database dumps, plans, cron, encryption, S3 targets, import and restore
+- [App catalog](https://github.com/sourish4c/container-manager/blob/main/docs/app-catalog.md): curated apps, custom templates and Dockerfile builds
+- [Image updates](https://github.com/sourish4c/container-manager/blob/main/docs/updates.md): registry checks, badges and applying updates
+- [Kubernetes](https://github.com/sourish4c/container-manager/blob/main/docs/kubernetes.md): clusters, workloads, pod logs, updates and clean-up
+- [Alerts and webhooks](https://github.com/sourish4c/container-manager/blob/main/docs/alerts.md): rules, mutes, Slack and additional webhooks
+- [Terminals, tokens, sessions, audit](https://github.com/sourish4c/container-manager/blob/main/docs/access.md): container/host terminals, API tokens, sessions and the audit log
+- [Volume and database backups](https://github.com/sourish4c/container-manager/blob/main/docs/data.md): host volume archives, database backup and daily copies
+- [Ports, networks and lists](https://github.com/sourish4c/container-manager/blob/main/docs/map.md): port map, Docker networks, paging and columns
+- [HTTP API](https://github.com/sourish4c/container-manager/blob/main/docs/api.md): endpoints, parameters and responses
+- [Security model](https://github.com/sourish4c/container-manager/blob/main/docs/security.md): reach, storage and safe exposure
+- [Reverse proxy](https://github.com/sourish4c/container-manager/blob/main/docs/reverse-proxy.md): Caddy, nginx and Traefik examples and proxy settings
 
 ## Project
 

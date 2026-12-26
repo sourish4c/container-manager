@@ -74,6 +74,7 @@ target becomes the default and any target can be marked default.
 | **Local folder** | An SSH Docker host and a folder on it (absolute or `~/…`, default `~/container-manager-backups`) | Written directly on that host like a stack directory; the host must match the backup source. |
 | **SFTP over SSH** | Host, port, user, remote folder and either the shared Container Manager SSH key or a password | Uses the same SSH key/authorization as adding a host. The host key fingerprint is pinned on first successful connection and checked afterwards. |
 | **SMB / NAS** | Server, share, optional subfolder, username (and optional domain) and password | The app image includes `smbclient`; uploads run with a mode-600 temporary auth file, so the password is not on the command line. |
+| **S3-compatible** | Endpoint URL, region, bucket, optional prefix, access key id, secret access key (and optional session token), path-style or virtual-host addressing | Requests are signed with SigV4 in the app; single-PUT uploads up to 5 GB, and link-local/loopback endpoints are refused. See [S3-compatible targets](#s3-compatible-targets). |
 
 Target credentials are encrypted in SQLite with the app encryption key and are never returned by the API. **Test**
 writes and removes a probe file (creates the folder/share subfolder if needed) and records the last result.
