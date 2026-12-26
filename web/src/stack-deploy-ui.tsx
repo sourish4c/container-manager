@@ -94,8 +94,7 @@ function NewStackModal({ onClose }: { onClose: () => void }) {
   };
 
   const copyPort = (port: number) => {
-    void copyText(String(port));
-    toast(`Port ${port} copied`);
+    void copyText(String(port)).then(ok => toast(ok ? `Port ${port} copied` : `Copy failed, port is ${port}`));
   };
 
   /** Replaces the published port digits with a free one; everything else in the file is left as it is. */

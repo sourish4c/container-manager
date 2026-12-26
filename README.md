@@ -180,12 +180,12 @@ audit trail. The full detail for each of these is one click away in [Documentati
 | [Hosts](docs/hosts.md) | Adding a machine without Docker, editing a host, resetting its key, cleaning up junk |
 | [Tags](docs/tags.md) | Tagging hosts, stacks, containers, workloads and backups, role suggestions, and filtering by tag |
 | [Stacks and containers](docs/containers-and-stacks.md) | Compose editor and history, new stacks, single containers, notes |
-| [Backups](docs/backups.md) | Portable stack, container and volume snapshots, database dumps, restore outline, plans, retention, runs, local/SFTP/SMB targets |
+| [Backup centre](docs/backups.md) | Portable stack, container and volume snapshots, database dumps, plans and cron schedules, retention, runs, local/SFTP/SMB/S3 targets, encryption, import, verification and automatic restore |
 | [Image updates](docs/updates.md) | How update checks work, what the badges mean, what the update buttons do |
 | [Kubernetes](docs/kubernetes.md) | Clusters, workloads, pod logs, cluster clean-up, workload image updates |
 | [Alerts](docs/alerts.md) | What fires an alert, mutes, maintenance windows, Slack and webhooks |
 | [Access and audit](docs/access.md) | Terminals, API tokens, password and sessions, the audit log |
-| [Backups](docs/data.md) | Volume archives, database backup and restore |
+| [Volume and database backups](docs/data.md) | Volume archives on the host, the app database backup and restore, and daily copies |
 | [Ports, networks and lists](docs/map.md) | Port map and conflicts, Docker networks, paging and table columns |
 | [HTTP API](docs/api.md) | Every endpoint, with its parameters; the machine-readable [openapi.yaml](openapi.yaml) has all 132 operations |
 | [Security model](docs/security.md) | What the app can reach, what is stored where, how to expose it safely |

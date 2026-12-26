@@ -116,7 +116,7 @@ function GcModal({ host, onClose }: { host: Host; onClose: () => void }) {
             <div key={g.id} className="gc-group">
               <div className="gc-gh">
                 <input type="checkbox" aria-label={`Select all ${g.title}`} checked={on === list.length} ref={el => { if (el) el.indeterminate = on > 0 && on < list.length; }} onChange={e => toggleGroup(list, e.target.checked)} />
-                <div className="grow" onClick={() => setOpen(o => ({ ...o, [g.id]: !isOpen }))} style={{ cursor: 'pointer' }}>
+                <div className="grow" role="button" tabIndex={0} aria-expanded={isOpen} onClick={() => setOpen(o => ({ ...o, [g.id]: !isOpen }))} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(o => ({ ...o, [g.id]: !isOpen })); } }} style={{ cursor: 'pointer' }}>
                   <div className="name">{g.title} <span className={`badge ${g.tone}`}>{g.badge}</span></div>
                   <div className="sub">{g.id === 'build-cache' ? (list[0]?.reason ?? g.blurb) : g.blurb}</div>
                 </div>

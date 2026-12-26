@@ -82,6 +82,18 @@ export async function copyText(text: string): Promise<boolean> {
  * real button with a label so it works from the keyboard. A failed copy (clipboard blocked in a non-secure context)
  * says so instead of failing silently.
  */
+export function ErrorNotice({ message, onRetry }: { message?: string; onRetry?: () => void }) {
+  return (
+    <div className="card">
+      <div className="empty" role="alert">
+        <div style={{ color: 'var(--red)', fontWeight: 600, marginBottom: 4 }}>Could not load this view.</div>
+        <div>{message || 'The request failed.'}</div>
+        {onRetry && <button className="btn sm" style={{ marginTop: 12 }} onClick={onRetry}>Try again</button>}
+      </div>
+    </div>
+  );
+}
+
 export function CopyValue({ value, label }: { value: string; label: string }) {
   const toast = useToast();
   return (

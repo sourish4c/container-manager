@@ -83,10 +83,11 @@ export function WebhooksCard() {
   return (
     <div className="card">
       <div className="card-h"><h2>Webhooks</h2><div className="spacer" />
-        <span className="badge plain">{list.length} of {max}</span>
+        {!q.isError && <span className="badge plain">{list.length} of {max}</span>}
         <button className="btn sm" disabled={list.length >= max} onClick={() => { setErr(''); setDraft(emptyDraft(q.data?.defaultTemplate ?? '')); }}><Icon n="plus" s={13} />Add webhook</button>
       </div>
-      {!list.length ? <div className="card-b"><div className="sub">Send the same alerts to another endpoint, besides Slack: a monitoring platform, a chat channel or your own service. Each webhook can choose the alert types it receives and, with a custom payload, the exact JSON it gets.</div></div> : (
+      {q.isError ? <div className="card-b"><div className="err" role="alert">Could not load webhooks: {(q.error as Error | null)?.message ?? 'request failed'} <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => void q.refetch()}>Try again</button></div></div>
+        : !list.length ? <div className="card-b"><div className="sub">Send the same alerts to another endpoint, besides Slack: a monitoring platform, a chat channel or your own service. Each webhook can choose the alert types it receives and, with a custom payload, the exact JSON it gets.</div></div> : (
         <div className="wh-list">
           {list.map(w => {
             const receives = ALERT_TYPES.filter(([k]) => w.rules.includes(k)).map(([, label]) => label);
@@ -136,7 +137,7 @@ export function WebhooksCard() {
           {fmt?.needsTemplate && <div className="field"><label htmlFor="wh-template">Payload template (JSON)</label>
             <textarea id="wh-template" className="input mono" rows={10} value={draft.template} onChange={e => setDraft({ ...draft, template: e.target.value })} />
             <span className="sub">Placeholders are filled in as escaped JSON string values: {'{{title}}'}, {'{{summary}}'}, {'{{severity}}'}, {'{{event}}'}, {'{{host}}'}, {'{{stack}}'}, {'{{target}}'}, {'{{type}}'}, {'{{logs}}'}, {'{{incident}}'}, {'{{incidentNumeric}}'}, {'{{timestamp}}'}, {'{{epoch}}'}, {'{{url}}'}.</span></div>}
-          <div className="row" style={{ marginTop: 4 }}><label className="switch"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} /><i /></label><span>Enabled</span></div>
+          <div className="row" style={{ marginTop: 4 }}><label className="switch"><input type="checkbox" aria-label="Enable webhook" checked={draft.enabled} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} /><i /></label><span>Enabled</span></div>
           {err && <div className="err" style={{ marginTop: 10 }}>{err}</div>}
           <div className="row" style={{ marginTop: 14, justifyContent: 'flex-end' }}>
             <button className="btn" onClick={() => setDraft(null)}>Cancel</button>

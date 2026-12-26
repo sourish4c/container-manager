@@ -20,8 +20,8 @@ import { NewContainerButton } from './container-deploy-ui';
 import { useAppState, useBackupOverview, useEvents, useIncidents, useMutes, useOverviewExtras, useSettings } from './hooks';
 import { sliceFor, pageCount } from './paging';
 import { PageToolbar, Pager, useListSize, useUrlPage } from './paging-ui';
-import { hasUpdate, type ClusterList, type DigestResult, type Host, type Incident, type Rules, type Settings } from './types';
-import { ago, CopyValue, fmtBytes, hostPath, HostBadge, Icon, OrchBadge, StackBadge, useConfirm, useToast } from './ui';
+import { hasUpdate, type ClusterList, type DigestResult, type Host, type Incident, type Rules, type Settings, type WebhooksResponse } from './types';
+import { ago, CopyValue, ErrorNotice, fmtBytes, hostPath, HostBadge, Icon, OrchBadge, StackBadge, useConfirm, useToast } from './ui';
 
 const Loading = () => <div className="loading">Loading...</div>;
 
@@ -40,7 +40,7 @@ function IncidentItem({ i, onResolve }: { i: Incident; onResolve?: (id: number) 
       <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
         <div className="sub">{ago(i.openedAt)}</div>
         {i.state === 'open' && onResolve ? <button className="btn sm" style={{ marginTop: 4 }} onClick={() => onResolve(i.id)}>Resolve</button>
-          : <div className="sub">{i.notified ? 'Slack sent' : 'no Slack'}{i.resolvedBy ? ` · ${i.resolvedBy}` : ''}</div>}
+          : <div className="sub">{i.notified ? 'notification sent' : 'no notification sent'}{i.resolvedBy ? ` · ${i.resolvedBy}` : ''}</div>}
       </div>
     </div>
   );
@@ -59,7 +59,7 @@ export function Overview() {
   const backupOv = useBackupOverview();
   const nav = useNavigate();
   const kube = useQuery({ queryKey: ['kube', 'all'], queryFn: () => api<ClusterList>('/api/kube'), refetchInterval: 120000 });
-  if (!st.data) return <Loading />;
+  if (!st.data) return st.isError ? <ErrorNotice message={(st.error as Error | null)?.message} onRetry={() => void st.refetch()} /> : <Loading />;
   const { hosts, containers, stacks } = st.data;
   const clusters = kube.data?.clusters ?? [];
   const kWl = clusters.flatMap(c => c.workloads);
@@ -80,17 +80,17 @@ export function Overview() {
   if (!hosts.length) return (
     <div className="card"><div className="empty">No hosts yet.<div style={{ marginTop: 12 }}><Link className="btn primary" to="/hosts">Add your first host</Link></div></div></div>
   );
-  const go = (to: string) => ({ onClick: () => nav(to), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') nav(to); }, role: 'link', tabIndex: 0 });
+  const go = (to: string) => ({ onClick: () => nav(to), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nav(to); } }, role: 'link', tabIndex: 0 });
   return (
     <>
       <div className="page-head"><div><h1>Overview</h1><p>Everything across {dHosts.length} host{dHosts.length === 1 ? '' : 's'}{kHosts.length > 0 && <> and {kHosts.length} cluster{kHosts.length === 1 ? '' : 's'}</>}, updated live.</p></div><div className="spacer" /><QuickActions hosts={hosts} /></div>
       <div className={`stats ${kHosts.length ? 'six' : ''}`}>
         <div className="stat click" {...go('/hosts')}><div className="k">Docker hosts online</div><div className="v">{onl}<small> / {dHosts.length}</small></div><div className="s" style={{ color: 'var(--red)' }}>{dHosts.length - onl ? `${dHosts.length - onl} not reachable` : ''}</div></div>
         {kHosts.length > 0 && <div className="stat click" {...go('/clusters')}><div className="k">Kube clusters online</div><div className="v">{kOnl}<small> / {kHosts.length}</small></div><div className="s" style={{ color: 'var(--red)' }}>{kHosts.length - kOnl ? `${kHosts.length - kOnl} not reachable` : ''}</div></div>}
-        <div className="stat click" {...go(containers.length - run ? '/containers?state=problem' : '/containers')}><div className="k">Containers running</div><div className="v">{run}<small> / {containers.length}</small></div><div className="s muted">{containers.length - run} not running{updCount ? <> · <Link to={updTo} style={{ color: 'var(--accent)' }} onClick={e => e.stopPropagation()} title={updTo === '/stacks' ? 'These updates belong to stacks' : 'These updates belong to containers'}>{updCount} updates available</Link></> : ''}</div></div>
+        <div className="stat click" {...go(containers.length - run ? '/containers?state=problem' : '/containers')}><div className="k">Containers running</div><div className="v">{run}<small> / {containers.length}</small></div><div className="s muted">{containers.length - run} not running{updCount ? <> · <span style={{ color: 'var(--accent)' }} title={updTo === '/stacks' ? 'These updates belong to stacks' : 'These updates belong to containers'}>{updCount} updates available</span></> : ''}</div></div>
         <div className="stat click" {...go(stacks.length - healthy ? '/stacks?status=attention' : '/stacks')}><div className="k">Stacks healthy</div><div className="v">{healthy}<small> / {stacks.length}</small></div><div className="s muted">{stacks.length - healthy} need attention</div></div>
         {clusters.length > 0 && <div className="stat click" {...go(kActive.length - kOk > 0 ? '/workloads?problems=1' : '/workloads')}><div className="k">Kubernetes workloads</div><div className="v">{kOk}<small> / {kActive.length}</small></div><div className="s muted">{kActive.length - kOk > 0 ? <span style={{ color: 'var(--red)' }}>{kActive.length - kOk} need attention</span> : 'all healthy'} · {kWl.length - kActive.length} scaled to 0</div></div>}
-        <div className="stat click" {...go('/alerts')}><div className="k">Open incidents</div><div className="v" style={{ color: open.length ? 'var(--red)' : undefined }}>{open.length}</div><div className="s muted">{open.filter(i => i.notified).length} sent to Slack</div></div>
+        <div className="stat click" {...go('/alerts')}><div className="k">Open incidents</div><div className="v" style={{ color: open.length ? 'var(--red)' : undefined }}>{open.length}</div><div className="s muted">{open.filter(i => i.notified).length} notified</div></div>
       </div>
       <MutesStrip />
       <div className="grid two" style={{ gridTemplateColumns: '1.25fr 1fr', alignItems: 'start' }}>
@@ -103,7 +103,7 @@ export function Overview() {
             <tbody>{hosts.map(h => {
               const u = uptime.get(h.id);
               return (
-              <tr key={h.id} className="click" onClick={() => nav(hostPath(h))}>
+              <tr key={h.id} className="click" tabIndex={0} onClick={() => nav(hostPath(h))} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nav(hostPath(h)); } }}>
                 <td><div className="name">{h.name}</div><div className="sub mono">{h.address}<CopyValue value={h.address} label={`Copy the address of ${h.name}`} /></div></td><td><HostBadge h={h} /></td>
                 <td>{h.orchestrator !== 'docker' && h.orchestrator !== 'kubernetes' ? <span className="faint">skipped</span> : h.status !== 'online' ? <span className="faint">unknown</span> : h.orchestrator === 'kubernetes' ? `${h.runningCount} / ${h.containerCount} pods` : `${h.runningCount} / ${h.containerCount}`}</td>
                 <td><HostMetric v={h.status === 'online' ? h.cpu : null} /></td><td><HostMetric v={h.status === 'online' ? h.mem : null} warn /></td>
@@ -130,7 +130,7 @@ export function Hosts() {
   const [adding, setAdding] = useState(false);
   const nav = useNavigate();
   const hf = useHostFilter('non-kubernetes');
-  if (!st.data) return <Loading />;
+  if (!st.data) return st.isError ? <ErrorNotice message={(st.error as Error | null)?.message} onRetry={() => void st.refetch()} /> : <Loading />;
   const hosts = st.data.hosts.filter(h => h.orchestrator !== 'kubernetes' && (!hf.tag || h.tags.includes(hf.tag)));
   return (
     <>
@@ -139,7 +139,7 @@ export function Hosts() {
       <div className="card tbl-wrap"><table>
         <thead><tr><th>Host</th><th>Status</th><th>Orchestrator</th><th>Engine</th><th>Containers</th><th>Last poll</th><th /></tr></thead>
         <tbody>{hosts.length ? hosts.map(h => (
-          <tr key={h.id} className="click" onClick={() => nav(hostPath(h))}>
+          <tr key={h.id} className="click" tabIndex={0} onClick={() => nav(hostPath(h))} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nav(hostPath(h)); } }}>
             <td><div className="name">{h.name}</div><div className="sub mono">{h.connType === 'kubeconfig' ? `kubeconfig · ${h.address}:${h.sshPort}` : `${h.sshUser}@${h.address}:${h.sshPort}`}</div>{h.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={h.tags} /></div>}</td>
             <td><HostBadge h={h} />{h.onboarding ? <div className="sub">Waiting for setup: run <span className="mono">{h.onboarding.command}</span> on the host</div> : h.lastError && <div className="sub" style={{ color: h.status === 'online' ? undefined : 'var(--red)' }}>{h.lastError}</div>}</td>
             <td><OrchBadge h={h} /></td>
@@ -162,7 +162,7 @@ export function HostDetail() {
   const mutes = useMutes();
   const isCluster = st.data?.hosts.find(x => x.id === id)?.orchestrator === 'kubernetes';
   const del = useMutation({ mutationFn: () => api(`/api/hosts/${id}`, { method: 'DELETE' }), onSuccess: () => { void qc.invalidateQueries(); toast(isCluster ? 'Cluster removed' : 'Host removed'); nav(isCluster ? '/clusters' : '/hosts'); }, onError: (e: Error) => toast(e.message) });
-  if (!st.data) return <Loading />;
+  if (!st.data) return st.isError ? <ErrorNotice message={(st.error as Error | null)?.message} onRetry={() => void st.refetch()} /> : <Loading />;
   const h = st.data.hosts.find(x => x.id === id);
   if (!h) return <div className="empty">Not found. <Link to={isCluster ? '/clusters' : '/hosts'}>Back</Link> to the list.</div>;
   if (h.orchestrator === 'kubernetes' && loc.pathname.startsWith('/hosts/')) return <Navigate to={`/clusters/${h.id}`} replace />;
@@ -232,7 +232,7 @@ export function Stacks() {
   const resetKey = `${hf.hostId}:${hf.tag}:${itemTag}:${attention}:${stackName}`;
   // hooks must run before the loading early-return (hook order must not change between renders)
   const [page, setPage] = useUrlPage(stacks.length, size, resetKey, !!st.data);
-  if (!st.data) return <Loading />;
+  if (!st.data) return st.isError ? <ErrorNotice message={(st.error as Error | null)?.message} onRetry={() => void st.refetch()} /> : <Loading />;
   const { containers } = st.data;
   const slicedStacks = sliceFor(stacks, page, size);
   const totalPages = pageCount(stacks.length, size);
@@ -254,7 +254,7 @@ export function Stacks() {
           const isOpen = open[s.key] ?? (stackName !== '' || s.status !== 'healthy' || upd > 0);
           return (
             <div key={s.key} className="card">
-              <div className="card-h stack-h" style={{ cursor: 'pointer' }} onClick={() => setOpen(o => ({ ...o, [s.key]: !isOpen }))}>
+              <div className="card-h stack-h" style={{ cursor: 'pointer' }} tabIndex={0} role="button" aria-expanded={isOpen} onClick={() => setOpen(o => ({ ...o, [s.key]: !isOpen }))} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(o => ({ ...o, [s.key]: !isOpen })); } }}>
                 <div className="sh-name">
                   <span style={{ transform: `rotate(${isOpen ? 90 : 0}deg)`, display: 'inline-flex', transition: '.12s' }}><Icon n="chev" s={14} /></span>
                   <div><div className="name">{s.name}</div><div className="sub">{s.hostName}{addrOf(s.hostId) && <> <span className="mono">{addrOf(s.hostId)}</span><CopyValue value={addrOf(s.hostId)} label={`Copy the address of ${s.hostName}`} /></>} · {s.running}/{s.total} services running</div>{s.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={s.tags} /></div>}</div>
@@ -296,7 +296,7 @@ export function Containers() {
   const resetKey = `${hf.hostId}:${hf.tag}:${itemTag}:${f}:${q}`;
   // hooks must run before the loading early-return
   const [page, setPage] = useUrlPage(list.length, size, resetKey, !!st.data);
-  if (!st.data) return <Loading />;
+  if (!st.data) return st.isError ? <ErrorNotice message={(st.error as Error | null)?.message} onRetry={() => void st.refetch()} /> : <Loading />;
   const slicedList = sliceFor(list, page, size);
   const totalPages = pageCount(list.length, size);
 
@@ -324,9 +324,11 @@ export function Alerts() {
   const [f, setF] = useState<'open' | 'resolved' | 'all'>('open');
   const inc = useIncidents(f);
   const settings = useSettings();
+  const hooks = useQuery({ queryKey: ['webhooks'], queryFn: () => api<WebhooksResponse>('/api/webhooks'), staleTime: 30_000 });
   const qc = useQueryClient(); const toast = useToast();
   const resolve = useMutation({ mutationFn: (id: number) => api(`/api/incidents/${id}/resolve`, { method: 'POST' }), onSuccess: () => { void qc.invalidateQueries(); toast('Incident resolved. It will reopen only after the condition clears and returns.'); }, onError: (e: Error) => toast(e.message) });
   const s = settings.data;
+  const enabledHooks = (hooks.data?.items ?? []).filter(w => w.enabled).length;
   const rules: [string, string, string][] = [
     ['Container stopped', 'A container that was running exits without a UI action. One-shot jobs (exit 0, no restart policy) are ignored.', 'Immediately'],
     ['Container restarted', 'Docker restarted it (restart count increased) or a restart happened outside the UI.', 'Once, grouped per 2 min'],
@@ -340,8 +342,8 @@ export function Alerts() {
   ];
   return (
     <>
-      <div className="page-head"><div><h1>Alerts</h1><p>Incidents are opened by the monitor and posted to Slack. Recovery posts a follow-up.</p></div><div className="spacer" /><Link className="btn" to="/settings"><Icon n="gear" s={14} />Alert settings</Link></div>
-      {s && !s.slackConfigured && <div className="banner">No Slack webhook configured. Incidents are recorded here but nothing is sent. Add a webhook in <Link to="/settings">Settings</Link>.</div>}
+      <div className="page-head"><div><h1>Alerts</h1><p>Incidents are opened by the monitor and sent to Slack or any enabled webhook. Recovery posts a follow-up.</p></div><div className="spacer" /><Link className="btn" to="/settings"><Icon n="gear" s={14} />Alert settings</Link></div>
+      {s && hooks.isSuccess && !s.slackConfigured && enabledHooks === 0 && <div className="banner">No Slack webhook or enabled webhook channel configured. Incidents are recorded here but nothing is sent. Add a channel in <Link to="/settings">Settings</Link>.</div>}
       <div className="row" style={{ marginBottom: 12 }}><div className="chips">
         {(['open', 'resolved', 'all'] as const).map(k => <button key={k} className={`chip ${f === k ? 'on' : ''}`} onClick={() => setF(k)}>{k[0]!.toUpperCase() + k.slice(1)}</button>)}</div></div>
       <div className="card" style={{ marginBottom: 14 }}>
@@ -385,7 +387,7 @@ export function SettingsPage() {
     onError: (e: Error) => toast(`Digest failed: ${e.message}`),
   });
   const test = useMutation({ mutationFn: () => api('/api/settings/slack-test', { method: 'POST' }), onSuccess: () => toast('Test message sent to Slack'), onError: (e: Error) => toast(`Slack test failed: ${e.message}`) });
-  if (!draft) return <Loading />;
+  if (!draft) return q.isError ? <ErrorNotice message={(q.error as Error | null)?.message} onRetry={() => void q.refetch()} /> : <Loading />;
   const num = (k: 'loopN' | 'loopMin' | 'remindMin' | 'diskPct') => (e: { target: { value: string } }) => setDraft({ ...draft, [k]: e.target.value as unknown as number });
   return (
     <>
@@ -399,7 +401,7 @@ export function SettingsPage() {
                 <div className="row"><input id="wh" className="input mono" type="password" autoComplete="off" placeholder={draft.webhookHint ?? 'https://hooks.slack.com/services/...'} value={hook} onChange={e => setHook(e.target.value)} />
                   <button className="btn" disabled={test.isPending || !draft.slackConfigured} onClick={() => test.mutate()}>Send test</button></div>
                 <span className="sub">Stored encrypted on the server. Never shown again after saving. Leave blank to keep the current one.</span></div>
-              <div className="row"><label className="switch"><input type="checkbox" checked={draft.slackEnabled} onChange={e => setDraft({ ...draft, slackEnabled: e.target.checked })} /><i /></label><span>Send alerts to Slack</span></div></div></div>
+              <div className="row"><label className="switch"><input type="checkbox" aria-label="Send alerts to Slack" checked={draft.slackEnabled} onChange={e => setDraft({ ...draft, slackEnabled: e.target.checked })} /><i /></label><span>Send alerts to Slack</span></div></div></div>
             <WebhooksCard />
             <div className="card"><div className="card-h"><h2>Alert types</h2></div><div className="sub" style={{ padding: '12px 14px 0' }}>These switches are the master list for every channel: Slack and each webhook only receives the types that are on here, whatever its own filter says.</div>
               {ALERT_TYPES.map(([k, label, desc]) => (

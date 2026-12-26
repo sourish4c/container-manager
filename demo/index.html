@@ -16,6 +16,7 @@
   --green-soft: rgba(31,157,85,.12); --amber-soft: rgba(245,166,35,.18); --red-soft: rgba(214,51,79,.11); --gray-soft: rgba(119,116,127,.14);
   --side-bg: #0f1226; --side-fg: #8e92b4; --side-fg-strong: #ffffff; --side-active: #2b2f55;
   --side-hover: rgba(255,255,255,.06); --side-label: #5b5f84; --side-line: rgba(255,255,255,.08);
+  --modal-bg: #ffffff; --modal-border: #cfcac2; --chip-border: var(--border-strong); --chip-on-border: var(--btn);
   --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.10);
   --overlay: rgba(20,20,43,.38);
   color-scheme: light;
@@ -30,6 +31,7 @@
   --green-soft: rgba(74,222,128,.12); --amber-soft: rgba(251,191,36,.12); --red-soft: rgba(239,68,68,.15); --gray-soft: rgba(148,148,158,.15);
   --side-bg: #09090b; --side-fg: #8a8a94; --side-fg-strong: #ffffff; --side-active: #222226;
   --side-hover: rgba(255,255,255,.05); --side-label: #55555e; --side-line: rgba(255,255,255,.07);
+  --modal-bg: #09090b; --modal-border: #5c5c68; --chip-border: var(--accent); --chip-on-border: var(--accent);
   --shadow: 0 1px 2px rgba(0,0,0,.5), 0 12px 32px rgba(0,0,0,.6);
   --overlay: rgba(0,0,0,.6);
   color-scheme: dark;
@@ -101,8 +103,8 @@ a:not(.btn):not(.nav):hover { text-decoration: underline; }
 .tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .pager-bottom { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 14px; }
-.chip { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--border-strong); background: none; cursor: pointer; color: var(--muted); }
-.chip.on { background: var(--btn); color: var(--btn-fg); border-color: var(--btn); }
+.chip { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--chip-border); background: none; cursor: pointer; color: var(--muted); }
+.chip.on { background: var(--btn); color: var(--btn-fg); border-color: var(--chip-on-border); }
 .switch { position: relative; width: 32px; height: 18px; flex: none; }
 .switch input { opacity: 0; position: absolute; inset: 0; margin: 0; cursor: pointer; }
 .switch i { position: absolute; inset: 0; border-radius: 9px; background: var(--border-strong); transition: .15s; pointer-events: none; }
@@ -181,10 +183,12 @@ td.r, th.r { text-align: right; }
 .panel.open { display: flex; }
 .panel-h { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
 .panel-b { padding: 16px 18px 24px; overflow-y: auto; flex: 1; }
-.modal { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); z-index: 61; display: none; }
+.modal { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); background: var(--modal-bg); border: 1px solid var(--modal-border); border-radius: 18px; box-shadow: var(--shadow); z-index: 61; display: none; }
 .modal.open { display: block; }
-.modal.wide { width: min(1040px, calc(100vw - 32px)); top: 7vh; }
-.modal.wide .modal-b { max-height: 70vh; }
+.modal.wide { width: min(1040px, calc(100vw - 32px)); top: 6vh; }
+.modal.wide .modal-b { max-height: 74vh; }
+.modal.medium { width: min(760px, calc(100vw - 32px)); top: 8vh; }
+.modal.medium .modal-b { max-height: 78vh; }
 .editor { width: 100%; min-height: 210px; resize: vertical; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--sunken); color: var(--text); outline: none; white-space: pre; overflow: auto; }
 .editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .editor.sm { min-height: 92px; }
@@ -221,8 +225,9 @@ td.r, th.r { text-align: right; }
 .content:has(> .sec-nav){padding-top:0}
 .content:has(> .sec-nav) > .page-head{margin-top:20px}
 .sec-nav{position:sticky;top:0;z-index:6;display:flex;gap:8px;flex-wrap:wrap;padding:10px 0 12px;margin:0 0 4px;background:var(--bg);box-shadow:0 1px 0 var(--border)}
-.sec-nav a{font-size:12.5px;color:var(--muted);text-decoration:none;white-space:nowrap;padding:5px 11px;border:1px solid var(--border);border-radius:999px;background:var(--surface)}
-.sec-nav a.on{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.sec-nav a{display:inline-flex;align-items:center;height:30px;padding:0 12px;font-size:12.5px;color:var(--muted);text-decoration:none;white-space:nowrap;border:1px solid var(--chip-border);border-radius:999px;background:none}
+.sec-nav a:hover{color:var(--text);text-decoration:none}
+.sec-nav a.on{color:var(--btn-fg);border-color:var(--chip-on-border);background:var(--btn)}
 .sec{margin-top:20px}
 .sec-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 10px}
 .sec-head h2{margin:0;font-size:15px}
@@ -331,7 +336,7 @@ const state = {
   ],
   containers: [],
   incidents: [
-    { id: 'INC-1043', sev: 'critical', type: 'Backup failed', target: 'uptime-kuma', host: 'lab-01', stack: null, opened: '2 h ago', state: 'open', summary: 'Backup run failed: target is unreachable.' },
+    { id: 'INC-1043', sev: 'critical', type: 'Backup failed', target: 'uptime-kuma', host: 'nas-01', stack: null, opened: '2 h ago', state: 'open', summary: 'Backup run failed: target is unreachable.' },
     { id: 'INC-1042', sev: 'critical', type: 'Restart loop', target: 'immich-ml', host: 'media-01', stack: 'immich', opened: '14 min ago', state: 'open', summary: '14 restarts in the last 10 min. Exit code 137 (OOM killed).' },
     { id: 'INC-1041', sev: 'warning',  type: 'Stack degraded', target: 'media', host: 'nas-01', stack: 'media', opened: '52 min ago', state: 'open', summary: 'radarr exited with code 137. 3 of 4 services running.' },
     { id: 'INC-1040', sev: 'critical', type: 'Host unreachable', target: 'edge-01', host: 'edge-01', opened: '2 h ago', state: 'open', summary: 'SSH connection timed out. Polling backed off to 5 min.' },
@@ -380,29 +385,29 @@ const state = {
 
 state.backups = {
   overview: [
-    { name: 'uptime-kuma', kind: 'Container', host: 'lab-01', last: '2 d ago', plan: 'No plan', target: 'NAS SFTP', size: '2 MB', count: 1, state: 'protected' },
-    { name: 'newsletter', kind: 'Stack', host: 'lab-01', last: '6 h ago', plan: 'Nightly newsletter', target: 'lab-01 folder', size: '48 MB', count: 2, state: 'protected' },
-    { name: 'newsletter_data', kind: 'Volume', host: 'lab-01', last: 'Never', plan: 'No plan', target: '-', size: '-', count: 0, state: 'unprotected' },
-    { name: 'newsletter_pgdata', kind: 'Volume', host: 'lab-01', last: '3 h ago', plan: 'Encrypted cron backup', target: 'Cloud S3', size: '8 MB', count: 1, state: 'protected' },
-    { name: 'uptime_data', kind: 'Volume', host: 'lab-01', last: 'Never', plan: 'No plan', target: '-', size: '-', count: 0, state: 'unprotected' }
+    { name: 'uptime-kuma', kind: 'Container', host: 'nas-01', last: '2 d ago', plan: 'No plan', target: 'NAS SFTP', size: '2 MB', count: 1, state: 'protected' },
+    { name: 'newsletter', kind: 'Stack', host: 'nas-01', last: '6 h ago', plan: 'Nightly newsletter', target: 'nas-01 folder', size: '48 MB', count: 2, state: 'protected' },
+    { name: 'newsletter_data', kind: 'Volume', host: 'nas-01', last: 'Never', plan: 'No plan', target: '-', size: '-', count: 0, state: 'unprotected' },
+    { name: 'newsletter_pgdata', kind: 'Volume', host: 'nas-01', last: '3 h ago', plan: 'Encrypted cron backup', target: 'Cloud S3', size: '8 MB', count: 1, state: 'protected' },
+    { name: 'uptime_data', kind: 'Volume', host: 'nas-01', last: 'Never', plan: 'No plan', target: '-', size: '-', count: 0, state: 'unprotected' }
   ],
   snapshots: [
-    { source: 'newsletter_pgdata', kind: 'Volume', host: 'lab-01', plan: 'Encrypted cron backup', age: '3 h ago', when: 'Dec 15, 09:37 AM', target: 'Cloud S3', targetKind: 's3', size: '8 MB', status: 'Succeeded', key: 'Demo key', verified: false, retention: ['L','D','W','M'], origin: null, tags: ['weekly', 'encrypted'] },
-    { source: 'newsletter', kind: 'Stack', host: 'lab-01', plan: 'Nightly newsletter', age: '6 h ago', when: 'Dec 15, 06:37 AM', target: 'lab-01 folder', targetKind: 'local', size: '48 MB', status: 'With Warnings', key: null, verified: true, retention: ['L','D','W','M'], origin: null, tags: ['nightly', 'prod'] },
-    { source: 'uptime-kuma', kind: 'Container', host: 'lab-01', plan: 'Manual', age: '2 d ago', when: 'Dec 13, 12:37 PM', target: 'NAS SFTP', targetKind: 'sftp', size: '2 MB', status: 'Succeeded', key: null, verified: false, retention: [], origin: 'imported', tags: ['imported'] },
-    { source: 'newsletter', kind: 'Stack', host: 'lab-01', plan: 'Nightly newsletter', age: '7 d ago', when: 'Dec 8, 12:37 PM', target: 'lab-01 folder', targetKind: 'local', size: '47 MB', status: 'Succeeded', key: null, verified: true, retention: ['L','D','W'], origin: null, tags: ['nightly'] }
+    { source: 'newsletter_pgdata', kind: 'Volume', host: 'nas-01', plan: 'Encrypted cron backup', age: '3 h ago', when: 'Dec 15, 09:37 AM', target: 'Cloud S3', targetKind: 's3', size: '8 MB', status: 'Succeeded', key: 'Demo key', verified: false, retention: ['L','D','W','M'], origin: null, tags: ['weekly', 'encrypted'] },
+    { source: 'newsletter', kind: 'Stack', host: 'nas-01', plan: 'Nightly newsletter', age: '6 h ago', when: 'Dec 15, 06:37 AM', target: 'nas-01 folder', targetKind: 'local', size: '48 MB', status: 'With Warnings', key: null, verified: true, retention: ['L','D','W','M'], origin: null, tags: ['nightly', 'prod'] },
+    { source: 'uptime-kuma', kind: 'Container', host: 'nas-01', plan: 'Manual', age: '2 d ago', when: 'Dec 13, 12:37 PM', target: 'NAS SFTP', targetKind: 'sftp', size: '2 MB', status: 'Succeeded', key: null, verified: false, retention: [], origin: 'imported', tags: ['imported'] },
+    { source: 'newsletter', kind: 'Stack', host: 'nas-01', plan: 'Nightly newsletter', age: '7 d ago', when: 'Dec 8, 12:37 PM', target: 'nas-01 folder', targetKind: 'local', size: '47 MB', status: 'Succeeded', key: null, verified: true, retention: ['L','D','W'], origin: null, tags: ['nightly'] }
   ],
   plans: [
-    { name: 'Nightly newsletter', target: 'lab-01 folder', key: '', items: 'newsletter', schedule: 'weekly Monday 02:30', next: 'next Dec 16, 2026, 4:01 AM', retention: '3L 7D 4W 6M', last: 'With Warnings', age: '6 h ago', tags: ['nightly', 'prod'] },
+    { name: 'Nightly newsletter', target: 'nas-01 folder', key: '', items: 'newsletter', schedule: 'weekly Monday 02:30', next: 'next Dec 16, 2026, 4:01 AM', retention: '3L 7D 4W 6M', last: 'With Warnings', age: '6 h ago', tags: ['nightly', 'prod'] },
     { name: 'Encrypted cron backup', target: 'Cloud S3', key: 'Demo key', items: 'newsletter_pgdata', schedule: 'cron */30 1 * * 1-5', next: 'next Dec 15, 2026, 1:30 PM', retention: '3L 7D 4W 6M', last: 'Succeeded', age: '3 h ago' }
   ],
   runs: [
     { status: 'Succeeded', plan: 'Encrypted cron backup', trigger: 'schedule', items: 'newsletter_pgdata', target: 'Cloud S3', size: '8 MB', age: '3 h ago', dur: '85 s' },
-    { status: 'With Warnings', plan: 'Nightly newsletter', trigger: 'schedule', items: 'newsletter', target: 'lab-01 folder', size: '48 MB', age: '6 h ago', dur: '85 s', warnings: '1 warning' },
-    { status: 'Failed', plan: 'Nightly newsletter', trigger: 'schedule', items: 'uptime-kuma', target: 'lab-01 folder', size: '0 kB', age: '2 d ago', dur: '85 s', warnings: 'Target is unreachable' }
+    { status: 'With Warnings', plan: 'Nightly newsletter', trigger: 'schedule', items: 'newsletter', target: 'nas-01 folder', size: '48 MB', age: '6 h ago', dur: '85 s', warnings: '1 warning' },
+    { status: 'Failed', plan: 'Nightly newsletter', trigger: 'schedule', items: 'uptime-kuma', target: 'nas-01 folder', size: '0 kB', age: '2 d ago', dur: '85 s', warnings: 'Target is unreachable' }
   ],
   targets: [
-    { name: 'lab-01 folder', kind: 'local', type: 'Local folder', location: 'lab-01:~/container-manager-backups', test: 'Reachable', age: '1 h ago', def: true, tags: ['local'] },
+    { name: 'nas-01 folder', kind: 'local', type: 'Local folder', location: 'nas-01:~/container-manager-backups', test: 'Reachable', age: '1 h ago', def: true, tags: ['local'] },
     { name: 'Cloud S3', kind: 's3', type: 'S3-compatible', location: 'backup-bucket/container-manager @ https://s3.example.com', test: 'Failed', age: '', def: false, tags: ['offsite'] },
     { name: 'NAS SFTP', kind: 'sftp', type: 'SFTP over SSH', location: 'backup@nas.example.com:22/backups/container-manager', test: 'Reachable', age: '1 h ago', def: false, tags: ['offsite'] },
     { name: 'Office NAS (SMB)', kind: 'smb', type: 'SMB / NAS', location: '//nas.example.com/backups/container-manager', test: 'Not tested', age: '', def: false, tags: ['nas'] }
@@ -593,7 +598,7 @@ function pageOverview() {
     <div class="stat"><div class="k">Hosts online</div><div class="v">${onl}<small> / ${state.hosts.length}</small></div><div class="s ${onl < state.hosts.length ? '' : 'muted'}" style="color:var(--red)">${state.hosts.length - onl ? (state.hosts.length - onl) + ' unreachable' : ''}</div></div>
     <div class="stat"><div class="k">Containers running</div><div class="v">${run}<small> / ${tot}</small></div><div class="s muted">${tot - run} not running</div></div>
     <div class="stat"><div class="k">Stacks healthy</div><div class="v">${healthy}<small> / ${st.length}</small></div><div class="s muted">${st.length - healthy} need attention</div></div>
-    <div class="stat"><div class="k">Open incidents</div><div class="v" style="color:${inc.length ? 'var(--red)' : 'inherit'}">${inc.length}</div><div class="s muted">${inc.length} sent to Slack</div></div>
+    <div class="stat"><div class="k">Open incidents</div><div class="v" style="color:${inc.length ? 'var(--red)' : 'inherit'}">${inc.length}</div><div class="s muted">${inc.length} notified</div></div>
   </div>
   <div class="grid two" style="grid-template-columns:1.25fr 1fr;align-items:start">
     <div class="grid">
@@ -693,12 +698,12 @@ function pageAlerts() {
     ['Stack down / degraded', 'All services stopped, or some services stopped.', 'Immediately'],
     ['Host unreachable', 'Three failed SSH connects in a row.', 'Once, reminder every ' + state.cfg.remind + ' min']
   ];
-  return `<div class="page-head"><div><h1>Alerts</h1><p>Incidents are opened by the monitor and posted to Slack. Recovery posts a follow-up.</p></div><div class="spacer"></div><a class="btn" href="#/settings">${ic('gear', 14)}Alert settings</a></div>
+  return `<div class="page-head"><div><h1>Alerts</h1><p>Incidents are opened by the monitor and sent to Slack or enabled webhooks. Recovery posts a follow-up.</p></div><div class="spacer"></div><a class="btn" href="#/settings">${ic('gear', 14)}Alert settings</a></div>
   <div class="row" style="margin-bottom:12px"><div class="chips">${[['open', 'Open'], ['resolved', 'Resolved'], ['all', 'All']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-action="ifilter" data-v="${k}">${l}</button>`).join('')}</div></div>
   <div class="card" style="margin-bottom:14px">${list.length ? list.map(i => `<div class="list-item"><div class="sev ${i.sev}"></div><div style="flex:1;min-width:0">
     <div class="row" style="gap:8px;flex-wrap:wrap"><span class="mono muted">${i.id}</span><span class="name">${esc(i.type)}</span><span class="mono">${esc(i.target)}</span><span class="badge plain">${esc(i.host)}</span>${i.state === 'open' ? '<span class="badge red">open</span>' : '<span class="badge green">resolved</span>'}</div>
     <div class="sub">${esc(i.summary)}</div></div>
-    <div style="text-align:right;white-space:nowrap"><div class="sub">${esc(i.opened)}</div>${i.state === 'open' ? `<button class="btn sm" style="margin-top:4px" data-action="ack" data-id="${i.id}">Resolve</button>` : `<div class="sub">${ic('slack', 12)} Slack sent</div>`}</div></div>`).join('') : '<div class="empty">No incidents.</div>'}</div>
+    <div style="text-align:right;white-space:nowrap"><div class="sub">${esc(i.opened)}</div>${i.state === 'open' ? `<button class="btn sm" style="margin-top:4px" data-action="ack" data-id="${i.id}">Resolve</button>` : `<div class="sub">${ic('bell', 12)} notification sent</div>`}</div></div>`).join('') : '<div class="empty">No incidents.</div>'}</div>
   <div class="card"><div class="card-h"><h2>Detection rules</h2></div><div class="tbl-wrap"><table><thead><tr><th>Rule</th><th>Fires when</th><th>Notification</th></tr></thead><tbody>
   ${rules.map(r => `<tr><td class="name">${r[0]}</td><td class="muted">${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
@@ -716,7 +721,10 @@ function pageCatalog() {
     { name: 'Dozzle', icon: 'activity', sub: '1 service', desc: 'Live log viewer for every container on the host. Needs read access to the Docker socket.', cat: 'Monitoring', risky: true },
     { name: 'Gitea', icon: 'external', sub: '1 service', desc: 'Lightweight self-hosted Git service with issues, pull requests and Actions, backed by SQLite.', cat: 'Development' },
     { name: 'Grafana', icon: 'activity', sub: '1 service', desc: 'Dashboards and alerting for metrics, logs and traces, with a built-in SQLite store.', cat: 'Monitoring' },
+    { name: 'Vaultwarden', icon: 'lock', sub: '1 service', desc: 'Unofficial Bitwarden-compatible password server: small, fast and enough for a homelab.', cat: 'Tools' },
     { name: 'Jellyfin', icon: 'play', sub: '1 service', desc: 'Free media server for films, series and music with apps for every platform.', cat: 'Media' },
+    { name: 'AdGuard Home', icon: 'check', sub: '1 service', desc: 'Network-wide DNS ad blocker with per-client statistics and filtering lists.', cat: 'Networking' },
+    { name: 'Syncthing', icon: 'restart', sub: '1 service', desc: 'Continuous file synchronisation between devices, without a cloud account.', cat: 'Files' },
     { name: 'WordPress', icon: 'external', sub: '2 services', desc: 'Self-hosted WordPress publishing platform with MariaDB, persistent uploads and generated database passwords.', cat: 'Web' },
     { name: 'Homepage', icon: 'grid', sub: '1 service', desc: 'Customisable start page and service dashboard for your homelab, with service widgets and bookmarks.', cat: 'Tools' },
     { name: 'MySQL', icon: 'database', sub: '1 service', desc: 'MySQL 8.4 LTS with generated database and root passwords, ready for another stack to connect to.', cat: 'Database' },
@@ -840,11 +848,11 @@ function pageSettings() {
 
   <section class="sec" id="s-about"><div class="sec-head"><h2>About</h2><p>This build, the instance it runs on, and where the project lives.</p></div>
   <div class="sec-grid"><div class="sec-col"><div class="card"><div class="card-h"><div class="spacer"></div><span class="badge green">on the latest release</span></div><div class="card-b">
-    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.31.1</span></dd>
-      <dt>Build</dt><dd><span class="mono">demo</span> <span class="sub">2026-11-29</span></dd>
-      <dt>Latest</dt><dd><span class="mono">v0.31.1</span> <span class="sub">checked 3 h ago</span></dd></dl>
+    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.33.4</span></dd>
+      <dt>Build</dt><dd><span class="mono">demo</span> <span class="sub">2026-12-27</span></dd>
+      <dt>Latest</dt><dd><span class="mono">v0.33.4</span> <span class="sub">checked 3 h ago</span></dd></dl>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-action="noop">${ic('restart', 14)}Check now</button>
-      <button class="btn" data-action="noop">What changed in 0.31.1</button><button class="btn" data-action="noop">All releases</button></div>
+      <button class="btn" data-action="noop">What changed in 0.33.4</button><button class="btn" data-action="noop">All releases</button></div>
     <div class="about-sec">Project</div>
     <div class="about-links">${link('Repository', 'GitHub')}${link('Website', 'Project site')}${link('Documentation', 'Guides and runbook')}${link('Container image', 'ghcr.io/sourish4c/container-manager')}${link('Security policy', 'How to report')}</div>
     <div class="about-sec">This instance</div>
@@ -858,7 +866,7 @@ function pageSettings() {
 function pageNetworks() {
   const hosts = state.hosts.filter(h => h.orch === 'docker' && h.status !== 'offline');
   const total = hosts.reduce((n, h) => n + state.networks[h.id].length, 0);
-  return `<div class="page-head"><div><h1>Networks</h1><p>${total} Docker networks across ${hosts.length} hosts. Rescanned every 5 minutes; an unused network is a candidate for <span class="mono">docker network prune</span>.</p></div></div>
+  return `<div class="page-head"><div><h1>Networks</h1><p>${total} Docker networks across ${hosts.length} hosts. Rescanned every 5 minutes; unused networks are reviewed from the host's Clean up dialog.</p></div></div>
   ${hosts.map(h => `<div class="card tbl-wrap" style="margin-bottom:14px"><div class="card-h" style="padding:12px 14px"><h2>${esc(h.name)}</h2><div class="spacer"></div><span class="sub">${state.networks[h.id].length} networks</span></div>
     <table><thead><tr><th>Network</th><th>Driver</th><th>Subnet</th><th>Flags</th><th>Stack</th><th>Attached</th></tr></thead><tbody>
     ${state.networks[h.id].map(n => `<tr><td><div class="name mono">${esc(n.name)}</div></td><td>${esc(n.driver)} <span class="sub">${esc(n.scope)}</span></td>

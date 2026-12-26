@@ -19,7 +19,7 @@ export function useLiveUpdates(): void {
   useEffect(() => {
     const es = new EventSource('/api/stream');
     const on = () => {
-      for (const k of ['state', 'incidents', 'events', 'mutes', 'kube', 'overview', 'ports', 'backups']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['state', 'incidents', 'events', 'mutes', 'kube', 'overview', 'ports', 'backups', 'notes']) void qc.invalidateQueries({ queryKey: [k] });
     };
     es.addEventListener('changed', on);
     return () => es.close();

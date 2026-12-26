@@ -5,7 +5,7 @@ import { HostFilter, useHostFilter } from './filters';
 import { usePanel } from './hooks';
 import { PAGE_SIZES, PageSize, pageByGroups, rangeLabel } from './paging';
 import { Pager, useListSize, useLocalPage } from './paging-ui';
-import { Icon, useToast } from './ui';
+import { ErrorNotice, Icon, useToast } from './ui';
 
 
 import type { Conflict, FreePortsResponse, HostPortData, PortContainer, PortEntry, PortsResponse } from './types';
@@ -41,6 +41,7 @@ function FindFreePortSection({ hostId }: { hostId: string }) {
           <input
             type="number"
             className="input"
+            aria-label="Starting port"
             value={from}
             min={1}
             max={65535}
@@ -51,7 +52,8 @@ function FindFreePortSection({ hostId }: { hostId: string }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span className="muted" style={{ fontSize: 12 }}>Protocol:</span>
           <select
-            className="select"
+            className="input"
+            aria-label="Protocol"
             value={proto}
             onChange={e => setProto(e.target.value as any)}
             style={{ height: 28, fontSize: 13, padding: '2px 6px' }}
@@ -324,6 +326,7 @@ export function PortsPage() {
           type="text"
           className="input"
           placeholder="Filter by port, container name or stack..."
+          aria-label="Filter ports"
           value={filterText}
           onChange={e => setFilterText(e.target.value)}
           style={{ flex: 1, minWidth: 240 }}
@@ -346,7 +349,9 @@ export function PortsPage() {
         </label>
       </div>
 
-      {hosts.length === 0 ? (
+      {q.isError ? (
+        <ErrorNotice message={(q.error as Error | null)?.message} onRetry={() => void q.refetch()} />
+      ) : hosts.length === 0 ? (
         <div className="card">
           <div className="empty">
             {q.isLoading ? 'Loading ports...' : 'No Docker hosts found.'}

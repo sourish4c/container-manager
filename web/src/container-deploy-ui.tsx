@@ -68,6 +68,12 @@ function NewContainerModal({ onClose }: { onClose: () => void }) {
   const mountText = toText(mounts);
   const nameOk = NAME_RE.test(name);
 
+  // Any change to the checked fields invalidates the previous Check result.
+  useEffect(() => {
+    setChecked(false);
+    setCheck(prev => (prev ? { ...prev, imagePresent: null, folders: [] } : prev));
+  }, [name, image, ports, mountText]);
+
   // Ports and name are checked while typing (no SSH); the rest on Check.
   useEffect(() => {
     if (mode !== 'image' || !hostId || !name) return;
@@ -126,8 +132,7 @@ function NewContainerModal({ onClose }: { onClose: () => void }) {
   };
 
   const copyPort = (port: number) => {
-    void copyText(String(port));
-    toast(`Port ${port} copied`);
+    void copyText(String(port)).then(ok => toast(ok ? `Port ${port} copied` : `Copy failed, port is ${port}`));
   };
 
   const replacePort = (from: number) => {
@@ -190,9 +195,9 @@ function NewContainerModal({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <div className="tabs" style={{ marginBottom: 12 }}>
-        <button className={`tab ${mode === 'image' ? 'active' : ''}`} onClick={() => setMode('image')}>From an image</button>
-        <button className={`tab ${mode === 'build' ? 'active' : ''}`} onClick={() => setMode('build')}>From a Dockerfile</button>
+      <div className="tabs" role="tablist" aria-label="Container source" style={{ marginBottom: 12 }}>
+        <button type="button" role="tab" aria-selected={mode === 'image'} className={`tab ${mode === 'image' ? 'active' : ''}`} onClick={() => setMode('image')}>From an image</button>
+        <button type="button" role="tab" aria-selected={mode === 'build'} className={`tab ${mode === 'build' ? 'active' : ''}`} onClick={() => setMode('build')}>From a Dockerfile</button>
       </div>
 
       <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>

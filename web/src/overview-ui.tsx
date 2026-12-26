@@ -150,7 +150,7 @@ export function TopUsersCard({ containers, clusters, hosts }: { containers: Cont
           <span className="mono" style={{ width: 74, textAlign: 'right' }}>{by === 'mem' ? mb(r.mem) : `${r.cpu.toFixed(1)}%`}</span>
         </>);
         return r.to ? <Link key={r.key} to={r.to} className="list-item attn">{inner}</Link>
-          : <div key={r.key} className="list-item attn" style={{ cursor: 'pointer' }} onClick={r.open}>{inner}</div>;
+          : <div key={r.key} className="list-item attn" style={{ cursor: 'pointer' }} role="button" tabIndex={0} onClick={r.open} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.open(); } }}>{inner}</div>;
       }) : <div className="empty">No usage data yet.</div>}
     </div>
   );
@@ -213,7 +213,7 @@ export function MutesStrip() {
   const label = (m: (typeof list)[number]) => `${m.scope === 'host' ? m.hostName : `${m.target} on ${m.hostName}`} ${m.startsAt > now ? `from ${new Date(m.startsAt).toLocaleString()}` : `until ${new Date(m.endsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`}`;
   return (
     <div className="banner">
-      <b>Alerts muted:</b> {list.slice(0, 3).map(label).join(' · ')}{list.length > 3 ? ` · and ${list.length - 3} more` : ''}. Incidents still open, but nothing goes to Slack. <Link to="/alerts">Manage mutes</Link>
+      <b>Alerts muted:</b> {list.slice(0, 3).map(label).join(' · ')}{list.length > 3 ? ` · and ${list.length - 3} more` : ''}. Incidents still open, but nothing is sent to any notification channel. <Link to="/alerts">Manage mutes</Link>
     </div>
   );
 }
