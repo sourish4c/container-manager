@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CATEGORIES } from '../src/audit.js';
 import { RANGES } from '../src/history.js';
 import { ALERT_RULE_KEYS, FORMATS } from '../src/webhooks.js';
@@ -30,5 +33,16 @@ describe('server and web lists agree', () => {
 
   it('webhook formats', () => {
     expect(FORMATS).toEqual(['custom', 'slack', 'discord', 'ntfy', 'gotify']);
+  });
+
+  it('validates full semver tags before publishing images or releases', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+    const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+    const release = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
+    expect(ci).toContain('refusing to publish image for non-semver tag');
+    expect(ci).toContain("steps.release.outputs.release == 'true'");
+    expect(ci).toContain("needs.image.outputs.release == 'true'");
+    expect(release).toContain("TAG_INPUT");
+    expect(release).toContain('^v[0-9]+\\.[0-9]+\\.[0-9]+$');
   });
 });
