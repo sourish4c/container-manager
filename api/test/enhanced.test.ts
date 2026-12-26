@@ -10,12 +10,22 @@ import { clampSize, hostShellCommand, parseResize, pickShell, sessionAudit, term
 import { archiveSpec, BACKUP_FILE_RE, mountBasename, mountTarget, parseMounts, resolveMount, safeContainerName, VolumeManager } from '../src/volumes.js';
 import { lineDiff } from '../../web/src/diff.ts';
 import { updatesFooter, updatePath } from '../../web/src/links.ts';
+import { parseMounts as parseCatalogMounts, toMountText } from '../../web/src/catalog-mounts.ts';
 
 const freshDb = () => {
   const db = openDb(':memory:');
   db.prepare("INSERT INTO hosts(id,name,address,ssh_user,status,created_at) VALUES('h1','a','10.0.0.1','u','online',1)").run();
   return db;
 };
+
+describe('catalog mount parsing', () => {
+  it('round-trips read-only mounts without corrupting the host path', () => {
+    const mounts = [{ host: './data', container: '/data' }, { host: './config', container: '/config', ro: true }, { host: './cache', container: '/cache' }];
+    expect(parseCatalogMounts(toMountText(mounts))).toEqual(mounts);
+    expect(parseCatalogMounts('./data:/data:ro')).toEqual([{ host: './data', container: '/data', ro: true }]);
+    expect(parseCatalogMounts('./data:/data')).toEqual([{ host: './data', container: '/data' }]);
+  });
+});
 
 describe('notes', () => {
   it('searches title, content and tags', () => {
