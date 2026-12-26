@@ -16,6 +16,7 @@ What is in place:
 - Host SSH keys are pinned on first connect (trust on first use); a changed key is rejected, the host page explains why, and you can reset the pin from the UI once you know the change is legitimate.
 - Secrets are read from files, host passwords and the webhook are AES-256-GCM encrypted at rest, and nothing secret is returned by the API.
 - The container runs as a non-root user with a read-only root filesystem, all capabilities dropped, `no-new-privileges` and a memory limit.
+- Responses carry a Content-Security-Policy (self-only scripts, same-origin connections with websockets, inline styles allowed for the UI), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, and `Strict-Transport-Security`.
 - Shell arguments built from container data are single-quote escaped, and container IDs are validated before use.
 - Creating a stack writes files and starts containers, and fetching a compose URL makes the server an HTTP client. Both are session-cookie only, and the fetch refuses `file:`/`ftp:`, credentials in the URL, link-local and metadata addresses, re-checks every redirect and caps the answer at 256 KB.
 - The host shell and the container terminal are session-cookie only (`SameSite=Strict`) and cannot be reached with an API token; opening and closing them is audited, and keystrokes or output are never logged. A host shell runs as the SSH user, which is root-equivalent through the `docker` group: give the app the smallest SSH account that can still do its job.

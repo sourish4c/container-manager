@@ -5,7 +5,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/*.png', 'docs/*.mp4', 'demo/**', 'scripts/build-pages.sh', '.github/workflows/pages.yml']
+    paths: ['site/**', 'docs/*.png', 'docs/*.mp4', 'demo/**', 'scripts/build-pages.sh', 'openapi.yaml', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:

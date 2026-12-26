@@ -15,10 +15,11 @@ const pull = compose('docker-compose.ghcr.yml').services['container-manager'];
 
 describe('compose files', () => {
   it('hardens the container identically whether it is built or pulled', () => {
-    for (const key of ['mem_limit', 'cap_drop', 'read_only', 'security_opt', 'restart', 'tmpfs', 'logging', 'ports', 'volumes', 'container_name', 'user']) {
+    for (const key of ['mem_limit', 'cap_drop', 'read_only', 'security_opt', 'restart', 'stop_grace_period', 'tmpfs', 'logging', 'ports', 'volumes', 'container_name', 'user']) {
       expect(pull[key], key).toEqual(build[key]);
     }
     expect(build.user).toBe('${CM_UID:-1000}:${CM_GID:-1000}');
+    expect(build.stop_grace_period).toBe('30s');
     expect(pull.environment).toEqual(build.environment);
     expect(pull.secrets).toEqual(build.secrets);
   });
@@ -37,6 +38,32 @@ describe('compose files', () => {
     const top = (file: string) => Object.keys(compose(file).secrets).sort();
     expect(top('docker-compose.ghcr.yml')).toEqual(top('docker-compose.yml'));
     expect(top('docker-compose.yml')).toEqual(['cm_admin_password', 'cm_encryption_key', 'cm_session_secret', 'cm_ssh_key', 'cm_ssh_key_pub']);
+  });
+
+  it('passes runtime, proxy and logging settings through identically', () => {
+    expect(build.environment.CM_POLL_INTERVAL_SEC).toBe('${CM_POLL_INTERVAL_SEC:-20}');
+    expect(build.environment.CM_COOKIE_SECURE).toBe('${CM_COOKIE_SECURE:-false}');
+    expect(build.environment.CM_TRUST_PROXY).toBe('${CM_TRUST_PROXY:-false}');
+    expect(build.environment.LOG_LEVEL).toBe('${LOG_LEVEL:-info}');
+    expect(build.environment.CM_BACKUP_ALLOW_ROOT).toBe('${CM_BACKUP_ALLOW_ROOT:-false}');
+    expect(build.environment.CM_PUBLIC_URL).toBe('${CM_PUBLIC_URL:-}');
+    expect(build.environment.CM_PROJECT_URL).toBe('${CM_PROJECT_URL:-}');
+    expect(build.environment.CM_UPDATE_URL).toBe('${CM_UPDATE_URL:-}');
+    expect(build.environment.CM_POLL_INTERVAL_SEC).not.toBe('20');
+  });
+
+  it('keeps private local notes out of the image and includes LICENSE', () => {
+    const ignore = readFileSync(resolve(root, '.dockerignore'), 'utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    for (const name of ['.deploy.env', 'PLAN.md', 'AGENTS.md', 'PUBLISHING.md', 'gaps.md', 'secrets', 'data']) expect(ignore).toContain(name);
+    expect(ignore).not.toContain('LICENSE');
+    const dockerfile = readFileSync(resolve(root, 'Dockerfile'), 'utf8');
+    expect(dockerfile).toMatch(/COPY LICENSE \.\/LICENSE/);
+    const deploy = readFileSync(resolve(root, 'scripts/deploy-remote.sh'), 'utf8');
+    expect(deploy).not.toContain('--exclude LICENSE');
+    expect(deploy).toContain('--exclude .deploy.env');
+    expect(deploy).toContain('--exclude PUBLISHING.md');
+    expect(deploy).toContain('--exclude gaps.md');
+    expect(readFileSync(resolve(root, 'docker-compose.yml'), 'utf8')).not.toContain('deploy.sh');
   });
 
   it('builds from source in one and pulls ghcr in the other', () => {

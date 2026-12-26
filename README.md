@@ -149,8 +149,10 @@ audit trail. The full detail for each of these is one click away in [Documentati
 
 - A **container terminal** and a **host shell** in the browser, both session-only and both audited
   ([terminals](docs/access.md#the-container-terminal)).
-- Scoped **API tokens** (`read` or `write`, optional expiry) for scripts and CI, with terminals, backups
-  and credential changes refused ([API tokens](docs/access.md#api-tokens)).
+- Scoped **API tokens** (`read` or `write`, optional expiry) for scripts and CI: `write` can run container,
+  stack and workload actions, notes, mutes, update checks and volume-backup creation (`POST /api/containers/:id/volumes/backup`), while session-only routes
+  (tokens/auth, webhooks, hosts/clusters and deploys, catalog/compose edits, registry settings, backup centre and
+  database/archive downloads, terminals and cleanup removals) require a browser login ([API tokens](docs/access.md#api-tokens)).
 - **Audit log** with actor, category, host, date range, free-text search and CSV export
   ([audit view](docs/access.md#audit-view)).
 - Full **HTTP API** - the UI is a client of it ([API reference](docs/api.md), and an
@@ -325,7 +327,7 @@ All settings are environment variables. Any secret can also be supplied as a fil
 | `CM_SSH_PUB_FILE` | `/run/secrets/cm_ssh_key.pub` | Public key shown in the Add host dialog |
 | `CM_SLACK_WEBHOOK` / `_FILE` | none | Default webhook. A webhook saved in the UI takes precedence |
 | `CM_PORT` / `CM_BIND` | `3100` / `0.0.0.0` | Listen port and address |
-| `CM_DATA_DIR` | `./data` (`/data` in the image) | SQLite database location |
+| `CM_DATA_DIR` | `./data` (`/data` in the image) | SQLite database location; temporary backup staging is kept under `<dir>/tmp` |
 | `CM_POLL_INTERVAL_SEC` | `20` | Per-host poll interval |
 | `CM_COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `CM_TRUST_PROXY` | `false` | Set `true` behind a reverse proxy so client IPs are real (login rate limiting) |
