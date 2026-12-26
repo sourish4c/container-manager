@@ -62,7 +62,9 @@ docker compose up -d --build              # first build takes 2-4 minutes
 ```
 
 `scripts/init-secrets.sh` is safe to re-run: it keeps existing files. It writes `secrets/encryption_key`,
-`secrets/session_secret`, `secrets/admin_password` and `secrets/id_ed25519` (`0600`).
+`secrets/session_secret`, `secrets/admin_password` and `secrets/id_ed25519` (`0600`), with `secrets/` mode `700`.
+Both compose files run the container as `${CM_UID:-1000}:${CM_GID:-1000}`; the script chowns `data/` and
+`secrets/` to 1000:1000 when run as root, and writes `CM_UID`/`CM_GID` to `.env` for a non-1000 user.
 
 ## 3. Wait for it to be healthy
 
@@ -218,7 +220,7 @@ in step 7 before starting the older image.
 | Symptom | Cause | Fix |
 |---|---|---|
 | Container restarts, log says `CM_ENCRYPTION_KEY_FILE` missing | `secrets/` not generated or not mounted | run `scripts/init-secrets.sh`, then `docker compose up -d` |
-| `permission denied` reading `secrets/*` | the container runs as uid 1000 | `chown 1000:1000 secrets/*` |
+| `permission denied` reading `secrets/*` or writing `data/` | container `CM_UID:CM_GID` differs from the folder owner | run `scripts/init-secrets.sh` as root, or set `CM_UID`/`CM_GID` in `.env` and `chown -R` both folders to match |
 | `bind: address already in use` | something else holds 3100 | change the host port in `docker-compose.yml` |
 | Host shows `unreachable` after adding | key not installed, wrong user, firewall | `ssh -i secrets/id_ed25519 <user>@<address> docker ps` from the app machine |
 | Host shows `unreachable` although SSH works | user is not in the `docker` group | `sudo usermod -aG docker <user>` and reconnect |

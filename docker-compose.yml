@@ -1,5 +1,5 @@
 # Run from the repository root after scripts/init-secrets.sh:  docker compose up -d --build
-# deploy.sh rewrites the build context for its remote layout.
+# scripts/deploy-remote.sh rewrites the build context for its remote layout.
 services:
   container-manager:
     build:
@@ -9,6 +9,7 @@ services:
         CM_BUILD_DATE: ${CM_BUILD_DATE:-}   # export CM_COMMIT=$(git rev-parse --short HEAD) CM_BUILD_DATE=$(git log -1 --format=%cs)
     image: localhost/container-manager:${CM_TAG:-latest}   # pin a release with CM_TAG=<version>
     container_name: container-manager
+    user: "${CM_UID:-1000}:${CM_GID:-1000}"   # match the host user that owns ./data and ./secrets
     restart: unless-stopped
     ports:
       - "3100:3100"   # bind to 127.0.0.1:3100 if you put a reverse proxy in front
