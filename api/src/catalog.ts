@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { parseDocument } from 'yaml';
 import { checkForm, FormError, toCompose, type BuildForm, type ContainerForm } from './container-deploy.js';
 import { MAX_COMPOSE_BYTES } from './stack-deploy.js';
+import { maskRepoUrl, normalizeHostPath, repoUrlProblem } from './util.js';
 
 /**
  * The app catalog: a curated list of Compose stacks, single containers and Dockerfile builds that can be
@@ -163,14 +164,16 @@ const BUILD_ARG_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** The build half of validateBuild(), usable before a build directory exists on the host. */
 export function buildSpecProblem(t: { repo?: unknown; ref?: unknown; subdir?: unknown; dockerfile?: unknown; buildArgs?: unknown }): string | null {
   const repo = typeof t.repo === 'string' ? t.repo.trim() : '';
-  if (!/^(https?:\/\/|ssh:\/\/|git@)/.test(repo)) return 'the repository URL must start with https://, http://, ssh:// or git@';
-  if (/^https?:\/\/[^/]*@/.test(repo)) return 'the repository URL must not contain credentials';
+  const repoProblem = repoUrlProblem(repo);
+  if (repoProblem) return repoProblem.replace(/^The /, 'the ');
   if (t.ref != null && (typeof t.ref !== 'string' || (t.ref && !BUILD_REF_RE.test(t.ref)))) return 'the branch or tag may only contain letters, digits, dots, dashes and slashes';
   if (t.subdir != null) {
     const sub = typeof t.subdir === 'string' ? t.subdir : '';
     if (sub.startsWith('/') || sub.split('/').includes('..')) return 'the subfolder must be a relative path without ".."';
   }
   if (t.dockerfile != null && typeof t.dockerfile !== 'string') return 'the Dockerfile path must be text';
+  const df = typeof t.dockerfile === 'string' ? t.dockerfile.trim() : '';
+  if (df && (df.startsWith('/') || df.split('/').includes('..') || !/^[A-Za-z0-9._/-]+$/.test(df))) return 'the Dockerfile path must be a relative path without ".."';
   if (t.buildArgs != null) {
     if (typeof t.buildArgs !== 'object' || Array.isArray(t.buildArgs)) return 'build arguments must be an object';
     for (const [k, v] of Object.entries(t.buildArgs as Record<string, unknown>)) {
@@ -333,9 +336,10 @@ export function renderInstall(t: CatalogTemplate, name: string, rawValues: unkno
   try { checkForm({ ...run, image: build.tag }); } catch (e) { if (e instanceof FormError) throw new CatalogError(`${t.name}: ${e.message}`); throw e; }
   const compose = toCompose({ ...run, image: build.tag });
   const args = build.buildArgs ? parseArgNames(build.buildArgs) : [];
+  const file = build.dockerfile && build.dockerfile !== 'Dockerfile' ? ` -f ${build.dockerfile}` : '';
   const recipe = [
-    `git clone --depth 1${build.ref ? ` --branch ${build.ref}` : ''} ${build.url}`,
-    `docker build -t ${build.tag}${args.length ? ` ${args.map(a => `--build-arg ${a}=***`).join(' ')}` : ''} ${build.subdir ? `${build.subdir}` : '.'}${build.dockerfile && build.dockerfile !== 'Dockerfile' ? ` -f ${build.dockerfile}` : ''}`,
+    `git clone --depth 1${build.ref ? ` --branch ${build.ref}` : ''} ${maskRepoUrl(build.url)}`,
+    `docker build -t ${build.tag}${args.length ? ` ${args.map(a => `--build-arg ${a}=***`).join(' ')}` : ''}${file} ${build.subdir ? `${build.subdir}` : '.'}`,
     `docker compose -p ${name} up -d`,
   ].join('\n');
   return { kind: 'build', name, compose, env: renderEnv(t, values), findings: composeFindings(compose), notes, form: null, build, run, recipe };
@@ -367,10 +371,11 @@ const RISK_LABEL: Record<string, string> = {
 
 /** Why a bind-mounted host path is sensitive, or null when it is an ordinary folder. */
 function hostPathRisk(path: string): string | null {
-  const clean = path.replace(/\/+$/, '') || '/';
+  const clean = normalizeHostPath(path);
+  if (!clean) return `${path} with an unsafe path`;
   if (clean === '/var/run/docker.sock' || clean === '/run/docker.sock') return 'the Docker socket';
   if (clean === '/') return 'the host root';
-  if (/^\/(etc|proc|sys|dev|boot|root|var\/run)(\/|$)/.test(clean)) return `${path} with special access`;
+  if (/^\/(etc|proc|sys|dev|boot|root|var\/run)(\/|$)/.test(clean)) return `${clean} with special access`;
   return null;
 }
 

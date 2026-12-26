@@ -1,5 +1,6 @@
 import { parseDocument, isMap, isScalar, isSeq } from 'yaml';
 import { sq } from './util.js';
+import { defaultLookup, resolvedHostProblem, urlHostProblem, type HostLookup } from './network-guard.js';
 
 export const MAX_COMPOSE_BYTES = 256 * 1024;
 export const STACKS_ROOT = 'container-manager-stacks';
@@ -163,8 +164,6 @@ export function classifyPorts(declared: DeclaredPort[], snapshot: SnapshotEntry[
 
 /* ---- uploading a compose file from a URL ---- */
 
-const LINK_LOCAL = /^(169\.254\.\d{1,3}\.\d{1,3}|\[::ffff:169\.254\.\d{1,3}\.\d{1,3}\]|\[fe80:[0-9a-f:]+\])$/i;
-
 /** Returns a message when the URL must not be fetched, otherwise null. http is allowed on purpose: a LAN file server is rarely https. */
 export function checkFetchUrl(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw.trim()) return 'A URL is required';
@@ -173,7 +172,8 @@ export function checkFetchUrl(raw: unknown): string | null {
   try { u = new URL(raw.trim()); } catch { return 'That is not a valid URL'; }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'Only http and https URLs can be fetched';
   if (u.username || u.password) return 'The URL must not contain credentials';
-  if (LINK_LOCAL.test(u.hostname)) return 'Link-local and metadata addresses cannot be fetched';
+  const host = urlHostProblem(u.hostname, { allowLoopback: false });
+  if (host) return `${host.replace(/^Link-local and metadata addresses are not allowed$/, 'Link-local and metadata addresses cannot be fetched').replace(/^Loopback addresses are not allowed$/, 'Loopback addresses cannot be fetched')}`;
   return null;
 }
 
@@ -196,11 +196,17 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 export async function fetchCompose(
   raw: string,
   doFetch: typeof fetch = fetch,
+  resolveHost?: HostLookup,
 ): Promise<{ text: string; resolvedUrl: string }> {
   let url = composeUrl(raw);
+  const resolver = resolveHost ?? (doFetch === fetch ? defaultLookup : undefined);
   for (let hop = 0; hop <= 2; hop++) {
     const bad = checkFetchUrl(url);
     if (bad) throw new DeployError(bad);
+    if (resolver) {
+      const resolved = await resolvedHostProblem(new URL(url).hostname, { allowLoopback: false }, resolver);
+      if (resolved) throw new DeployError(resolved);
+    }
     let res: Response;
     try {
       res = await doFetch(url, {
@@ -220,8 +226,19 @@ export async function fetchCompose(
     if (!res.ok) throw new DeployError(`The server answered ${res.status}`, 502);
     const length = Number(res.headers.get('content-length') ?? 0);
     if (length > MAX_COMPOSE_BYTES) throw new DeployError(`The file is larger than ${MAX_COMPOSE_BYTES / 1024} KB`, 413);
-    const text = await res.text();
-    if (Buffer.byteLength(text) > MAX_COMPOSE_BYTES) throw new DeployError(`The file is larger than ${MAX_COMPOSE_BYTES / 1024} KB`, 413);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    if (res.body) {
+      const reader = res.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_COMPOSE_BYTES) { try { await reader.cancel(); } catch { /* ignore */ } throw new DeployError(`The file is larger than ${MAX_COMPOSE_BYTES / 1024} KB`, 413); }
+        chunks.push(Buffer.from(value));
+      }
+    }
+    const text = Buffer.concat(chunks).toString('utf8');
     if (text.includes('\0')) throw new DeployError('The URL does not return a text file', 400);
     return { text, resolvedUrl: url };
   }

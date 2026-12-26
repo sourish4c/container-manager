@@ -1,4 +1,5 @@
 /* Read-only registry lookups: ask the registry which manifest digest a tag points at (HEAD request, no layers pulled). */
+import { urlHostProblem } from './network-guard.js';
 export interface ImageRef { registry: string; repo: string; tag: string | null; digest: string | null }
 
 export function parseRef(input: string): ImageRef {
@@ -68,7 +69,7 @@ export async function testCreds(registry: string, creds: RegistryCreds, timeoutM
     if (!b.ok) throw new RegistryError(b.status === 401 || b.status === 403 ? 'credentials rejected' : `registry returned ${b.status}`);
     return;
   }
-  const tu = new URL(ch.realm);
+  const tu = safeTokenRealm(ch.realm);
   if (ch.service) tu.searchParams.set('service', ch.service);
   const tr = await fetch(tu, { headers: { authorization: basic(creds) }, signal: AbortSignal.timeout(timeoutMs) });
   if (!tr.ok) throw new RegistryError(tr.status === 401 || tr.status === 403 ? 'credentials rejected' : `token request failed (${tr.status})`);
@@ -79,6 +80,15 @@ function parseChallenge(h: string): { realm: string; service?: string; scope?: s
   const f: Record<string, string> = {};
   for (const m of h.matchAll(/(\w+)="([^"]*)"/g)) f[m[1]!] = m[2]!;
   return f.realm ? { realm: f.realm, service: f.service, scope: f.scope } : null;
+}
+
+function safeTokenRealm(raw: string): URL {
+  let u: URL;
+  try { u = new URL(raw); } catch { throw new RegistryError('registry returned an invalid token endpoint'); }
+  if (u.protocol !== 'https:') throw new RegistryError('registry token endpoint must use https');
+  if (u.username || u.password) throw new RegistryError('registry token endpoint must not contain credentials');
+  if (urlHostProblem(u.hostname, { allowLoopback: false })) throw new RegistryError('registry token endpoint host is not allowed');
+  return u;
 }
 
 /** Digest the registry currently serves for ref's tag. Anonymous unless creds are given. */
@@ -94,7 +104,7 @@ export async function headDigest(ref: ImageRef, creds?: RegistryCreds, timeoutMs
     const wa = r.headers.get('www-authenticate') ?? '';
     const ch = parseChallenge(wa);
     if (ch) {
-      const tu = new URL(ch.realm);
+      const tu = safeTokenRealm(ch.realm);
       if (ch.service) tu.searchParams.set('service', ch.service);
       tu.searchParams.set('scope', ch.scope ?? `repository:${ref.repo}:pull`);
       const tr = await fetch(tu, { headers: creds ? { authorization: basic(creds) } : {}, signal: AbortSignal.timeout(timeoutMs) });

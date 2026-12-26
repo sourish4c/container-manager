@@ -70,6 +70,15 @@ describe('headDigest', () => {
     expect(await headDigest(parseRef('reg.example/x/y:1'))).toBe('sha256:feed');
     expect(calls).toEqual(['HEAD https://reg.example/v2/x/y/manifests/1', 'GET https://auth.example/token', 'HEAD https://reg.example/v2/x/y/manifests/1']);
   });
+  it('refuses a token realm that points at a metadata or insecure host', async () => {
+    let tokenCalls = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL) => {
+      if (String(url).startsWith('https://reg.example/')) return new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="http://169.254.169.254/token",service="r"' } });
+      tokenCalls++; return new Response('{}');
+    }));
+    await expect(headDigest(parseRef('reg.example/a/b:1'), { username: 'u', password: 'p' })).rejects.toThrow(/token endpoint/);
+    expect(tokenCalls).toBe(0);
+  });
   it('reports private, missing and rate-limited images', async () => {
     for (const [status, msg] of [[403, /private/], [404, /not found/], [429, /rate limit/]] as const) {
       vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status })));

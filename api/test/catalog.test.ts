@@ -144,6 +144,9 @@ describe('rendering', () => {
 
   it('refuses a build template with a bad repository before touching a host', () => {
     expect(buildSpecProblem({ repo: 'file:///etc/passwd' })).toMatch(/repository URL/);
+    expect(buildSpecProblem({ repo: 'ssh://user:pass@example.com/repo.git' })).toMatch(/credentials/);
+    expect(buildSpecProblem({ repo: 'ssh://git@example.com/repo.git' })).toBeNull();
+    expect(buildSpecProblem({ repo: 'https://github.com/a/b', dockerfile: '../Dockerfile' })).toMatch(/Dockerfile path/);
     expect(buildSpecProblem({ repo: 'https://github.com/a/b', ref: 'main;rm -rf /' })).toMatch(/branch or tag/);
     expect(buildSpecProblem({ repo: 'https://github.com/a/b', subdir: '../etc' })).toMatch(/subfolder/);
   });
@@ -169,6 +172,8 @@ describe('compose safety', () => {
     expect(kinds).toContain('docker-socket');
     expect(kinds).toContain('host-path');
     expect(findings.every(f => f.severe)).toBe(true);
+    expect(composeFindings('services:\n  app:\n    image: nginx\n    volumes:\n      - /./etc:/host-etc:ro\n').map(f => f.kind)).toContain('host-path');
+    expect(composeFindings('services:\n  app:\n    image: nginx\n    volumes:\n      - //var/run/docker.sock:/s\n').map(f => f.kind)).toContain('docker-socket');
   });
 
   it('leaves an ordinary stack alone and reports a build only as information', () => {

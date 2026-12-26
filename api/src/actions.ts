@@ -10,7 +10,7 @@ import {
   prepareCommands, rollbackCommand, STACKS_ROOT, stackFile, type PortState, type SnapshotEntry,
 } from './stack-deploy.js';
 import {
-  buildCommand, buildPreview, checkForm, cloneCommand, contextDir, dirProbe, formDirs, hostDirs,
+  buildCommand, buildPreview, checkForm, cloneCommand, contextDir, dirProbe, dockerfilePath, formDirs, hostDirs,
   isRepoCommand, mkdirCommand, parseBuildArgs, parseDirProbe, parseMounts, parsePorts, pullCommand,
   runPreview, toCompose, validateBuild, type BuildForm, type ContainerForm,
 } from './container-deploy.js';
@@ -19,7 +19,7 @@ import { DNS_RE, isKind, KINDS, KubeError, pinImagePatch, pinnedImage, RECREATIN
 import { NO_PROGRESS, type Progress } from './jobs.js';
 import { buildCreateArgs, extraNetworks, renderCreate, UnsupportedConfig } from './runargs.js';
 import type { HostRow, SshPool, SshSession } from './ssh.js';
-import { redactLog, SAFE_NAME_RE, sleep, sq, viaOf } from './util.js';
+import { maskRepoUrl, redactLog, SAFE_NAME_RE, sleep, sq, viaOf } from './util.js';
 import { PULL_ATTEMPTS, RECREATE_STEP, servicesToRecreate, unknownFlag, upArgs, type MemberImage } from './stackargs.js';
 
 export class ActionError extends Error {
@@ -479,7 +479,7 @@ export class Actions {
     const probe = dirProbe(dirs);
     const folders = probe ? parseDirProbe((await s.exec(probe, 20000)).stdout, dirs) : [];
     const writable = folders.find(x => x.path === dir)?.writable ?? true;
-    const hasDockerfile = exists ? (await s.exec(`[ -f ${sq(`${contextDir(f)}/Dockerfile`)} ] && echo yes || echo no`, 15000)).stdout.trim() === 'yes' : false;
+    const hasDockerfile = exists ? (await s.exec(`[ -f ${sq(dockerfilePath(f))} ] && echo yes || echo no`, 15000)).stdout.trim() === 'yes' : false;
     return { git, dirExists: exists, isRepo, writable, hasDockerfile, folders };
   }
 
@@ -502,15 +502,15 @@ export class Actions {
       const exists = (await s.exec(`[ -d ${sq(dir)} ] && echo yes || echo no`, 15000)).stdout.trim() === 'yes';
       if (!exists) throw new ActionError(`${dir} does not exist on ${h.name}`, 409);
       if (f.dockerfileMode === 'inside') {
-        const has = (await s.exec(`[ -f ${sq(`${contextDir(f)}/Dockerfile`)} ] && echo yes || echo no`, 15000)).stdout.trim() === 'yes';
-        if (!has) throw new ActionError(`No Dockerfile in ${contextDir(f)}; paste one or add it to the folder`, 409);
+        const has = (await s.exec(`[ -f ${sq(dockerfilePath(f))} ] && echo yes || echo no`, 15000)).stdout.trim() === 'yes';
+        if (!has) throw new ActionError(`No Dockerfile at ${dockerfilePath(f)}; paste one or add it to the folder`, 409);
       }
     } else {
       const exists = (await s.exec(`[ -d ${sq(dir)} ] && echo yes || echo no`, 15000)).stdout.trim() === 'yes';
       const repo = exists ? (await s.exec(isRepoCommand(dir), 15000)).stdout.includes('__exit=0') : false;
       if (!exists) {
         progress.step('Cloning the repository');
-        progress.log(`git clone --depth 1 ${f.ref ? `--branch ${f.ref} ` : ''}${f.url} ${dir}`);
+        progress.log(`git clone --depth 1 ${f.ref ? `--branch ${f.ref} ` : ''}${maskRepoUrl(f.url)} ${dir}`);
         const r = await s.exec(`${cloneCommand(f)} 2>&1; echo "__exit=$?"`, 600000);
         if (!/__exit=0\s*$/.test(r.stdout)) throw new ActionError(`git clone failed: ${out(r)}`, 502);
       } else if (!repo) {

@@ -3,7 +3,36 @@ export const sq = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 export const CONTAINER_ID_RE = /^[a-f0-9]{12,64}$/;
 export const SAFE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
-const SECRET_KEY_RE = /(pass(word)?|secret|token|api[_-]?key|private|credential|auth|dsn)/i;
+/** Accepts the repository URL forms the build dialog supports and rejects credentials. */
+export function repoUrlProblem(raw: string): string | null {
+  const url = raw.trim();
+  if (!/^(https?:\/\/|ssh:\/\/|git@)/.test(url)) return 'The repository URL must start with https://, http://, ssh:// or git@';
+  if (/^(https?|ssh):\/\//.test(url)) {
+    let u: URL;
+    try { u = new URL(url); } catch { return 'The repository URL is not valid'; }
+    if (u.password || ((u.protocol === 'http:' || u.protocol === 'https:') && u.username)) return 'The repository URL must not contain credentials';
+  }
+  return null;
+}
+
+/** Masks a password embedded in a URL before it can reach a job log or recipe. */
+export function maskRepoUrl(raw: string): string {
+  return raw.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:)[^\s@/]+@/i, '$1***@');
+}
+
+/** Collapse // and /./ and reject traversal segments or control characters in host paths. */
+export function normalizeHostPath(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw || raw.length > 400 || /[\r\n\0\t]/.test(raw) || !raw.startsWith('/')) return null;
+  const out: string[] = [];
+  for (const part of raw.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') return null;
+    out.push(part);
+  }
+  return `/${out.join('/')}`;
+}
+
+const SECRET_KEY_RE = /(pass(word)?|secret|token|api[_-]?key|private|credential|auth|dsn|signing|encryption|access[_-]?key|(^|_)key($|_))/i;
 
 export function redactEnv(env: string[]): string[] {
   return env.map(e => {
@@ -16,7 +45,7 @@ export function redactEnv(env: string[]): string[] {
 export function redactLog(line: string): string {
   return line
     .replace(/(authorization["']?\s*[:=]\s*["']?)(?:(Bearer|Basic)\s+)?[^\s"',;]+/gi, (_m, p1: string, p2?: string) => `${p1}${p2 ? p2 + ' ' : ''}redacted`)
-    .replace(/(pass(word)?|secret|token|api[_-]?key)(["']?\s*[:=]\s*["']?)([^\s"',;]+)/gi, '$1$3redacted')
+    .replace(/(pass(?:word)?|secret|token|api[_-]?key|key|private|credential|auth|dsn)(["']?\s*[:=]\s*["']?)([^\s"',;]+)/gi, '$1$2redacted')
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/g, '$1redacted')
     .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s@/]+@/gi, '$1redacted@');
 }

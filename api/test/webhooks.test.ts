@@ -43,6 +43,9 @@ describe('webhook URL validation', () => {
     expect(urlProblem('https://user:pass@example.com/hook')).toMatch(/credentials/);
     expect(urlProblem('http://169.254.169.254/latest/meta-data')).toMatch(/Link-local/);
     expect(urlProblem('http://[fe80::1]/hook')).toMatch(/Link-local/);
+    expect(urlProblem('http://[::ffff:169.254.169.254]/latest')).toMatch(/Link-local/);
+    expect(urlProblem('http://[fd00:ec2::254]/latest')).toMatch(/Link-local/);
+    expect(urlProblem('http://metadata.google.internal/computeMetadata/v1/')).toMatch(/Link-local/);
   });
 });
 
