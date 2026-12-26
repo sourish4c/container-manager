@@ -28,11 +28,6 @@ installed on the hosts it manages. It only needs SSH access to them.
 
 ![Overview page of Container Manager, light theme](docs/overview-light.png)
 
-[![Watch the 78 second overview video](docs/promo-poster.png)](https://sourish4c.github.io/container-manager/docs/promo-video.mp4)
-
-**[Watch the 78 second overview video](https://sourish4c.github.io/container-manager/docs/promo-video.mp4)**: several hosts, image updates, backups,
-Kubernetes, alerts and the audit log, on the demo's sample data.
-
 <details><summary>More screenshots</summary>
 
 <img src="docs/hosts-light.png" alt="Hosts page with disk, uptime and polling status per host" width="922" height="620" loading="lazy">
@@ -58,6 +53,11 @@ Kubernetes, alerts and the audit log, on the demo's sample data.
 <img src="docs/overview-dark.png" alt="Overview page, dark theme" width="922" height="490" loading="lazy">
 
 </details>
+
+[![Watch the 78 second overview video](docs/promo-poster.png)](https://sourish4c.github.io/container-manager/docs/promo-video.mp4)
+
+**[Watch the 78 second overview video](https://sourish4c.github.io/container-manager/docs/promo-video.mp4)**: several hosts, image updates, backups,
+Kubernetes, alerts and the audit log, on the demo's sample data.
 
 ## Contents
 
