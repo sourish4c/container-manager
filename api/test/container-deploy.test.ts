@@ -41,6 +41,9 @@ describe('container deploy: form fields', () => {
     expect(() => parseMounts('/var/run/docker.sock:/var/run/docker.sock')).toThrow(/refused/);
     expect(() => parseMounts('/srv/app:/data')).not.toThrow();
     expect(() => parseMounts('/srv/../etc:/data')).toThrow(/\.\./);
+    expect(() => parseMounts('/./proc:/x')).toThrow(/refused/);
+    expect(() => parseMounts('//var/run/docker.sock:/s')).toThrow(/refused/);
+    expect(parseMounts('/srv//app:/data')).toEqual([{ host: '/srv/app', container: '/data', ro: false }]);
     expect(hostDirs(parseMounts('/srv/a:/a\n/srv/a/b:/b\nmedia:/c'))).toEqual(['/srv/a', '/srv/a/b']);
   });
 
@@ -128,11 +131,14 @@ describe('container deploy: the Dockerfile build form', () => {
     expect(() => validateBuild(build({ dir: 'relative/path' }))).toThrow(/absolute/);
     expect(() => validateBuild(build({ dir: '/srv/../etc' }))).toThrow(/\.\./);
     expect(() => validateBuild(build({ dir: '/proc/self' }))).toThrow(/refused/);
+    expect(() => validateBuild(build({ dir: '/./proc/self' }))).toThrow(/refused/);
   });
 
   it('checks the repository URL, ref and subfolder', () => {
     expect(() => validateBuild(build({ url: 'https://user:pw@example.com/r.git' }))).toThrow(/credentials/);
     expect(() => validateBuild(build({ url: 'file:///srv/repo' }))).toThrow(/https/);
+    expect(() => validateBuild(build({ url: 'ssh://user:pass@example.com/repo.git' }))).toThrow(/credentials/);
+    expect(() => validateBuild(build({ url: 'ssh://git@example.com/repo.git' }))).not.toThrow();
     expect(() => validateBuild(build({ ref: 'main; rm -rf /' }))).toThrow(/Branch or tag/);
     expect(() => validateBuild(build({ subdir: '/abs' }))).toThrow(/relative/);
     expect(() => validateBuild(build({ subdir: '../up' }))).toThrow(/relative|\.\./);
@@ -143,6 +149,9 @@ describe('container deploy: the Dockerfile build form', () => {
     expect(() => validateBuild(build({ dockerfileMode: 'paste' }))).toThrow(/Paste a Dockerfile/);
     expect(() => validateBuild(build({ dockerfileMode: 'paste', dockerfile: 'FROM alpine' }))).not.toThrow();
     expect(() => validateBuild(build({ dockerfileMode: 'inside' }))).not.toThrow();
+    expect(() => validateBuild(build({ dockerfileMode: 'inside', dockerfile: 'docker/Dockerfile.prod' }))).not.toThrow();
+    expect(() => validateBuild(build({ dockerfileMode: 'inside', dockerfile: '../Dockerfile' }))).toThrow(/relative/);
+    expect(buildCommand(build({ dockerfileMode: 'inside', dockerfile: 'docker/Dockerfile.prod' }))).toContain("-f '/srv/builds/media-app/docker/Dockerfile.prod'");
   });
 
   it('builds in the subfolder when one is given', () => {
@@ -159,6 +168,7 @@ describe('container deploy: the Dockerfile build form', () => {
     expect(preview).toContain('--build-arg TOKEN=***');
     expect(preview).not.toContain('secret');
     expect(preview).toContain('-f /srv/builds/media-app/Dockerfile.container-manager');
+    expect(buildPreview(build({ dockerfileMode: 'inside', dockerfile: 'docker/Dockerfile.prod' }))).toContain('-f /srv/builds/media-app/docker/Dockerfile.prod');
   });
 
   it('reads build args and refuses a bare key', () => {

@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { resolvedHostProblem } from './network-guard.js';
 
 export interface S3Config {
   endpoint: string; region: string; bucket: string; prefix?: string; accessKeyId: string; secretAccessKey: string;
@@ -47,6 +48,8 @@ export function targetUrl(cfg: S3Config, key = '', query = ''): { url: URL; cano
 export async function s3Request(cfg: S3Config, method: string, key: string, opts: { query?: string; body?: Buffer | Readable; payloadHash?: string; contentType?: string; expect?: number[] } = {}): Promise<Response> {
   const q = opts.query ?? '';
   const { url, canonicalUri, query } = targetUrl(cfg, key, q);
+  const blocked = await resolvedHostProblem(url.hostname, { allowLoopback: false });
+  if (blocked) throw new Error(`S3 endpoint refused: ${blocked}`);
   const now = new Date();
   const amzDate = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const date = amzDate.slice(0, 8);

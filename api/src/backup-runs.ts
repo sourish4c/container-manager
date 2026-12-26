@@ -108,7 +108,8 @@ export function parsePlanInput(db: DB, body: any, existing?: PlanRow): PlanInput
   if (retRes.problem) return { problem: retRes.problem };
   const keyId = body?.keyId === null ? null : String(body?.keyId ?? existing?.key_id ?? '') || null;
   if (keyId && !db.prepare('SELECT 1 FROM backup_keys WHERE id = ?').get(keyId)) return { problem: 'The selected backup key does not exist.' };
-  return { data: { name, targetId, items, options: optRes.options, schedule: schedRes.schedule, retention: retRes.retention, enabled: body?.enabled !== false, keyId } };
+  const enabled = body?.enabled === undefined ? (existing ? !!existing.enabled : true) : body.enabled !== false;
+  return { data: { name, targetId, items, options: optRes.options, schedule: schedRes.schedule, retention: retRes.retention, enabled, keyId } };
 }
 
 function sourceExists(db: DB, s: BackupSource): boolean {

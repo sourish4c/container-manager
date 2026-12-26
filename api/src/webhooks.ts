@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { decrypt, encrypt } from './crypto.js';
+import { resolvedHostProblem, urlHostProblem } from './network-guard.js';
 import type { DB } from './db.js';
 import { slackBody, type SlackMessage } from './slack.js';
 
@@ -86,11 +87,8 @@ export function urlProblem(raw: string): string | null {
   try { u = new URL(raw); } catch { return 'Enter a full URL, including http:// or https://'; }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'Only http:// and https:// URLs are supported';
   if (u.username || u.password) return 'Do not put credentials in the URL; use a header instead';
-  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  // Cloud metadata endpoints must never be reachable through a template.
-  if (host === '169.254.169.254' || host.startsWith('169.254.')) return 'Link-local addresses (169.254.x.x) are not allowed';
-  if (host.startsWith('fe80:') || host === 'fd00:ec2::254') return 'Link-local addresses are not allowed';
-  return null;
+  // Cloud metadata endpoints and link-local addresses must never be reachable through a template.
+  return urlHostProblem(u.hostname, { allowLoopback: true });
 }
 
 export interface ParsedHeaders { headers: Record<string, string>; error?: string }
@@ -326,6 +324,8 @@ export async function sendWebhook(db: DB, row: WebhookRow, e: NotifyEvent): Prom
   } catch { return finish(db, row, { ok: false, error: 'Stored URL could not be decrypted (was CM_ENCRYPTION_KEY changed?)' }); }
   const problem = urlProblem(url);
   if (problem) return finish(db, row, { ok: false, error: problem });
+  const resolved = await resolvedHostProblem(new URL(url).hostname, { allowLoopback: true });
+  if (resolved) return finish(db, row, { ok: false, error: resolved });
   try {
     const body = webhookBody(row, e);
     const r = await fetch(url, {

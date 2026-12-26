@@ -1,5 +1,6 @@
 import { stringify } from 'yaml';
 import { parseRef } from './registry.js';
+import { normalizeHostPath, repoUrlProblem } from './util.js';
 
 export const CONTAINER_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/;
 export const MAX_FIELD_BYTES = 64 * 1024;
@@ -89,9 +90,12 @@ export function parseMounts(text: string): Mount[] {
     if (!line) continue;
     const m = /^([^:]+):([^:]+)(?::(ro|rw))?$/.exec(line);
     if (!m) throw new FormError(`Mount "${line}" must look like /srv/app:/data or /srv/app:/data:ro`);
-    const host = m[1]!.trim(), container = m[2]!.trim();
+    let host = m[1]!.trim(), container = m[2]!.trim();
     if (host.startsWith('/')) {
       if (host.includes('..')) throw new FormError(`Mount "${line}" must not contain ".."`);
+      const normalized = normalizeHostPath(host);
+      if (!normalized) throw new FormError(`Mount "${line}" contains an unsafe host path`);
+      host = normalized;
       if (DENY.test(host)) throw new FormError(`Mounting ${host} is refused: it would expose the host itself`);
     } else if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(host)) {
       throw new FormError(`Host side of "${line}" must be an absolute path or a volume name`);
@@ -174,9 +178,11 @@ export function checkDir(dir: unknown, what: string): string {
   if (!d.startsWith('/')) throw new FormError(`${what} must be an absolute path on the host`);
   if (d.length > 4096) throw new FormError(`${what} is too long`);
   if (d.includes('..')) throw new FormError(`${what} must not contain ".."`);
-  if (DENY.test(d)) throw new FormError(`${what} ${d} is refused: it would expose the host itself`);
   if (!/^\/[A-Za-z0-9._/@+ -]*$/.test(d)) throw new FormError(`${what} contains characters that are not allowed`);
-  return d.replace(/\/+$/, '') || '/';
+  const normalized = normalizeHostPath(d);
+  if (!normalized) throw new FormError(`${what} is not a safe host path`);
+  if (DENY.test(normalized)) throw new FormError(`${what} ${normalized} is refused: it would expose the host itself`);
+  return normalized;
 }
 
 export function validateBuild(f: BuildForm): void {
@@ -185,9 +191,8 @@ export function validateBuild(f: BuildForm): void {
   if (/\s/.test(value(f.tag))) throw new FormError('The image tag must not contain spaces');
   checkDir(f.dir, 'Build directory');
   if (f.source === 'git') {
-    const url = value(f.url).trim();
-    if (!/^(https?:\/\/|ssh:\/\/|git@)/.test(url)) throw new FormError('The repository URL must start with https://, http://, ssh:// or git@');
-    if (/^https?:\/\/[^/]*@/.test(url)) throw new FormError('The repository URL must not contain credentials');
+    const problem = repoUrlProblem(value(f.url));
+    if (problem) throw new FormError(problem);
     if (value(f.ref).trim() && !GIT_REF_RE.test(value(f.ref).trim())) throw new FormError('Branch or tag may only contain letters, digits, dots, dashes and slashes');
     const sub = value(f.subdir).trim();
     if (sub && (sub.startsWith('/') || sub.split('/').includes('..'))) throw new FormError('Subfolder must be a relative path without ".."');
@@ -195,6 +200,9 @@ export function validateBuild(f: BuildForm): void {
   if (f.dockerfileMode === 'paste') {
     if (!value(f.dockerfile).trim()) throw new FormError('Paste a Dockerfile or choose the one in the folder');
     if (tooBig(value(f.dockerfile))) throw new FormError('The Dockerfile is larger than 64 KB');
+  } else {
+    const df = value(f.dockerfile).trim();
+    if (df && (df.startsWith('/') || df.split('/').includes('..') || !/^[A-Za-z0-9._/-]+$/.test(df))) throw new FormError('Dockerfile path must be a relative path without ".."');
   }
   parseBuildArgs(value(f.buildArgs));
 }
@@ -230,18 +238,23 @@ export const pullCommand = (dir: string): string => `git -C ${q(dir)} pull --ff-
 
 export const isRepoCommand = (dir: string): string => `git -C ${q(dir)} rev-parse --is-inside-work-tree >/dev/null 2>&1; echo "__exit=$?"`;
 
+/** Path to the Dockerfile used for this build (pasted, or the configured relative path). */
+export function dockerfilePath(f: BuildForm): string {
+  if (f.dockerfileMode === 'paste') return `${f.dir.replace(/\/+$/, '')}/Dockerfile.container-manager`;
+  const name = value(f.dockerfile).trim() || 'Dockerfile';
+  return `${contextDir(f)}/${name}`;
+}
+
 /** The real build command; build args travel on the command line, so the log uses `buildPreview` instead. */
 export function buildCommand(f: BuildForm): string {
   const args = Object.entries(parseBuildArgs(value(f.buildArgs))).map(([k, v]) => `--build-arg ${q(`${k}=${v}`)}`);
-  const file = f.dockerfileMode === 'paste' ? ` -f ${q(`${f.dir.replace(/\/+$/, '')}/Dockerfile.container-manager`)}` : '';
-  return ['docker build', `-t ${q(value(f.tag).trim())}`, ...args, file.trim(), q(contextDir(f))].filter(Boolean).join(' ');
+  return ['docker build', `-t ${q(value(f.tag).trim())}`, '-f', q(dockerfilePath(f)), ...args, q(contextDir(f))].join(' ');
 }
 
 /** Same command with build arg values masked, for the dialog preview and the job log. */
 export function buildPreview(f: BuildForm): string {
   const args = Object.keys(parseBuildArgs(value(f.buildArgs))).map(k => `--build-arg ${k}=***`);
-  const file = f.dockerfileMode === 'paste' ? ` -f ${f.dir.replace(/\/+$/, '')}/Dockerfile.container-manager` : '';
-  return ['docker build', `-t ${value(f.tag).trim()}`, ...args, file.trim(), contextDir(f)].filter(Boolean).join(' ');
+  return ['docker build', `-t ${value(f.tag).trim()}`, '-f', dockerfilePath(f), ...args, contextDir(f)].join(' ');
 }
 
 /** The run form of a build: the image is the tag just built, so it is never pulled again. */

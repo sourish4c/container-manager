@@ -484,7 +484,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge red">DELETE</span></td>
                     <td className="mono">/api/kube/:hostId/pods/:ns/:pod</td>
-                    <td>Delete one pod (its controller recreates it)</td>
+                    <td>Delete one pod (its controller recreates it; session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -494,7 +494,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span> / <span className="badge blue">POST</span></td>
                     <td className="mono">/api/kube/:hostId/gc</td>
-                    <td>Scan a cluster for junk, or remove picked items as a job</td>
+                    <td>Scan a cluster for junk, or remove picked items as a job (POST removal is session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
@@ -719,7 +719,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge blue">POST / GET</span></td>
                     <td className="mono">/api/hosts/onboard, /api/hosts/onboard/:jobId, /api/onboard/:hostId</td>
-                    <td>Install Docker on a new host as a job, read its log, and the callback the generated script calls (session-only)</td>
+                    <td>Install Docker on a new host as a job, read its log (session-only), and the callback the generated script calls</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>

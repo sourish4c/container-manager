@@ -1,6 +1,7 @@
 /** Pure backup planning helpers: naming, schedule maths, retention, mount safety and database detection. */
 import crypto from 'node:crypto';
 import { config } from './config.js';
+import { normalizeHostPath } from './util.js';
 
 export type BackupSourceKind = 'stack' | 'container' | 'volume';
 export interface BackupSource { kind: BackupSourceKind; hostId: string; name: string }
@@ -43,7 +44,8 @@ export const USER_RE = /^[a-zA-Z_][a-zA-Z0-9_.-]{0,31}$/;
 /** Target path must be an absolute POSIX path or `~/...`; no control characters or shell-hostile newlines. */
 export function validRemotePath(p: string): boolean {
   if (typeof p !== 'string' || !p || p.length > 400 || /[\r\n\0\t]/.test(p)) return false;
-  return p.startsWith('/') || p.startsWith('~/');
+  if (p.startsWith('~/')) return p.length === 2 || normalizeHostPath(`/${p.slice(2)}`) !== null;
+  return p.startsWith('/') && normalizeHostPath(p) !== null;
 }
 
 /** A relative sub-path inside a share/path: no traversal, no leading slash, segments of safe characters. */
@@ -71,16 +73,16 @@ export const OBJECT_KEY_RE = /^[A-Za-z0-9_-]{1,60}\/snap-(stack|container|volume
 const PROTECTED_PATHS = ['/', '/proc', '/sys', '/dev', '/boot', '/root', '/etc', '/var/run/docker.sock', '/run/docker.sock', '/var/lib/docker'];
 export function isProtectedPath(p: string, allowRoot = config.backupAllowRoot): boolean {
   if (!p || !p.startsWith('/')) return false;
-  const norm = p.replace(/\/+$/, '') || '/';
+  const norm = normalizeHostPath(p);
+  if (!norm) return true;
   if (norm === '/') return true;
   return PROTECTED_PATHS.some(x => x !== '/' && !(allowRoot && x === '/root') && (norm === x || norm.startsWith(`${x}/`)));
 }
 
 export function isWithin(child: string, parent: string): boolean {
-  if (!child || !parent) return false;
-  const p = parent.replace(/\/+$/, '') || '/';
-  const c = child.replace(/\/+$/, '') || '/';
-  if (p === '/') return false; // never treat the whole filesystem as a stack folder
+  const c = normalizeHostPath(child);
+  const p = normalizeHostPath(parent);
+  if (!c || !p || p === '/') return false; // never treat the whole filesystem as a stack folder
   return c === p || c.startsWith(`${p}/`);
 }
 

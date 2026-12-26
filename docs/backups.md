@@ -166,7 +166,8 @@ job:
   are restored to their recorded host paths on normal snapshots; imported snapshots stay inside the restored stack
   folder and skip other bind mounts with a warning. Before a restored stack starts, its Compose file is validated and
   refused if it asks for privileged mode, host namespaces, added capabilities, host devices, system or Docker-socket
-  mounts, or an image build during an imported restore.
+  mounts, or an image build during an imported restore. Replace stages the new stack folder and volumes first, clears
+  the old contents, and restores the previous stack folder if a later step fails.
 - **Volume**: creates the named volume (or requires Replace if it exists) and extracts its archive.
 - **Container** snapshots do not carry a Compose file and are not restored automatically; download the archive and
   follow `RESTORE.md`.

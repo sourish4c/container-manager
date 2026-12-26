@@ -1,23 +1,13 @@
 /** Validation helpers for untrusted snapshot manifests and restored Compose files. */
 import { isProtectedPath, isWithin } from './backup-plan.js';
+import { normalizeHostPath } from './util.js';
+export { normalizeHostPath };
 
 const CONTROL_RE = /[\r\n\0\t]/;
 const SOURCE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/;
 const VOLUME_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
 const SERVICE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/;
 const FILE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/;
-
-/** Collapse // and /./ and reject traversal segments or control characters. */
-export function normalizeHostPath(raw: unknown): string | null {
-  if (typeof raw !== 'string' || !raw || raw.length > 400 || CONTROL_RE.test(raw) || !raw.startsWith('/')) return null;
-  const out: string[] = [];
-  for (const part of raw.split('/')) {
-    if (!part || part === '.') continue;
-    if (part === '..') return null;
-    out.push(part);
-  }
-  return `/${out.join('/')}`;
-}
 
 function safeArchiveFile(raw: unknown, prefix: string): boolean {
   if (typeof raw !== 'string' || !raw || raw.length > 200 || CONTROL_RE.test(raw) || raw.includes('\\')) return false;

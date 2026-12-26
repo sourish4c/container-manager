@@ -41,6 +41,25 @@ async function exists(s: SshSession, p: string): Promise<boolean> {
   return r.stdout.trim() === 'yes';
 }
 
+async function volumeExists(s: SshSession, name: string): Promise<boolean> {
+  const r = await s.exec(`docker volume inspect ${sq(name)} >/dev/null 2>&1 && echo yes || true`, 15000);
+  return r.stdout.trim() === 'yes';
+}
+
+/** Refuse every replace conflict before stopping a stack or writing any restored data. */
+async function preflightRestoreTargets(s: SshSession, manifest: SnapshotManifest, replace: boolean | undefined, imported: boolean, stackDir: string): Promise<void> {
+  for (const v of manifest.volumes ?? []) {
+    if (!v.file) continue;
+    if (v.type === 'volume') {
+      if (await volumeExists(s, v.name) && !replace) throw new Error(`Volume ${v.name} already exists. Enable Replace to write into it.`);
+    } else {
+      const target = normalizeHostPath(v.source || v.name);
+      if (!target || isProtectedPath(target) || (imported && !isWithin(target, stackDir))) continue;
+      if (await exists(s, target) && !replace) throw new Error(`Bind mount ${target} already exists. Enable Replace to overwrite it.`);
+    }
+  }
+}
+
 /** Downloads a snapshot and removes target encryption so restore can use plain tar contents. */
 async function fetchPlain(db: DB, pool: SshPool, row: any, dir: string): Promise<string> {
   const target = getTargetRow(db, row.target_id);
@@ -119,73 +138,135 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
     try { project = parse(cfg.stdout); } catch { throw new Error('The restored Compose file did not produce readable configuration.'); }
     const risk = composeRestoreRisk(project, { imported, allowedRoot: probeDir, finalRoot: restoreDir });
     if (risk) throw new Error(`Restored stack refused: ${risk}`);
+    await preflightRestoreTargets(s, manifest, replace, imported, restoreDir);
 
-    if (dirExists && replace) {
-      p.step('Stopping the stack being replaced');
-      await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} down --remove-orphans 2>&1`, 300000).catch(() => null);
+    let stackBackup: string | null = null;
+    let stackCreated = false;
+    let stoppedOld = false;
+    try {
+      if (dirExists && replace) {
+        p.step('Stopping the stack being replaced');
+        await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} down --remove-orphans 2>&1`, 300000).catch(() => null);
+        stoppedOld = true;
+        stackBackup = `${restoreDir}.cm-old-${crypto.randomBytes(4).toString('hex')}`;
+        const mvOld = await s.exec(`mv -- ${sq(restoreDir)} ${sq(stackBackup)}`, 60000);
+        if (mvOld.code !== 0) throw new Error(`Could not preserve the existing stack folder: ${(mvOld.stderr || 'failed').slice(0, 160)}`);
+      }
+      p.step('Restoring the stack folder');
+      const mkdir = await s.exec(`mkdir -p ${sq(restoreDir)}`, 20000);
+      if (mkdir.code !== 0) throw new Error(`Could not create ${restoreDir} on ${host.name}.`);
+      stackCreated = !dirExists;
+      const untar = await s.exec(`tar -xf ${sq(folderFile)} -C ${sq(restoreDir)}`, 600000);
+      if (untar.code !== 0) throw new Error(`Could not restore the stack folder: ${(untar.stderr || 'failed').slice(0, 200)}`);
+
+      p.step('Restoring volumes and bind mounts');
+      for (const v of manifest.volumes ?? []) {
+        if (!v.file) continue;
+        if (v.type === 'volume') await restoreVolume(s, v, workDir, replace);
+        else await restoreBind(s, v, workDir, replace, warnings, p, imported, restoreDir);
+      }
+
+      p.step('Starting the restored stack');
+      const up = await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} up -d 2>&1`, 900000);
+      if (up.code !== 0) throw new Error(`Could not start the restored stack: ${(up.stdout || up.stderr || 'failed').slice(-300)}`);
+
+      // Database dumps need the containers to be up. The service name is in the manifest.
+      for (const d of manifest.databases ?? []) {
+        if (!d.file) continue;
+        p.step(`Restoring database ${d.service}`);
+        const found = await waitService(s, compose, stackName, d.service);
+        if (!found) { warnings.push(`Database container for ${d.service} did not start; restore its dump from ${d.file} manually.`); continue; }
+        if (!d.file.startsWith('db/') || d.file.split('/').length !== 2 || d.file.includes('..')) { warnings.push(`Database dump ${d.file} has an unsafe path.`); continue; }
+        const file = `${workDir}/${d.file}`;
+        if (!(await exists(s, file))) { warnings.push(`Database dump ${d.file} is missing from the archive.`); continue; }
+        let cmd: string;
+        if (d.engine === 'postgres') cmd = `docker exec -i ${sq(found)} sh -c ${sq('PGPASSWORD="${POSTGRES_PASSWORD:-}" psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}"')} < ${sq(file)} 2>&1`;
+        else if (d.engine === 'mysql' || d.engine === 'mariadb') cmd = `docker exec -i ${sq(found)} sh -c ${sq('if [ -n "$MARIADB_ROOT_PASSWORD" ]; then export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; elif [ -n "$MYSQL_ROOT_PASSWORD" ]; then export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; fi; mysql -uroot')} < ${sq(file)} 2>&1`;
+        else if (d.engine === 'redis') {
+          const vol = (manifest.volumes ?? []).find(v => v.type === 'volume' && (v.usedBy ?? []).includes(d.service));
+          if (!vol) { warnings.push(`Redis dump ${d.file} could not be placed automatically: no volume recorded for ${d.service}.`); continue; }
+          const cp = await s.exec(`docker run --rm -v ${sq(vol.name)}:/dest -v ${sq(file)}:/src.rdb:ro alpine cp /src.rdb /dest/dump.rdb`, 120000);
+          if (cp.code !== 0) { warnings.push(`Could not copy the Redis dump into ${vol.name}.`); continue; }
+          await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} restart ${sq(d.service)} 2>&1`, 300000).catch(() => null);
+          continue;
+        } else { warnings.push(`Unsupported database engine ${d.engine}; restore ${d.file} manually.`); continue; }
+        const res = await s.exec(cmd, 900000);
+        if (res.code !== 0) warnings.push(`Database restore for ${d.service} failed: ${(res.stdout || res.stderr || '').trim().slice(-180)}`);
+      }
+
+      if (stackBackup) await s.exec(`rm -rf -- ${sq(stackBackup)}`, 120000).catch(() => undefined);
+      stackBackup = null;
+      p.step('Refreshing host state');
+      await poller.pollHost(host.id).catch(() => undefined);
+      monitor.logEvent(host.id, 'action', stackName, `stack ${stackName} restored from snapshot by ${actor} (UI)`, { actor, category: 'backup' });
+      return { message: `Stack ${stackName} restored to ${restoreDir} on ${host.name}${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`, warnings };
+    } catch (err) {
+      if (stackBackup) {
+        await s.exec(`rm -rf -- ${sq(restoreDir)}`, 120000).catch(() => undefined);
+        const restored = await s.exec(`mv -- ${sq(stackBackup)} ${sq(restoreDir)}`, 60000).catch(() => null);
+        if (restored?.code === 0 && stoppedOld) await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} up -d 2>&1`, 300000).catch(() => undefined);
+        stackBackup = null;
+      } else if (stackCreated) {
+        await s.exec(`rm -rf -- ${sq(restoreDir)}`, 120000).catch(() => undefined);
+      }
+      throw err;
     }
-    p.step('Restoring the stack folder');
-    const mkdir = await s.exec(`mkdir -p ${sq(restoreDir)}`, 20000);
-    if (mkdir.code !== 0) throw new Error(`Could not create ${restoreDir} on ${host.name}.`);
-    const untar = await s.exec(`tar -xf ${sq(folderFile)} -C ${sq(restoreDir)}`, 600000);
-    if (untar.code !== 0) throw new Error(`Could not restore the stack folder: ${(untar.stderr || 'failed').slice(0, 200)}`);
-
-    p.step('Restoring volumes and bind mounts');
-    for (const v of manifest.volumes ?? []) {
-      if (!v.file) continue;
-      if (v.type === 'volume') await restoreVolume(s, v, workDir, replace);
-      else await restoreBind(s, v, workDir, replace, warnings, p, imported, restoreDir);
-    }
-
-    p.step('Starting the restored stack');
-    const up = await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} up -d 2>&1`, 900000);
-    if (up.code !== 0) throw new Error(`Could not start the restored stack: ${(up.stdout || up.stderr || 'failed').slice(-300)}`);
-
-    // Database dumps need the containers to be up. The service name is in the manifest.
-    for (const d of manifest.databases ?? []) {
-      if (!d.file) continue;
-      p.step(`Restoring database ${d.service}`);
-      const found = await waitService(s, compose, stackName, d.service);
-      if (!found) { warnings.push(`Database container for ${d.service} did not start; restore its dump from ${d.file} manually.`); continue; }
-      if (!d.file.startsWith('db/') || d.file.split('/').length !== 2 || d.file.includes('..')) { warnings.push(`Database dump ${d.file} has an unsafe path.`); continue; }
-      const file = `${workDir}/${d.file}`;
-      if (!(await exists(s, file))) { warnings.push(`Database dump ${d.file} is missing from the archive.`); continue; }
-      let cmd: string;
-      if (d.engine === 'postgres') cmd = `docker exec -i ${sq(found)} sh -c ${sq('PGPASSWORD="${POSTGRES_PASSWORD:-}" psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}"')} < ${sq(file)} 2>&1`;
-      else if (d.engine === 'mysql' || d.engine === 'mariadb') cmd = `docker exec -i ${sq(found)} sh -c ${sq('if [ -n "$MARIADB_ROOT_PASSWORD" ]; then export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; elif [ -n "$MYSQL_ROOT_PASSWORD" ]; then export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; fi; mysql -uroot')} < ${sq(file)} 2>&1`;
-      else if (d.engine === 'redis') {
-        const vol = (manifest.volumes ?? []).find(v => v.type === 'volume' && (v.usedBy ?? []).includes(d.service));
-        if (!vol) { warnings.push(`Redis dump ${d.file} could not be placed automatically: no volume recorded for ${d.service}.`); continue; }
-        const cp = await s.exec(`docker run --rm -v ${sq(vol.name)}:/dest -v ${sq(file)}:/src.rdb:ro alpine cp /src.rdb /dest/dump.rdb`, 120000);
-        if (cp.code !== 0) { warnings.push(`Could not copy the Redis dump into ${vol.name}.`); continue; }
-        await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} restart ${sq(d.service)} 2>&1`, 300000).catch(() => null);
-        continue;
-      } else { warnings.push(`Unsupported database engine ${d.engine}; restore ${d.file} manually.`); continue; }
-      const res = await s.exec(cmd, 900000);
-      if (res.code !== 0) warnings.push(`Database restore for ${d.service} failed: ${(res.stdout || res.stderr || '').trim().slice(-180)}`);
-    }
-
-    p.step('Refreshing host state');
-    await poller.pollHost(host.id).catch(() => undefined);
-    monitor.logEvent(host.id, 'action', stackName, `stack ${stackName} restored from snapshot by ${actor} (UI)`, { actor, category: 'backup' });
-    return { message: `Stack ${stackName} restored to ${restoreDir} on ${host.name}${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`, warnings };
   } finally {
     await s.exec(`rm -rf -- ${sq(workDir)}`, 30000).catch(() => undefined);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
+async function clearVolume(s: SshSession, name: string): Promise<void> {
+  const r = await s.exec(`docker run --rm -v ${sq(name)}:/dest alpine sh -c 'find /dest -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +'`, 900000);
+  if (r.code !== 0) throw new Error(`Could not clear volume ${name}: ${(r.stderr || r.stdout || 'failed').slice(-180)}`);
+}
+
+async function copyVolume(s: SshSession, from: string, to: string): Promise<void> {
+  const r = await s.exec(`docker run --rm -v ${sq(from)}:/from:ro -v ${sq(to)}:/to alpine sh -c 'tar -cf - -C /from . | tar -xf - -C /to'`, 900000);
+  if (r.code !== 0) throw new Error(`Could not copy volume ${from} to ${to}: ${(r.stderr || r.stdout || 'failed').slice(-180)}`);
+}
+
 async function restoreVolume(s: SshSession, v: NonNullable<SnapshotManifest['volumes']>[number], workDir: string, replace: boolean | undefined): Promise<void> {
   if (!v.file || !v.file.startsWith('volumes/') || v.file.split('/').length !== 2 || v.file.includes('..')) throw new Error('The volume archive path is invalid.');
-  const existsVol = await s.exec(`docker volume inspect ${sq(v.name)} >/dev/null 2>&1 && echo yes || true`, 15000);
-  const present = existsVol.stdout.trim() === 'yes';
+  const present = await volumeExists(s, v.name);
   if (present && !replace) throw new Error(`Volume ${v.name} already exists. Enable Replace to write into it.`);
-  if (!present) {
-    const create = await s.exec(`docker volume create ${sq(v.name)}`, 60000);
-    if (create.code !== 0) throw new Error(`Could not create volume ${v.name}: ${(create.stderr || 'failed').slice(0, 160)}`);
+  const suffix = crypto.randomBytes(6).toString('hex');
+  const newVol = `cm-restore-new-${suffix}`;
+  const oldVol = `cm-restore-old-${suffix}`;
+  let createdNew = false;
+  let createdOld = false;
+  try {
+    const createNew = await s.exec(`docker volume create ${sq(newVol)}`, 60000);
+    if (createNew.code !== 0) throw new Error(`Could not create staging volume for ${v.name}: ${(createNew.stderr || 'failed').slice(0, 160)}`);
+    createdNew = true;
+    const extracted = await s.exec(`docker run --rm -v ${sq(newVol)}:/dest -v ${sq(`${workDir}/${v.file}`)}:/src.tar:ro alpine tar -xf /src.tar -C /dest`, 900000);
+    if (extracted.code !== 0) throw new Error(`Could not restore volume ${v.name}: ${(extracted.stderr || extracted.stdout || 'failed').slice(-220)}`);
+    if (present) {
+      const createOld = await s.exec(`docker volume create ${sq(oldVol)}`, 60000);
+      if (createOld.code !== 0) throw new Error(`Could not stage the old volume for ${v.name}: ${(createOld.stderr || 'failed').slice(0, 160)}`);
+      createdOld = true;
+      await copyVolume(s, v.name, oldVol);
+      await clearVolume(s, v.name);
+      try { await copyVolume(s, newVol, v.name); }
+      catch (err) {
+        await clearVolume(s, v.name).catch(() => undefined);
+        await copyVolume(s, oldVol, v.name).catch(() => undefined);
+        throw err;
+      }
+    } else {
+      const create = await s.exec(`docker volume create ${sq(v.name)}`, 60000);
+      if (create.code !== 0) throw new Error(`Could not create volume ${v.name}: ${(create.stderr || 'failed').slice(0, 160)}`);
+      try { await copyVolume(s, newVol, v.name); }
+      catch (err) {
+        await s.exec(`docker volume rm ${sq(v.name)}`, 60000).catch(() => undefined);
+        throw err;
+      }
+    }
+  } finally {
+    if (createdNew) await s.exec(`docker volume rm ${sq(newVol)}`, 60000).catch(() => undefined);
+    if (createdOld) await s.exec(`docker volume rm ${sq(oldVol)}`, 60000).catch(() => undefined);
   }
-  const res = await s.exec(`docker run --rm -v ${sq(v.name)}:/dest -v ${sq(`${workDir}/${v.file}`)}:/src.tar:ro alpine tar -xf /src.tar -C /dest`, 900000);
-  if (res.code !== 0) throw new Error(`Could not restore volume ${v.name}: ${(res.stderr || res.stdout || 'failed').slice(-220)}`);
 }
 
 async function restoreBind(s: SshSession, v: NonNullable<SnapshotManifest['volumes']>[number], workDir: string, replace: boolean | undefined, warnings: string[], p: Progress, imported: boolean, stackDir: string): Promise<void> {
@@ -195,18 +276,47 @@ async function restoreBind(s: SshSession, v: NonNullable<SnapshotManifest['volum
   if (!v.file || !v.file.startsWith('binds/') || v.file.split('/').length !== 2 || v.file.includes('..')) throw new Error('The bind archive path is invalid.');
   const present = await exists(s, target);
   if (present && !replace) throw new Error(`Bind mount ${target} already exists. Enable Replace to overwrite it.`);
-  const listing = await s.exec(`tar -tf ${sq(`${workDir}/${v.file}`)} 2>/dev/null | head -1`, 30000);
-  const single = listing.stdout.trim() !== '' && listing.stdout.trim() !== './' && !listing.stdout.trim().startsWith('./');
+  const archive = `${workDir}/${v.file}`;
+  const listing = await s.exec(`tar -tf ${sq(archive)} 2>/dev/null | head -1`, 30000);
+  const entry = listing.stdout.trim();
+  const single = entry !== '' && entry !== './' && !entry.startsWith('./');
   p.step(`Restoring bind mount ${target}`);
-  if (single) {
-    const parent = path.posix.dirname(target);
-    await s.exec(`mkdir -p ${sq(parent)}`, 20000);
-    const res = await s.exec(`tar -xf ${sq(`${workDir}/${v.file}`)} -C ${sq(parent)}`, 900000);
-    if (res.code !== 0) throw new Error(`Could not restore bind mount ${target}: ${(res.stderr || 'failed').slice(0, 160)}`);
-  } else {
-    await s.exec(`mkdir -p ${sq(target)}`, 20000);
-    const res = await s.exec(`tar -xf ${sq(`${workDir}/${v.file}`)} -C ${sq(target)}`, 900000);
-    if (res.code !== 0) throw new Error(`Could not restore bind mount ${target}: ${(res.stderr || 'failed').slice(0, 160)}`);
+  const suffix = crypto.randomBytes(4).toString('hex');
+  const backup = `${target}.cm-old-${suffix}`;
+  const stage = `${workDir}/bind-stage-${suffix}`;
+  let movedOld = false;
+  try {
+    if (present) {
+      const moved = await s.exec(`mv -- ${sq(target)} ${sq(backup)}`, 60000);
+      if (moved.code !== 0) throw new Error(`Could not preserve bind mount ${target}: ${(moved.stderr || 'failed').slice(0, 160)}`);
+      movedOld = true;
+    }
+    if (single) {
+      const cleanEntry = entry.replace(/^\.\//, '');
+      if (!cleanEntry || cleanEntry.startsWith('/') || cleanEntry.split('/').includes('..')) throw new Error('The bind archive contains an unsafe entry.');
+      const mk = await s.exec(`mkdir -p ${sq(stage)} ${sq(path.posix.dirname(target))}`, 20000);
+      if (mk.code !== 0) throw new Error(`Could not create the staging folder for ${target}.`);
+      const extract = await s.exec(`tar -xf ${sq(archive)} -C ${sq(stage)}`, 900000);
+      if (extract.code !== 0) throw new Error(`Could not restore bind mount ${target}: ${(extract.stderr || 'failed').slice(0, 160)}`);
+      const move = await s.exec(`mv -- ${sq(`${stage}/${cleanEntry}`)} ${sq(target)}`, 60000);
+      if (move.code !== 0) throw new Error(`Could not place bind mount ${target}: ${(move.stderr || 'failed').slice(0, 160)}`);
+    } else {
+      const mk = await s.exec(`mkdir -p ${sq(target)}`, 20000);
+      if (mk.code !== 0) throw new Error(`Could not create bind mount ${target}: ${(mk.stderr || 'failed').slice(0, 160)}`);
+      const extract = await s.exec(`tar -xf ${sq(archive)} -C ${sq(target)}`, 900000);
+      if (extract.code !== 0) throw new Error(`Could not restore bind mount ${target}: ${(extract.stderr || 'failed').slice(0, 160)}`);
+    }
+    if (movedOld) { await s.exec(`rm -rf -- ${sq(backup)}`, 60000).catch(() => undefined); movedOld = false; }
+  } catch (err) {
+    if (movedOld) {
+      await s.exec(`rm -rf -- ${sq(target)}`, 60000).catch(() => undefined);
+      await s.exec(`mv -- ${sq(backup)} ${sq(target)}`, 60000).catch(() => undefined);
+    } else if (!present) {
+      await s.exec(`rm -rf -- ${sq(target)}`, 60000).catch(() => undefined);
+    }
+    throw err;
+  } finally {
+    await s.exec(`rm -rf -- ${sq(stage)}`, 30000).catch(() => undefined);
   }
 }
 

@@ -126,6 +126,9 @@ describe('stack deploy: fetching a compose file', () => {
     expect(checkFetchUrl('file:///etc/passwd')).toMatch(/http/);
     expect(checkFetchUrl('https://user:pw@example.com/a.yml')).toMatch(/credentials/);
     expect(checkFetchUrl('http://169.254.169.254/latest/meta-data')).toMatch(/Link-local/);
+    expect(checkFetchUrl('http://[::ffff:169.254.169.254]/x')).toMatch(/Link-local/);
+    expect(checkFetchUrl('http://127.0.0.1/compose.yml')).toMatch(/Loopback/);
+    expect(checkFetchUrl('http://[::1]/compose.yml')).toMatch(/Loopback/);
     expect(checkFetchUrl('not a url')).toMatch(/valid/);
   });
 
@@ -148,6 +151,8 @@ describe('stack deploy: fetching a compose file', () => {
 
   it('refuses a binary answer, an error status and too many redirects', async () => {
     await expect(fetchCompose('https://example.com/a.yml', (async () => new Response('a\0b')) as typeof fetch)).rejects.toThrow(/text/);
+    await expect(fetchCompose('https://example.com/a.yml', (async () => new Response('services: {}\n')) as typeof fetch, async () => [{ address: '169.254.169.254', family: 4 }])).rejects.toThrow(/Link-local/);
+    await expect(fetchCompose('https://example.com/a.yml', (async () => new Response('x'.repeat(300 * 1024))) as typeof fetch)).rejects.toThrow(/larger/);
     await expect(fetchCompose('https://example.com/a.yml', (async () => new Response('nope', { status: 404 })) as typeof fetch)).rejects.toThrow(/404/);
     const loop = (async () => new Response(null, { status: 302, headers: { location: 'https://example.com/a.yml' } })) as typeof fetch;
     await expect(fetchCompose('https://example.com/a.yml', loop)).rejects.toThrow(/redirects/);

@@ -29,12 +29,13 @@ For headless automation, CI/CD, curl scripts, or webhooks, create personal acces
 - Format: `cmt_` followed by 43 random characters (32 random bytes, base64url). The Settings table shows only the first 8 after `cmt_`.
 - Scopes:
   - `read`: Allows GET and HEAD requests across the API.
-  - `write`: Everything except the session-only list below, for example container and stack actions and updates, volume backups, notes, mutes and workload actions.
+  - `write`: Everything except the session-only list below, for example container and stack actions and updates, volume backups, notes, mutes and workload restart/scale/update actions.
 - Sensitive administration routes are strictly **session-only** (require full UI login) and reject all API tokens:
   - Creating, listing, or revoking tokens (`/api/tokens`)
   - Downloading database backups (`/api/backup`, `/api/backups`) and restoring (`/api/restore`), and downloading or deleting volume archives
   - Container Web Terminal (`/api/containers/:id/terminal`) and the host shell (`/api/hosts/:id/terminal`)
-  - Adding, editing, testing, onboarding, or removing hosts and clusters
+  - Adding, editing, testing, onboarding, or removing hosts and clusters, including onboarding job logs (`GET /api/hosts/onboard/:jobId`)
+  - Kubernetes clean-up (`POST /api/kube/:hostId/gc`) and pod deletion (`DELETE /api/kube/:hostId/pods/:ns/:pod`)
   - Editing stack Compose files (`/api/stacks/:host/:name/compose`)
   - Updating registry credentials (`/api/registries`), alert or Slack settings (`PUT /api/settings`), the Slack test message (`POST /api/settings/slack-test`) and the daily update digest (`POST /api/updates/digest`)
   - Changing the admin password (`/api/auth/password`) and signing out other sessions (`/api/auth/sessions`)

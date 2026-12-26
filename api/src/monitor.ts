@@ -6,7 +6,7 @@ import { DeliveryQueue } from './delivery-queue.js';
 import { config } from './config.js';
 import { computeKubeDesired, type KubeRows } from './kube.js';
 import { isMuted, listMutes } from './mutes.js';
-import { redactLog } from './util.js';
+import { redactLog, viaOf } from './util.js';
 import type { DockerEvent } from './docker.js';
 import type { Category } from './audit.js';
 
@@ -312,11 +312,14 @@ export class Monitor {
     return { delivered: channels.length > 0, channels };
   }
 
-  resolveManually(id: number): boolean {
-    const row = this.db.prepare("SELECT key FROM incidents WHERE id = ? AND state = 'open'").get(id) as { key: string } | undefined;
+  resolveManually(id: number, actor = 'admin'): boolean {
+    const row = this.db.prepare("SELECT key, host_id, target, type FROM incidents WHERE id = ? AND state = 'open'").get(id) as { key: string; host_id: string | null; target: string | null; type: string | null } | undefined;
     if (row) this.silenced.add(row.key);
-    const r = this.db.prepare("UPDATE incidents SET state = 'resolved', resolved_at = ?, resolved_by = 'manual' WHERE id = ? AND state = 'open'").run(Date.now(), id);
-    if (r.changes) bus.changed('incidents');
+    const r = this.db.prepare("UPDATE incidents SET state = 'resolved', resolved_at = ?, resolved_by = ? WHERE id = ? AND state = 'open'").run(Date.now(), actor, id);
+    if (r.changes) {
+      if (row) this.logEvent(row.host_id ?? null, 'action', row.target ?? '', `incident${row.type ? ` (${row.type})` : ''} resolved manually by ${actor} (${viaOf(actor)})`, { actor, category: 'edit' });
+      bus.changed('incidents');
+    }
     return r.changes > 0;
   }
 }

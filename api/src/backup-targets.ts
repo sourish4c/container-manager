@@ -12,6 +12,7 @@ import { loadSharedKey, type HostRow, type SshPool } from './ssh.js';
 import { config } from './config.js';
 import { sq } from './util.js';
 import { HOST_RE, SMB_SHARE_RE, SMB_USER_RE, TARGET_NAME_RE, USER_RE, cleanSubpath, isProtectedPath, safeSlug, validRemotePath } from './backup-plan.js';
+import { urlHostProblem } from './network-guard.js';
 import { s3Delete, s3GetFile, s3PutFile, s3Test, type S3Config } from './backup-s3.js';
 import { encryptFile } from './backup-crypto.js';
 import { keyMaterialById } from './backup-keys.js';
@@ -133,7 +134,8 @@ export function parseTargetInput(db: DB, body: any, existing?: TargetRow): Targe
     let url: URL;
     try { url = new URL(endpoint); } catch { return { problem: 'Endpoint must be an http(s) URL.' }; }
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return { problem: 'S3 endpoint must use http or https.' };
-    if (/^(169\.254\.|127\.|0\.)/.test(url.hostname) || url.hostname === 'localhost') return { problem: 'S3 endpoint cannot be a link-local/loopback address.' };
+    if (url.username || url.password) return { problem: 'S3 endpoint must not contain credentials.' };
+    if (urlHostProblem(url.hostname, { allowLoopback: false })) return { problem: 'S3 endpoint cannot be a link-local/loopback or metadata address.' };
     const region = String(body?.region ?? oldCfg.region ?? 'us-east-1').trim();
     if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(region)) return { problem: 'Invalid S3 region.' };
     const bucket = String(body?.bucket ?? oldCfg.bucket ?? '').trim();
