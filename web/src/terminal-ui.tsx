@@ -110,6 +110,7 @@ export function ContainerTerminal({ containerId, containerName }: { containerId:
           <span className="sub">Shell:</span>
           <select
             className="input sm"
+            aria-label="Shell"
             style={{ width: 110 }}
             value={shell}
             onChange={e => setShell(e.target.value as any)}

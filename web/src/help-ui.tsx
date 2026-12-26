@@ -1,14 +1,17 @@
 import { useState } from 'react';
-import { copyText, Icon } from './ui';
+import { copyText, Icon, useToast } from './ui';
 
 export function HelpApiPage() {
   const [activeTab, setActiveTab] = useState<'docs' | 'api' | 'cli'>('docs');
   const [copied, setCopied] = useState<string | null>(null);
+  const toast = useToast();
 
   const copy = (text: string, id: string) => {
-    void copyText(text);
-    setCopied(id);
-    setTimeout(() => setCopied(null), 2000);
+    void copyText(text).then(ok => {
+      if (!ok) { toast('Copy failed, select the text manually'); return; }
+      setCopied(id);
+      setTimeout(() => setCopied(null), 2000);
+    });
   };
 
   const curlTokenExample = [
@@ -72,21 +75,30 @@ export function HelpApiPage() {
         </div>
       </div>
 
-      <div className="tabs">
+      <div className="tabs" role="tablist" aria-label="Help sections">
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'docs'}
           className={`tab ${activeTab === 'docs' ? 'active' : ''}`}
           onClick={() => setActiveTab('docs')}
         >
           User Guide & Architecture
         </button>
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'api'}
           className={`tab ${activeTab === 'api' ? 'active' : ''}`}
           onClick={() => setActiveTab('api')}
         >
           REST API Reference
         </button>
         <button
-          className={`tab ${activeTab === 'cli' ? 'cli' === activeTab ? 'active' : '' : ''}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'cli'}
+          className={`tab ${activeTab === 'cli' ? 'active' : ''}`}
           onClick={() => setActiveTab('cli')}
         >
           CLI & Automation
@@ -155,7 +167,7 @@ export function HelpApiPage() {
 
                 <div>
                   <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Icon n="terminal" s={15} /> Web Terminal
+                    <Icon n="cli" s={15} /> Web Terminal
                   </b>
                   <p className="sub" style={{ margin: '4px 0 0' }}>
                     Interactive in-browser terminal attached to running containers via WebSocket and SSH pseudo-terminal (<code>/bin/sh</code> or <code>/bin/bash</code>).
@@ -164,10 +176,46 @@ export function HelpApiPage() {
 
                 <div>
                   <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Icon n="archive" s={15} /> Volume Backups
+                    <Icon n="download" s={15} /> Volume Backups
                   </b>
                   <p className="sub" style={{ margin: '4px 0 0' }}>
-                    Inspect mounted volumes and bind mounts. Create compressed tarball snapshots (optionally pausing the container) in the host's backup directory, then download or delete them.
+                    Inspect mounted volumes and bind mounts. Create compressed tarball snapshots (optionally pausing the container) in the host's backup directory, then download or delete them. The Backup centre handles scheduled, portable snapshots and restores.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="store" s={15} /> App Catalog
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Install one of 15 curated stacks or single containers with generated secrets and a port-conflict check. Add your own templates, including Dockerfile builds, and duplicate or remove built-in ones.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="archive" s={15} /> Backup Centre &amp; Restore
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Portable snapshots of stacks, containers and volumes with database dumps, plans and cron schedules, retention, encryption keys, local/SFTP/SMB/S3 targets, checksum verification, chunked import and automatic stack/volume restore.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="bell" s={15} /> Webhooks &amp; Notification Channels
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Besides Slack, up to two webhooks receive alerts in Slack, Discord, ntfy, Gotify or a custom JSON template. URLs and headers are encrypted, failures cool down automatically, and a daily digest is available.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="kube" s={15} /> Kubernetes Updates &amp; Cleanup
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Workload Update restarts or pins the new digest and waits for the rollout to finish. Restart, Scale and Delete pod are guarded, and cluster Clean up scans for failed pods, finished jobs, old ReplicaSets and unused node images.
                   </p>
                 </div>
 
@@ -200,7 +248,7 @@ export function HelpApiPage() {
 
                 <div>
                   <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Icon n="file-text" s={15} /> Operational Notes & Runbooks
+                    <Icon n="file" s={15} /> Operational Notes & Runbooks
                   </b>
                   <p className="sub" style={{ margin: '4px 0 0' }}>
                     Store procedures, passwords and instructions globally, or on a host, a compose stack, a Kubernetes workload or a standalone container, with tags and pin-to-top. Notes follow the stack or workload, so recreating a container or rolling out pods keeps them; one whose target has gone is marked "target gone" and kept until you delete it.
@@ -221,7 +269,7 @@ export function HelpApiPage() {
                     <Icon n="bell" s={15} /> Alerts & Maintenance Mutes
                   </b>
                   <p className="sub" style={{ margin: '4px 0 0' }}>
-                    Automated Slack notifications for crashes, restart loops, degraded stacks, and full disks. Set timed mutes (30m to 7d) during maintenance.
+                    Automated Slack and webhook notifications for crashes, restart loops, degraded stacks, and full disks. Set timed mutes (30m to 7d) during maintenance.
                   </p>
                 </div>
 
@@ -242,6 +290,39 @@ export function HelpApiPage() {
                     Fleet-wide view of published and configured host ports per Docker host, with automated conflict detection and free port suggestions.
                   </p>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Feature details for newer capabilities */}
+          <div className="card">
+            <div className="card-h">
+              <h2>Catalog, Backup Centre, Webhooks and Cluster Updates</h2>
+            </div>
+            <div className="card-b" style={{ display: 'flex', flexDirection: 'column', gap: 14, lineHeight: 1.6 }}>
+              <div>
+                <b>App catalog and custom templates</b>
+                <p className="sub" style={{ margin: '4px 0 0' }}>
+                  The Catalog page lists curated stacks and single containers with variables, generated passwords and a preview of the compose file and <code>.env</code>. Add app turns a compose file, a container image or a Dockerfile build into a reusable template; built-ins can be removed and later restored without touching installed stacks. Installs check ports on the target host and require confirmation for privileged or Docker-socket access. <a href="https://github.com/sourish4c/container-manager/blob/main/docs/app-catalog.md" target="_blank" rel="noreferrer">Read the app catalog guide</a>.
+                </p>
+              </div>
+              <div>
+                <b>Backup centre, verification and restore</b>
+                <p className="sub" style={{ margin: '4px 0 0' }}>
+                  Backups &gt; Overview shows coverage per stack, container and volume; Backups lists snapshots with tags and Verify/Download/Restore actions. Plans run Manual, Daily, Weekly, Every N hours or five-field cron schedules in the server timezone with <code>3L 7D 4W 6M</code> retention. Optional AES-256-GCM keys encrypt archives, and targets cover local folders, SFTP, SMB/NAS and S3-compatible storage. Restore validates the manifest and Compose file first, refuses unsafe services, stages replacements with rollback, and supports explicit <b>Replace</b> for existing folders and volumes. <a href="https://github.com/sourish4c/container-manager/blob/main/docs/backups.md" target="_blank" rel="noreferrer">Read the backup centre guide</a>.
+                </p>
+              </div>
+              <div>
+                <b>Webhooks and notification routing</b>
+                <p className="sub" style={{ margin: '4px 0 0' }}>
+                  Settings &gt; Webhooks adds up to two endpoints with their own alert-type filter, optional daily digest and payload template. Choose a Slack-compatible, Discord, ntfy or Gotify format or write a custom JSON template with placeholders; URLs and extra headers are stored encrypted and never shown again. Failures retry briefly and pause the endpoint after repeated errors, and any successful channel marks the incident notified. <a href="https://github.com/sourish4c/container-manager/blob/main/docs/alerts.md#additional-webhooks" target="_blank" rel="noreferrer">Read the webhooks guide</a>.
+                </p>
+              </div>
+              <div>
+                <b>Kubernetes workload updates and cleanup</b>
+                <p className="sub" style={{ margin: '4px 0 0' }}>
+                  A workload with an available image update shows <b>Update</b>: it restarts when the reference is tag-following and the pull policy is <code>Always</code>, otherwise it pins <code>repo:tag@sha256:…</code> in the pod template and waits for the rollout to return to the desired replica count before re-checking the image. Restart, Scale and Delete pod stay available for supported controllers, while Clean up on a cluster holds a read-only scan of failed pods, finished jobs, old ReplicaSets and unused node images. <a href="https://github.com/sourish4c/container-manager/blob/main/docs/kubernetes.md" target="_blank" rel="noreferrer">Read the Kubernetes guide</a>.
+                </p>
               </div>
             </div>
           </div>

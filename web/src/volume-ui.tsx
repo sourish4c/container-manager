@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from './api';
-import { Icon, useConfirm, useToast } from './ui';
+import { ErrorNotice, Icon, useConfirm, useToast } from './ui';
 import { showJob } from './update-progress';
 
 import type { OkResult, VolumeBackupStart, VolumeItem } from './types';
@@ -9,7 +9,6 @@ export function ContainerVolumesSection({ containerId, containerName }: { contai
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const [selectedVol, setSelectedVol] = useState<string>('');
   const [pause, setPause] = useState(true);
 
   const volsQ = useQuery({
@@ -69,7 +68,9 @@ export function ContainerVolumesSection({ containerId, containerName }: { contai
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div>
         <h4 style={{ margin: '0 0 8px' }}>Mounted Volumes & Binds</h4>
-        {volsQ.isLoading ? (
+        {volsQ.isError ? (
+          <ErrorNotice message={(volsQ.error as Error | null)?.message} onRetry={() => void volsQ.refetch()} />
+        ) : volsQ.isLoading ? (
           <div className="muted">Inspecting mounts...</div>
         ) : (volsQ.data?.length ?? 0) === 0 ? (
           <div className="muted">No volumes or bind mounts attached to this container.</div>
@@ -108,7 +109,9 @@ export function ContainerVolumesSection({ containerId, containerName }: { contai
 
       <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
         <h4 style={{ margin: '0 0 8px' }}>Saved volume backups on host (~/container-manager-backups, last 5 kept per container)</h4>
-        {backupsQ.isLoading ? (
+        {backupsQ.isError ? (
+          <ErrorNotice message={(backupsQ.error as Error | null)?.message} onRetry={() => void backupsQ.refetch()} />
+        ) : backupsQ.isLoading ? (
           <div className="muted">Loading backups...</div>
         ) : (backupsQ.data?.length ?? 0) === 0 ? (
           <div className="muted">No volume backups found on host yet.</div>

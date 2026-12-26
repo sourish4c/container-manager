@@ -39,7 +39,7 @@ export function ContainerRows({ list, showHost }: { list: Container[]; showHost:
       {list.map(c => {
         const vols = summarizeVolumes(c.volumes);
         return (
-          <tr key={c.id} className="click" onClick={() => panel.open(c.id)}>
+          <tr key={c.id} className="click" tabIndex={0} onClick={() => panel.open(c.id)} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); panel.open(c.id); } }}>
             <td><div className="name">{wrapAt(c.name)}</div><div className="sub mono">{wrapAt(c.image)}</div>{c.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={c.tags} /></div>}</td>
             <td><StatusBadge c={c} /></td>
             <td><UpdateBadge c={c} /></td>
@@ -180,7 +180,7 @@ function PanelHead({ c, onClose }: { c: Container; onClose: () => void }) {
           <button className="btn sm danger" disabled={busy} onClick={() => run('stop')}><Icon n="stop" s={12} />Stop</button>
         </>}
         <button className={`btn sm ${hasUpdate(c) && !c.stack ? 'primary' : ''}`} disabled={busy || !!c.stack} title={c.stack ? 'Stack members update through their stack' : ''} onClick={() => run('update')}><Icon n="down" s={13} />Update image</button>
-        <button className="btn sm" onClick={() => setMuting(true)} title="Stop Slack alerts for this container for a while"><Icon n="bell" s={13} />Mute</button>
+        <button className="btn sm" onClick={() => setMuting(true)} title="Stop alerts for this container for a while"><Icon n="bell" s={13} />Mute</button>
         <button className="btn sm" onClick={() => setTagsOpen(true)} title={`Edit tags for ${c.name}`} aria-label={`Edit tags for ${c.name}`}><Icon n="tag" s={13} />Tags</button>
         <button className="btn sm" onClick={() => backup.open({ kind: 'container', hostId: c.hostId, name: c.name })} title={`Back up ${c.name}`}><Icon n="archive" s={13} />Back up</button>
         {busy && <span className="sub">working...</span>}

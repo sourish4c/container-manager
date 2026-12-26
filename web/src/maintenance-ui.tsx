@@ -285,8 +285,8 @@ export function ApiTokensCard() {
               </div>
               <div className="field" style={{ marginBottom: 12 }}>
                 <div className="row" style={{ gap: 8 }}>
-                  <input className="input mono" readOnly value={createdToken} style={{ flexGrow: 1 }} />
-                  <button className="btn" onClick={() => { void copyText(createdToken); toast('Token copied to clipboard'); }}>
+                  <input className="input mono" readOnly aria-label="Created API token" value={createdToken} style={{ flexGrow: 1 }} />
+                  <button className="btn" onClick={() => { void copyText(createdToken).then(ok => toast(ok ? 'Token copied to clipboard' : 'Copy failed, select the token manually')); }}>
                     <Icon n="copy" s={14} />Copy
                   </button>
                 </div>
@@ -300,8 +300,9 @@ export function ApiTokensCard() {
             <div>
               {err && <div className="err" style={{ marginBottom: 10 }}>{err}</div>}
               <div className="field" style={{ marginBottom: 12 }}>
-                <label className="sub" style={{ display: 'block', marginBottom: 4 }}>Token name</label>
+                <label className="sub" htmlFor="token-name" style={{ display: 'block', marginBottom: 4 }}>Token name</label>
                 <input
+                  id="token-name"
                   className="input"
                   style={{ width: '100%' }}
                   placeholder="e.g. gitea-ci, backup-script"
@@ -311,15 +312,15 @@ export function ApiTokensCard() {
                 />
               </div>
               <div className="field" style={{ marginBottom: 12 }}>
-                <label className="sub" style={{ display: 'block', marginBottom: 4 }}>Scope</label>
-                <select className="input" style={{ width: '100%' }} value={scope} onChange={e => setScope(e.target.value as 'read' | 'write')}>
+                <label className="sub" htmlFor="token-scope" style={{ display: 'block', marginBottom: 4 }}>Scope</label>
+                <select id="token-scope" className="input" style={{ width: '100%' }} value={scope} onChange={e => setScope(e.target.value as 'read' | 'write')}>
                   <option value="read">read (GET and HEAD requests only)</option>
                   <option value="write">write (create/restart/update containers and stacks; excludes session-only endpoints)</option>
                 </select>
               </div>
               <div className="field">
-                <label className="sub" style={{ display: 'block', marginBottom: 4 }}>Expiration</label>
-                <select className="input" style={{ width: '100%' }} value={expiresInDays} onChange={e => setExpiresInDays(e.target.value)}>
+                <label className="sub" htmlFor="token-expires" style={{ display: 'block', marginBottom: 4 }}>Expiration</label>
+                <select id="token-expires" className="input" style={{ width: '100%' }} value={expiresInDays} onChange={e => setExpiresInDays(e.target.value)}>
                   <option value="30">30 days</option>
                   <option value="90">90 days (default)</option>
                   <option value="365">365 days</option>

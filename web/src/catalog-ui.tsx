@@ -292,12 +292,12 @@ function InstallDialog({ t, onClose }: { t: CatalogTemplate; onClose: () => void
         <div className="cat-preview-box">
           {preview.recipe && (
             <div className="field">
-              <div className="row"><label>Build recipe</label><div className="spacer" /><button className="btn sm" onClick={() => { void copyText(preview.recipe!); toast('Recipe copied'); }}><Icon n="copy" s={12} />Copy</button></div>
+              <div className="row"><label>Build recipe</label><div className="spacer" /><button className="btn sm" onClick={() => { void copyText(preview.recipe!).then(ok => toast(ok ? 'Recipe copied' : 'Copy failed, select the recipe manually')); }}><Icon n="copy" s={12} />Copy</button></div>
               <pre className="cat-pre mono">{preview.recipe}</pre>
             </div>
           )}
           <div className="field">
-            <div className="row"><label>{preview.kind === 'build' ? 'Compose file of the container it starts' : 'Compose file'}</label><div className="spacer" /><button className="btn sm" onClick={() => { void copyText(preview.compose); toast('Compose file copied'); }}><Icon n="copy" s={12} />Copy</button></div>
+            <div className="row"><label>{preview.kind === 'build' ? 'Compose file of the container it starts' : 'Compose file'}</label><div className="spacer" /><button className="btn sm" onClick={() => { void copyText(preview.compose).then(ok => toast(ok ? 'Compose file copied' : 'Copy failed, select the compose file manually')); }}><Icon n="copy" s={12} />Copy</button></div>
             <pre className="cat-pre mono">{preview.compose}</pre>
           </div>
           {preview.env && (

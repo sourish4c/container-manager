@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from './api';
 import type { NoteItem } from './types';
-import { Icon, useToast } from './ui';
+import { Icon, useConfirm, useToast } from './ui';
 
 export function useNotes(scope?: string, targetId?: string | null) {
   return useQuery({
@@ -112,6 +112,7 @@ export function NoteEditor({
             <input
               className="input"
               placeholder="Tags (comma separated, e.g. runbook, redis, prod)"
+              aria-label="Note tags"
               style={{ fontSize: 12.5 }}
               value={tagsInput}
               onChange={e => setTagsInput(e.target.value)}
@@ -169,6 +170,7 @@ export function NoteCard({
 }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
 
   const delMut = useMutation({
     mutationFn: () => api(`/api/notes/${note.id}`, { method: 'DELETE' }),
@@ -193,17 +195,20 @@ export function NoteCard({
         </div>
         <div style={{ display: 'flex', gap: 4, flex: 'none', marginLeft: 8 }}>
           {onEdit && (
-            <button className="btn sm icon" onClick={() => onEdit(note)} title="Edit note">
+            <button className="btn sm icon" onClick={() => onEdit(note)} title="Edit note" aria-label="Edit note">
               <Icon n="gear" s={13} />
             </button>
           )}
           <button
             className="btn sm icon danger"
             disabled={delMut.isPending}
-            onClick={() => {
-              if (confirm('Delete this note?')) delMut.mutate();
+            onClick={async () => {
+              if (await confirm({ title: 'Delete note', danger: true, ok: 'Delete', body: <>
+                Delete <b>{note.title}</b>? This cannot be undone.
+              </> })) delMut.mutate();
             }}
             title="Delete note"
+            aria-label="Delete note"
           >
             <Icon n="x" s={13} />
           </button>
@@ -371,6 +376,7 @@ export function GlobalNotesPage() {
           <Icon n="search" s={14} />
           <input
             placeholder="Search notes, tags, targets..."
+            aria-label="Search notes"
             value={q}
             onChange={e => setQ(e.target.value)}
           />

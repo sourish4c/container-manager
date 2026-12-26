@@ -151,7 +151,7 @@ export function MuteModal({ onClose, hostId, scope, target }: { onClose: () => v
   return (
     <Modal title="Mute alerts" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button>
       <button className="btn primary" disabled={m.isPending || !f.hostId || (f.scope !== 'host' && !f.target)} onClick={() => m.mutate()}>Mute</button></>}>
-      <div className="sub" style={{ marginBottom: 12 }}>Incidents still open and show in the UI, but no Slack alert is sent while a mute is active. If the problem is still there when the mute ends, you get the alert then.</div>
+      <div className="sub" style={{ marginBottom: 12 }}>Incidents still open and show in the UI, but no alert is sent to any channel while a mute is active. If the problem is still there when the mute ends, you get the alert then.</div>
       <div className="row">
         <div className="field" style={{ flex: 1 }}><label htmlFor="m-scope">What to mute</label>
           <select id="m-scope" className="input" value={f.scope} onChange={e => set('scope', e.target.value as MuteRow['scope'])}><option value="host">A whole host</option><option value="stack">A stack</option><option value="container">A container</option></select></div>
@@ -190,7 +190,7 @@ export function MutesCard() {
           </div>
           <button className="btn sm" onClick={() => del.mutate(m.id)}>Unmute</button>
         </div>
-      )) : <div className="empty">No active mutes. Alerts go to Slack as normal.</div>}
+      )) : <div className="empty">No active mutes. Alerts go to configured channels as normal.</div>}
       {adding && <MuteModal onClose={() => setAdding(false)} />}
     </div>
   );

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CATEGORIES } from '../src/audit.js';
@@ -33,6 +33,18 @@ describe('server and web lists agree', () => {
 
   it('webhook formats', () => {
     expect(FORMATS).toEqual(['custom', 'slack', 'discord', 'ntfy', 'gotify']);
+  });
+
+  it('uses only icon names defined in the web icon sprite', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+    const ui = readFileSync(join(root, 'web/src/ui.tsx'), 'utf8');
+    const keys = new Set([...ui.matchAll(/^  ([a-z-]+): '/gm)].map(m => m[1]));
+    const names = new Set<string>();
+    for (const file of readdirSync(join(root, 'web/src')).filter(f => f.endsWith('.tsx'))) {
+      const src = readFileSync(join(root, 'web/src', file), 'utf8');
+      for (const m of src.matchAll(/<Icon n="([a-z-]+)"/g)) names.add(m[1]);
+    }
+    expect([...names].filter(n => !keys.has(n))).toEqual([]);
   });
 
   it('validates full semver tags before publishing images or releases', () => {

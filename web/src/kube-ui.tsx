@@ -8,7 +8,7 @@ import { TagEditor } from './tags-ui';
 import { GcButton } from './gc-ui';
 import { useAppState } from './hooks';
 import type { ActionMessage, ClusterData, ClusterList, Host, KubeData, KubeLogs, KubePod, KubeWorkload } from './types';
-import { ago, CopyValue, hostPath, HostBadge, Icon, Modal, useConfirm, useToast } from './ui';
+import { ago, CopyValue, ErrorNotice, hostPath, HostBadge, Icon, Modal, useConfirm, useToast } from './ui';
 
 const STATUS: Record<KubeWorkload['status'], [string, string]> = {
   healthy: ['green', 'healthy'], degraded: ['amber', 'degraded'], down: ['red', 'down'], 'scaled-down': ['gray', 'scaled to 0'],
@@ -136,7 +136,7 @@ function WorkloadTable({ host, workloads, pods, loose, showNs }: { host: Host; w
             const ps = owned(w); const isOpen = open[key(w)] ?? false;
             return (
               <Fragment key={key(w)}>
-                <tr className="click" onClick={() => setOpen(o => ({ ...o, [key(w)]: !isOpen }))}>
+                <tr className="click" tabIndex={0} onClick={() => setOpen(o => ({ ...o, [key(w)]: !isOpen }))} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(o => ({ ...o, [key(w)]: !isOpen })); } }}>
                   <td><div className="row" style={{ gap: 8 }}><span style={{ transform: `rotate(${isOpen ? 90 : 0}deg)`, display: 'inline-flex', transition: '.12s' }}><Icon n="chev" s={13} /></span>
                     <div><div className="name">{w.name} <span className="badge plain">{w.kind}</span>{showNs && <> <span className="tag">{w.ns}</span></>}{w.updateState === 'update-available' && <span className="badge accent" title={`The registry has a newer image than the one this ${w.kind} runs; a rollout picks it up`} style={{ marginLeft: 6 }}>update available</span>}</div><div className="sub mono" style={{ wordBreak: 'break-all' }}>{w.images.join(', ')}</div>{w.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={w.tags} /></div>}</div></div></td>
                   <td><span className={`badge ${STATUS[w.status][0]}`}>{STATUS[w.status][1]}</span></td>
@@ -189,7 +189,7 @@ export function KubeView({ host }: { host: Host }) {
   const [problems, setProblems] = useState(false);
   const [itemTag, setItemTag] = useItemTag();
   if (q.isLoading) return <div className="loading">Loading...</div>;
-  if (q.error || !q.data) return <div className="card"><div className="empty">{(q.error as Error | null)?.message ?? 'No data yet.'}</div></div>;
+  if (q.isError || !q.data) return <ErrorNotice message={(q.error as Error | null)?.message ?? 'No data yet.'} onRetry={() => void q.refetch()} />;
   const { nodes, workloads, pods } = q.data;
   const namespaces = [...new Set([...workloads.map(w => w.ns), ...pods.map(p => p.ns)])].sort();
   const tagOptions = [...new Set(workloads.flatMap(w => w.tags))].sort();
@@ -235,7 +235,8 @@ export function KubeWorkloads() {
   const setProblems = (v: boolean) => setParam('problems', v ? '1' : '');
   const setUpdates = (v: boolean) => setParam('updates', v ? '1' : '');
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  if (!st.data || q.isLoading) return <div className="loading">Loading...</div>;
+  if (!st.data) return st.isError ? <ErrorNotice message={(st.error as Error | null)?.message} onRetry={() => void st.refetch()} /> : <div className="loading">Loading...</div>;
+  if (q.isLoading) return <div className="loading">Loading...</div>;
   const hosts = new Map(st.data.hosts.map(h => [h.id, h]));
   const clusters = (q.data?.clusters ?? []).filter(c => hosts.has(c.hostId) && (!hf.allowed || hf.allowed.has(c.hostId)));
   const hit = (...s: string[]) => !search || s.some(x => x.toLowerCase().includes(search));
@@ -277,14 +278,15 @@ export function KubeWorkloads() {
         {cards.length > 0 && <button className="btn sm" onClick={() => setOpen(Object.fromEntries(cards.map(c => [c.id, !allOpen])))}>{allOpen ? 'Collapse all' : 'Expand all'}</button>}
       </div>
       {unreachable.map(h => <div key={h.id} className="banner" style={{ background: 'var(--red-soft)', color: 'var(--red)' }}>Cluster <b>{h.name}</b> is {h.status === 'unknown' ? 'waiting for its first poll' : 'unreachable'}, so the data below may be stale. {h.lastError}</div>)}
-      {noClusters ? <div className="card"><div className="empty">No Kubernetes clusters yet. Use <b>Add host</b> to add a k3s or Kubernetes node over SSH, or a cluster by kubeconfig.</div></div>
+      {q.isError ? <ErrorNotice message={(q.error as Error | null)?.message} onRetry={() => void q.refetch()} />
+        : noClusters ? <div className="card"><div className="empty">No Kubernetes clusters yet. Use <b>Add host</b> to add a k3s or Kubernetes node over SSH, or a cluster by kubeconfig.</div></div>
         : !cards.length ? <div className="card"><div className="empty">{problems ? 'No problems found.' : hf.active || ns || search || itemTag ? 'No workloads match this filter.' : 'No workloads yet.'}</div></div>
         : (
           <div className="grid">{cards.map(c => {
             const o = isOpen(c);
             return (
               <div key={c.id} className="card">
-                <div className="card-h" style={{ cursor: 'pointer', flexWrap: 'wrap' }} onClick={() => setOpen(x => ({ ...x, [c.id]: !o }))}>
+                <div className="card-h" style={{ cursor: 'pointer', flexWrap: 'wrap' }} tabIndex={0} role="button" aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [c.id]: !o }))} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(x => ({ ...x, [c.id]: !o })); } }}>
                   <span style={{ transform: `rotate(${o ? 90 : 0}deg)`, display: 'inline-flex', transition: '.12s' }}><Icon n="chev" s={14} /></span>
                   <div><div className="name">{c.name}</div><div className="sub">{c.host.name} · {c.ws.length} workload{c.ws.length === 1 ? '' : 's'} · {c.ps.length} pod{c.ps.length === 1 ? '' : 's'}</div></div>
                   {c.down > 0 && <span className="badge red">{c.down} down</span>}
@@ -311,14 +313,14 @@ export function Clusters() {
   const hf = useHostFilter('kubernetes');
   const q = useQuery({ queryKey: ['kube', 'all'], queryFn: () => api<ClusterList>('/api/kube'), refetchInterval: 120000 });
   const [adding, setAdding] = useState(false);
-  if (!st.data) return <div className="loading">Loading...</div>;
+  if (!st.data) return st.isError ? <ErrorNotice message={(st.error as Error | null)?.message} onRetry={() => void st.refetch()} /> : <div className="loading">Loading...</div>;
   const data = new Map((q.data?.clusters ?? []).map(c => [c.hostId, c]));
   const hosts = st.data.hosts.filter(h => h.orchestrator === 'kubernetes' && (!hf.tag || h.tags.includes(hf.tag)));
   return (
     <>
       <div className="page-head"><div><h1>Clusters</h1><p>Kubernetes clusters, reached by kubectl over SSH or by kubeconfig. Open one for its nodes, workloads and disk.</p></div><div className="spacer" />
         <HostFilter f={hf} hideHost /><button className="btn primary" onClick={() => setAdding(true)}><Icon n="plus" s={14} />Add cluster</button></div>
-      <div className="card tbl-wrap"><table>
+      {q.isError ? <ErrorNotice message={(q.error as Error | null)?.message} onRetry={() => void q.refetch()} /> : <div className="card tbl-wrap"><table>
         <thead><tr><th>Cluster</th><th>Status</th><th>Version</th><th>Nodes</th><th>Workloads</th><th>Pods</th><th>CPU</th><th>Memory</th><th>Last poll</th><th /></tr></thead>
         <tbody>{hosts.length ? hosts.map(h => {
           const c = data.get(h.id);
@@ -326,7 +328,7 @@ export function Clusters() {
           const ok = active.filter(w => w.status === 'healthy').length;
           const nodesReady = c?.nodes.filter(n => n.ready).length ?? 0;
           return (
-            <tr key={h.id} className="click" onClick={() => nav(hostPath(h))}>
+            <tr key={h.id} className="click" tabIndex={0} onClick={() => nav(hostPath(h))} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nav(hostPath(h)); } }}>
               <td><div className="name">{h.name}</div><div className="sub mono">{h.connType === 'kubeconfig' ? `kubeconfig · ${h.address}:${h.sshPort}` : `${h.sshUser}@${h.address}:${h.sshPort} (kubectl over SSH)`}<CopyValue value={h.address} label={`Copy the address of ${h.name}`} /></div>{h.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={h.tags} /></div>}</td>
               <td><HostBadge h={h} />{h.lastError && h.status !== 'online' && <div className="sub" style={{ color: 'var(--red)' }}>{h.lastError}</div>}</td>
               <td className="mono">{h.dockerVersion ?? '-'}</td>
@@ -336,7 +338,7 @@ export function Clusters() {
               <td><Pct v={h.status === 'online' ? h.cpu : null} /></td><td><Pct v={h.status === 'online' ? h.mem : null} /></td>
               <td className="muted">{ago(h.lastPolledAt)}</td><td className="r" style={{ whiteSpace: 'nowrap' }}><GcButton host={h} compact /> <Icon n="chev" s={14} /></td>
             </tr>);
-        }) : <tr><td colSpan={10} className="empty">No Kubernetes clusters yet. Add a k3s or Kubernetes node over SSH, or a cluster by kubeconfig.</td></tr>}</tbody></table></div>
+        }) : <tr><td colSpan={10} className="empty">No Kubernetes clusters yet. Add a k3s or Kubernetes node over SSH, or a cluster by kubeconfig.</td></tr>}</tbody></table></div>}
       {adding && <AddHostModal initialKind="ssh" title="Add cluster" onClose={() => setAdding(false)} />}
     </>
   );

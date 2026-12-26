@@ -6,7 +6,7 @@ import { HostFilter, useHostFilter } from './filters';
 import { usePanel } from './hooks';
 import { PAGE_SIZES, PageSize, rangeLabel, sliceFor } from './paging';
 import { Pager, useListSize, useLocalPage } from './paging-ui';
-import { ago, CopyValue, Icon, isoDay } from './ui';
+import { ago, CopyValue, ErrorNotice, Icon, isoDay } from './ui';
 
 import type { HostNetworkData, NetContainer, NetworkRow, NetworksResponse } from './types';
 function Flags({ n }: { n: NetworkRow }) {
@@ -188,7 +188,8 @@ export function NetworksPage() {
         </label>
       </div>
 
-      {q.isLoading ? <div className="card"><div className="empty">Loading networks...</div></div>
+      {q.isError ? <ErrorNotice message={(q.error as Error | null)?.message} onRetry={() => void q.refetch()} />
+        : q.isLoading ? <div className="card"><div className="empty">Loading networks...</div></div>
         : hosts.length === 0 ? <div className="card"><div className="empty">No Docker hosts found. Add a host to list its networks.</div></div>
         : hosts.map(h => <HostNetworksCard key={h.hostId} h={h} ft={ft} size={size} resetKey={resetKey} panel={panel} />)}
     </>
