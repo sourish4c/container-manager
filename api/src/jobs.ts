@@ -22,6 +22,7 @@ const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 
 export class JobStore {
   private jobs = new Map<string, JobView>();
+  private active = new Set<Promise<void>>();
 
   get(id: string): JobView | undefined { return this.jobs.get(id); }
 
@@ -48,7 +49,7 @@ export class JobStore {
         }
       },
     };
-    void (async () => {
+    const work = (async () => {
       try {
         job.message = await run(p);
         for (const s of job.steps) s.state = s.state === 'running' ? 'done' : s.state === 'pending' ? 'skipped' : s.state;
@@ -62,6 +63,15 @@ export class JobStore {
       if (onFinish) { try { await onFinish(); } catch { /* status refresh is best effort */ } }
       job.finishedAt = Date.now();
     })();
+    this.active.add(work);
+    void work.then(() => this.active.delete(work), () => this.active.delete(work));
     return job;
+  }
+
+  get activeCount(): number { return this.active.size; }
+
+  /** Resolves when every running job has finished (used by graceful shutdown). */
+  async drain(): Promise<void> {
+    await Promise.allSettled([...this.active]);
   }
 }

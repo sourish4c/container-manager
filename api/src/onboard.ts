@@ -189,6 +189,7 @@ export type AddHostFn = (hostKey: string | null) => string;
 
 export class OnboardJobs {
   private jobs = new Map<string, Job>();
+  private active = new Set<Promise<void>>();
 
   get(id: string): Job | undefined { return this.jobs.get(id); }
 
@@ -198,8 +199,15 @@ export class OnboardJobs {
     for (const [id, j] of this.jobs) if (j.status !== 'running' && Date.now() - j.createdAt > 3600000) this.jobs.delete(id);
     const job: Job = { id: crypto.randomUUID(), status: 'running', lines: [], createdAt: Date.now(), address: `${target.address}:${target.port}` };
     this.jobs.set(job.id, job);
-    void this.run(job, target, addHost);
+    const work = this.run(job, target, addHost);
+    this.active.add(work);
+    void work.then(() => this.active.delete(work), () => this.active.delete(work));
     return job;
+  }
+
+  /** Resolves when every install job has finished (used by graceful shutdown). */
+  async drain(): Promise<void> {
+    await Promise.allSettled([...this.active]);
   }
 
   private say(job: Job, text: string): void {

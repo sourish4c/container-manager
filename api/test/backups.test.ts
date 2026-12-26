@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import { config } from '../src/config.js';
@@ -17,6 +17,7 @@ import { smbQuote, smbRemote, smbScript } from '../src/backup-targets.js';
 import { backupOverview, serializePlan, createPlanRow, parsePlanInput } from '../src/backup-runs.js';
 import { encryptFile, decryptFile, sha256File } from '../src/backup-crypto.js';
 import { composeRestoreRisk, normalizeHostPath, validateSnapshotManifest } from '../src/backup-safety.js';
+import { ImportSessions } from '../src/backup-import.js';
 import { canonicalRequest, signature, stringToSign, sha256Hex, targetUrl } from '../src/backup-s3.js';
 import { parseCron, nextCronRun } from '../src/backup-plan.js';
 import fs from 'node:fs';
@@ -25,7 +26,13 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import type { SshPool, HostRow } from '../src/ssh.js';
 
-beforeAll(() => { config.encryptionKey = 'test-key-backups'; });
+let testTmpRoot = '';
+beforeAll(() => {
+  config.encryptionKey = 'test-key-backups';
+  testTmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-test-tmp-'));
+  config.tmpDir = testTmpRoot;
+});
+afterAll(() => { fs.rmSync(testTmpRoot, { recursive: true, force: true }); });
 
 const local = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi, 0, 0);
 
@@ -634,5 +641,24 @@ describe('backup execution', () => {
     expect(snap.status).toBe('with_warnings');
     expect(JSON.parse(snap.warnings)[0]).toMatch(/Database dump for db failed/);
     await server.close();
+  });
+});
+
+
+describe('backup import sessions', () => {
+  it('expires abandoned imports after the idle TTL and removes their temp directories', () => {
+    const store = new ImportSessions(1000);
+    const first = store.create('target-1', 'admin', 1000);
+    expect(first.file.startsWith(config.tmpDir)).toBe(true);
+    expect(fs.existsSync(first.dir)).toBe(true);
+    expect(store.sweep(1500)).toBe(0);
+    expect(store.get(first.id, 1500)).toBe(first);
+    expect(store.sweep(2001)).toBe(1);
+    expect(fs.existsSync(first.dir)).toBe(false);
+    expect(store.get(first.id, 2001)).toBeUndefined();
+
+    const second = store.create('target-2', 'admin', 5000);
+    expect(store.get(second.id, 6001)).toBeUndefined();
+    expect(fs.existsSync(second.dir)).toBe(false);
   });
 });

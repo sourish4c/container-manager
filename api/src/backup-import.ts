@@ -1,7 +1,6 @@
 /** Import a snapshot archive produced by Container Manager: validate its manifest and publish it to a target. */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -11,6 +10,7 @@ import { getTargetRow, uploadLocalFile } from './backup-targets.js';
 import { safeSlug, snapshotFilename, snapshotObjectKey } from './backup-plan.js';
 import { sha256File } from './backup-crypto.js';
 import { validateSnapshotManifest } from './backup-safety.js';
+import { makeTempDir } from './temp-dir.js';
 
 const execFileP = promisify(execFile);
 
@@ -93,6 +93,57 @@ export async function importArchive(db: DB, pool: SshPool, args: { file: string;
 
 /** Creates the temp file used by the chunked upload; caller removes the directory. */
 export function importTempFile(): { dir: string; file: string } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-bk-import-'));
+  const dir = makeTempDir('cm-bk-import-');
   return { dir, file: path.join(dir, `${safeSlug(crypto.randomUUID())}.tar.gz`) };
+}
+
+export const IMPORT_IDLE_TTL_MS = 2 * 3600_000;
+
+export interface ImportSession {
+  id: string; file: string; dir: string; targetId: string; actor: string; offset: number; createdAt: number; updatedAt: number;
+}
+
+/** In-process chunked import sessions; abandoned uploads expire after an idle TTL and are swept. */
+export class ImportSessions {
+  private readonly sessions = new Map<string, ImportSession>();
+  constructor(private readonly ttlMs = IMPORT_IDLE_TTL_MS) {}
+
+  create(targetId: string, actor: string, now = Date.now()): ImportSession {
+    this.sweep(now);
+    const tmp = importTempFile();
+    const s: ImportSession = {
+      id: crypto.randomUUID(), file: tmp.file, dir: tmp.dir, targetId, actor, offset: 0, createdAt: now, updatedAt: now,
+    };
+    this.sessions.set(s.id, s);
+    return s;
+  }
+
+  get(id: string, now = Date.now()): ImportSession | undefined {
+    const s = this.sessions.get(id);
+    if (!s) return undefined;
+    if (now - s.updatedAt > this.ttlMs) { this.remove(id); return undefined; }
+    return s;
+  }
+
+  remove(id: string): void {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    this.sessions.delete(id);
+    fs.rmSync(s.dir, { recursive: true, force: true });
+  }
+
+  sweep(now = Date.now()): number {
+    let removed = 0;
+    for (const [id, s] of [...this.sessions]) {
+      if (now - s.updatedAt <= this.ttlMs) continue;
+      this.sessions.delete(id);
+      fs.rmSync(s.dir, { recursive: true, force: true });
+      removed++;
+    }
+    return removed;
+  }
+
+  clear(): void {
+    for (const id of [...this.sessions.keys()]) this.remove(id);
+  }
 }

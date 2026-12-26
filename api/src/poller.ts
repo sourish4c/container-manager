@@ -24,24 +24,36 @@ export class Poller {
   private dfAt = new Map<string, number>();
   private netAt = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
+  private pruneTimer: NodeJS.Timeout | null = null;
   private inFlight = new Set<string>();
+  private pendingPolls = new Set<Promise<void>>();
+  private watcherRuns = new Set<Promise<void>>();
   private detectedAt = new Map<string, number>();
-  private watchers = new Map<string, { handle?: StreamHandle; stopped: boolean; since: number; fails: number; connected: boolean; seen: Set<string> }>();
+  private watchers = new Map<string, { handle?: StreamHandle; retry?: NodeJS.Timeout; stopped: boolean; since: number; fails: number; connected: boolean; seen: Set<string> }>();
 
   constructor(private db: DB, private pool: SshPool, private monitor: Monitor, private history?: History) {}
 
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => this.tick(), 2000);
+    this.timer.unref?.();
     this.tick();
     this.prune();
-    setInterval(() => this.prune(), 6 * 3600 * 1000);
+    this.pruneTimer = setInterval(() => this.prune(), 6 * 3600 * 1000);
+    this.pruneTimer.unref?.();
   }
 
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.pruneTimer) clearInterval(this.pruneTimer);
+    this.pruneTimer = null;
     for (const id of [...this.watchers.keys()]) this.stopWatcher(id);
+  }
+
+  /** Wait for in-flight host polls and stopped watcher loops (used by graceful shutdown). */
+  async drain(): Promise<void> {
+    await Promise.allSettled([...this.pendingPolls, ...this.watcherRuns]);
   }
 
   /** Next poll delay with +-10% jitter; slower while the docker events stream is connected. */
@@ -70,8 +82,18 @@ export class Poller {
   async pollHost(id: string): Promise<void> {
     if (this.inFlight.has(id)) return;
     this.inFlight.add(id);
+    const work = this.pollHostOnce(id).finally(() => {
+      this.inFlight.delete(id);
+      this.monitor.schedule();
+      bus.changed();
+    });
+    this.pendingPolls.add(work);
+    try { await work; } finally { this.pendingPolls.delete(work); }
+  }
+
+  private async pollHostOnce(id: string): Promise<void> {
     const h0 = getHost(this.db, id);
-    if (!h0) { this.inFlight.delete(id); return; }
+    if (!h0) return;
     const finish = (_ok: boolean, _err?: string) => { /* poll outcomes live on the host row (status, last_error) */ };
     try {
       if (h0.conn_type === 'kubeconfig') { await this.pollKube(h0, null); return; }
@@ -130,10 +152,6 @@ export class Poller {
       if (fails >= OFFLINE_AFTER) this.stopWatcher(id);
       this.pool.drop(id);
       finish(false, msg);
-    } finally {
-      this.inFlight.delete(id);
-      this.monitor.schedule();
-      bus.changed();
     }
   }
 
@@ -280,13 +298,21 @@ export class Poller {
     const w = this.watchers.get(hostId);
     if (w && !w.stopped) return;
     this.watchers.set(hostId, { stopped: false, since: Math.floor(Date.now() / 1000), fails: 0, connected: false, seen: new Set() });
-    void this.runWatcher(hostId);
+    this.trackWatcher(hostId);
+  }
+
+  private trackWatcher(hostId: string): void {
+    const run = this.runWatcher(hostId);
+    this.watcherRuns.add(run);
+    void run.then(() => this.watcherRuns.delete(run), () => this.watcherRuns.delete(run));
   }
 
   private stopWatcher(hostId: string): void {
     const w = this.watchers.get(hostId);
     if (!w) return;
     w.stopped = true; w.connected = false;
+    if (w.retry) clearTimeout(w.retry);
+    w.retry = undefined;
     try { w.handle?.close(); } catch { /* ignore */ }
     this.watchers.delete(hostId);
   }
@@ -308,14 +334,21 @@ export class Poller {
         w.connected = true; w.fails = 0;
         this.monitor.onDockerEvent({ id: h.id, name: h.name }, e);
         if (['die', 'start', 'restart', 'oom', 'health_status'].includes(e.action)) this.pollSoon(h.id, 1500);
-      }, () => { ended = true; resolve(); }).then(handle => { w.handle = handle; if (!ended) w.connected = true; }).catch(() => resolve());
+      }, () => { ended = true; resolve(); }).then(handle => {
+        if (w.stopped) { try { handle.close(); } catch { /* ignore */ } if (!ended) { ended = true; resolve(); } return; }
+        w.handle = handle; if (!ended) w.connected = true;
+      }).catch(() => resolve());
     });
     await done;
     w.connected = false;
     if (w.stopped) return;
     w.fails++;
     const delay = Math.min(5000 * 2 ** Math.min(w.fails, 5), 60000);
-    setTimeout(() => { if (this.watchers.get(hostId) === w && !w.stopped) void this.runWatcher(hostId); }, delay);
+    w.retry = setTimeout(() => {
+      w.retry = undefined;
+      if (this.watchers.get(hostId) === w && !w.stopped) this.trackWatcher(hostId);
+    }, delay);
+    w.retry.unref?.();
   }
 
   private prune(): void {

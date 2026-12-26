@@ -126,6 +126,8 @@ describe('tokens pure helpers', () => {
     expect(tokenAllowed('POST', '/api/containers/c1/action', 'write')).toEqual({ allowed: true });
     expect(tokenAllowed('POST', '/api/stacks/h1/mystack/action', 'write')).toEqual({ allowed: true });
     expect(tokenAllowed('DELETE', '/api/containers/c1/volumes/backups/v1.tar.gz', 'write')).toEqual({ allowed: false, reason: 'session-only' });
+    expect(tokenAllowed('POST', '/api/containers/c1/volumes/backup', 'write')).toEqual({ allowed: true });
+    expect(tokenAllowed('POST', '/api/containers/c1/volumes/backup', 'read')).toEqual({ allowed: false, reason: 'read-only' });
     expect(tokenAllowed('GET', '/api/events', 'write')).toEqual({ allowed: true });
   });
 });
