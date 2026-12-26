@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 
 function readSecret(envFile: string, envValue: string): string | undefined {
   const file = process.env[envFile];
@@ -6,10 +7,15 @@ function readSecret(envFile: string, envValue: string): string | undefined {
   return process.env[envValue]?.trim() || undefined;
 }
 
+const dataDir = process.env.CM_DATA_DIR ?? './data';
+
+export const MAX_JSON_BODY_BYTES = 4 * 1024 * 1024;
+
 export const config = {
   port: Number(process.env.CM_PORT ?? 3100),
   host: process.env.CM_BIND ?? '0.0.0.0',
-  dataDir: process.env.CM_DATA_DIR ?? './data',
+  dataDir,
+  tmpDir: path.join(dataDir, 'tmp'),
   webDir: process.env.CM_WEB_DIR ?? '../web/dist',
   sshKeyFile: process.env.CM_SSH_KEY_FILE ?? '/run/secrets/cm_ssh_key',
   sshPubFile: process.env.CM_SSH_PUB_FILE ?? '/run/secrets/cm_ssh_key.pub',

@@ -31,6 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends smbclient tar \
 COPY --from=api /a/node_modules ./node_modules
 COPY --from=api /a/dist ./dist
 COPY --from=api /a/package.json ./
+COPY LICENSE ./LICENSE
 COPY --from=web /w/dist ./web
 RUN mkdir -p /data && chown node:node /data
 USER node

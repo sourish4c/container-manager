@@ -56,9 +56,9 @@ pinned). `docker compose -f docker-compose.ghcr.yml pull` re-fetches the image w
 ```bash
 git clone https://github.com/sourish4c/container-manager.git
 cd container-manager
-git log -1 --format='%h %cs'              # the commit and date go into the footer
 scripts/init-secrets.sh
-docker compose up -d --build              # first build takes 2-4 minutes
+CM_COMMIT=$(git rev-parse --short HEAD) CM_BUILD_DATE=$(git log -1 --format=%cs) docker compose up -d --build
+# first build takes 2-4 minutes; the two variables put the commit and date in the footer
 ```
 
 `scripts/init-secrets.sh` is safe to re-run: it keeps existing files. It writes `secrets/encryption_key`,
@@ -146,13 +146,10 @@ that was added, and anything you could not verify.
 ## 6. Put it behind a proxy (optional but recommended)
 
 The app has no TLS of its own. For anything beyond a trusted LAN, terminate TLS in Caddy, nginx or Traefik
-and add two variables to the `environment:` block of the compose file you installed (`docker-compose.yml` for
-path B, `docker-compose.ghcr.yml` for path A):
-
-```yaml
-      CM_COOKIE_SECURE: "true"
-      CM_TRUST_PROXY: "true"
-```
+and set `CM_COOKIE_SECURE=true` and `CM_TRUST_PROXY=true`. Both compose files pass these, `CM_PUBLIC_URL`,
+`CM_POLL_INTERVAL_SEC`, `LOG_LEVEL` and `CM_BACKUP_ALLOW_ROOT` through from the host environment or `.env`
+(`docker-compose.yml` for path B, `docker-compose.ghcr.yml` for path A), so put them in `.env` or the
+shell environment, or edit the `environment:` block.
 
 Caddy example:
 

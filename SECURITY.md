@@ -19,8 +19,11 @@ Container Manager is designed for **a trusted network**: a homelab LAN, a VPN, o
 - **Secrets are files on the host.** `secrets/` holds the encryption key, the session secret, the
   bootstrap admin password and the SSH private key. Back it up with `data/`: a backup of the database
   alone cannot decrypt stored passwords, kubeconfigs or registry credentials.
-- **API tokens** are scoped (`read` or `write`) and cannot reach the session-only endpoints (terminals,
-  backups, credential changes). Treat a token like the admin password.
+- **API tokens** are scoped (`read` or `write`). `read` is GET/HEAD only; `write` can run normal actions
+  (container/stack/workload actions, notes, mutes, update checks and volume-backup creation via `POST /api/containers/:id/volumes/backup`) but both are refused
+  on session-only routes: token/auth changes, webhooks, host/cluster/onboarding/deploy/catalog/compose/registry/
+  settings/tag writes, cleanup removals and pod deletion, the backup centre and database backup/restore, volume
+  archive download/delete, and terminals. Treat a token like the admin password.
 
 Exposing the app directly to the internet, multi-tenant use, and running it as an unprivileged
 sandbox for untrusted users are out of scope.

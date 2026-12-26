@@ -5,7 +5,7 @@ import fstatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import fs from 'node:fs';
 import path from 'node:path';
-import { assertConfig, config } from './config.js';
+import { assertConfig, config, MAX_JSON_BODY_BYTES } from './config.js';
 import { applyPendingRestore, dailyBackup } from './backup.js';
 import { openDb } from './db.js';
 import { History } from './history.js';
@@ -18,9 +18,14 @@ import { VolumeManager } from './volumes.js';
 import { SshPool } from './ssh.js';
 import { Updates } from './updates.js';
 import { registerRoutes } from './routes.js';
+import { SHUTDOWN_DRAIN_MS, drainWithin } from './shutdown.js';
+import { pruneTempRoot } from './temp-dir.js';
+import { bus } from './bus.js';
 
 assertConfig();
 if (applyPendingRestore(config.dataDir)) console.log('Restored database from the staged backup.');
+const pruned = pruneTempRoot();
+if (pruned) console.log(`Removed ${pruned} stale temporary staging folder${pruned === 1 ? '' : 's'}.`);
 const db = openDb();
 const pool = new SshPool(db);
 let actions: Actions;
@@ -34,7 +39,7 @@ const volumes = new VolumeManager(pool);
 
 const app = fastify({
   logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] },
-  bodyLimit: 512 * 1024, // compose files up to 256 KB, JSON-escaped
+  bodyLimit: MAX_JSON_BODY_BYTES, // a 256 KB compose plus 256 KB .env, worst-case JSON-escaped
   trustProxy: process.env.CM_TRUST_PROXY === 'true',
   forceCloseConnections: true, // SSE and terminal sockets must not hold up restore/restart
 });
@@ -69,21 +74,37 @@ if (fs.existsSync(webRoot)) {
 await app.listen({ port: config.port, host: config.host });
 poller.start();
 updates.start();
-setInterval(() => monitor.schedule(1000), 30000);
+const monitorTick = setInterval(() => monitor.schedule(1000), 30000);
+monitorTick.unref();
 const backupTick = () => dailyBackup(db, config.dataDir).then(n => { if (n) app.log.info(`daily backup written: ${n}`); }).catch(e => app.log.warn(`daily backup failed: ${e.message}`));
-setTimeout(backupTick, 60_000).unref();
-setInterval(backupTick, 3600_000).unref();
+const backupFirst = setTimeout(backupTick, 60_000);
+backupFirst.unref();
+const backupEvery = setInterval(backupTick, 3600_000);
+backupEvery.unref();
 
 let shuttingDown = false;
 const shutdown = async () => {
   if (shuttingDown) return;
   shuttingDown = true;
-  poller.stop(); pool.closeAll();
-  // Restore waits for this exit; never let a stuck socket keep the old database alive.
-  const hardExit = setTimeout(() => process.exit(0), 5000);
+  // Stop scheduling new work first, then let in-flight requests/jobs/polls finish while SSH and the database are still open.
+  poller.stop();
+  updates.stop();
+  monitor.stop();
+  clearInterval(monitorTick);
+  clearTimeout(backupFirst);
+  clearInterval(backupEvery);
+  // Restore waits for this exit; never let a stuck socket or job keep the old database alive.
+  const hardExit = setTimeout(() => process.exit(0), SHUTDOWN_DRAIN_MS + 5000);
   hardExit.unref();
-  try { await app.close(); } catch { /* the process is exiting anyway */ }
-  db.close();
+  await drainWithin(Promise.allSettled([
+    app.close(),
+    poller.drain(),
+    updates.drain(),
+    monitor.drain(),
+  ]), SHUTDOWN_DRAIN_MS);
+  bus.stop();
+  pool.closeAll();
+  try { db.close(); } catch { /* the process is exiting anyway */ }
   clearTimeout(hardExit);
   process.exit(0);
 };

@@ -29,23 +29,22 @@ For headless automation, CI/CD, curl scripts, or webhooks, create personal acces
 - Format: `cmt_` followed by 43 random characters (32 random bytes, base64url). The Settings table shows only the first 8 after `cmt_`.
 - Scopes:
   - `read`: Allows GET and HEAD requests across the API.
-  - `write`: Everything except the session-only list below, for example container and stack actions and updates, volume backups, notes, mutes and workload restart/scale/update actions.
+  - `write`: Mutating requests except the session-only routes below — for example container, stack and Kubernetes workload actions and updates, notes, mutes, incident resolves, update checks and **volume-backup creation** (`POST /api/containers/:id/volumes/backup`).
 - Sensitive administration routes are strictly **session-only** (require full UI login) and reject all API tokens:
-  - Creating, listing, or revoking tokens (`/api/tokens`)
-  - Downloading database backups (`/api/backup`, `/api/backups`) and restoring (`/api/restore`), and downloading or deleting volume archives
+  - Creating, listing, or revoking tokens (`/api/tokens`), changing the admin password (`/api/auth/password`) and signing out other sessions (`/api/auth/sessions`)
+  - Every backup-centre route under `/api/backups/...`, database backup downloads (`GET /api/backup`) and database restore (`/api/restore`)
+  - Downloading or deleting a volume archive (`GET`/`DELETE /api/containers/:id/volumes/backups/:file`); creating one with `POST /api/containers/:id/volumes/backup` **is allowed for `write` tokens**
   - Container Web Terminal (`/api/containers/:id/terminal`) and the host shell (`/api/hosts/:id/terminal`)
-  - Adding, editing, testing, onboarding, or removing hosts and clusters, including onboarding job logs (`GET /api/hosts/onboard/:jobId`)
-  - Kubernetes clean-up (`POST /api/kube/:hostId/gc`) and pod deletion (`DELETE /api/kube/:hostId/pods/:ns/:pod`)
-  - Editing stack Compose files (`/api/stacks/:host/:name/compose`)
-  - Updating registry credentials (`/api/registries`), alert or Slack settings (`PUT /api/settings`), the Slack test message (`POST /api/settings/slack-test`) and the daily update digest (`POST /api/updates/digest`)
-  - Changing the admin password (`/api/auth/password`) and signing out other sessions (`/api/auth/sessions`)
+  - Hosts and clusters: testing, adding, editing, removing, refreshing or resetting a host key, onboarding and its job log, host cleanup removal (`POST /api/hosts/:id/gc`), Kubernetes cleanup removal (`POST /api/kube/:hostId/gc`) and pod deletion (`DELETE /api/kube/:hostId/pods/:ns/:pod`)
+  - Deployments and builds: `POST /api/hosts/:hostId/stacks` (including `validate` and `ports`), `POST /api/hosts/:hostId/containers` (including `check`), `POST /api/hosts/:hostId/images` (including `check`), `POST /api/compose/fetch`, catalog template writes and installs (`/api/catalog/templates...`, `/api/hosts/:hostId/catalog/...`), and reading, editing or redeploying stack Compose files (`/api/stacks/:hostId/:name/compose...`)
+  - Registry credential writes/tests (`/api/registries`), alert/Slack settings writes (`PUT /api/settings`), the Slack test message (`POST /api/settings/slack-test`), the daily update digest (`POST /api/updates/digest`), webhooks (`/api/webhooks...`) and tag writes (`PUT /api/tags`)
 - Stored as SHA-256 hashes in the database (raw token is displayed once at creation and never stored). Verification uses constant-time comparison, and failed attempts count against the same per-IP limit as logins (5 failures per 15 minutes, then 429). Tokens expire if you set an expiry and can be revoked at any time; a revoked token stays in the list.
 - The login check and the session-only list work on the decoded request path, so percent-encoded paths cannot bypass them (a flaw of this kind existed up to v0.10.0).
 - Usage does not require the `x-cm-csrf: 1` header. Supply the token via HTTP header `Authorization: Bearer cmt_<secret>`.
 
 ## Password and sessions
 
-The admin password is generated when the app first starts: `deploy.sh` and `scripts/init-secrets.sh` write 18 random bytes, base64-encoded and stripped of `/+` (22 to 24 characters), to `secrets/admin_password` if the file does not exist, and Compose mounts it as the `cm_admin_password` secret.
+The admin password is generated before the app starts by `scripts/init-secrets.sh` (also run on the deployment host by `scripts/deploy-remote.sh`): it writes 18 random bytes, base64-encoded and stripped of `/+` (22 to 24 characters), to `secrets/admin_password` if the file does not exist, and Compose mounts it as the `cm_admin_password` secret.
 
 Change it in **Settings > Password**: enter the current password, the new one twice, and click *Update password*. The card shows whether the password is still the generated one or when it was last changed.
 

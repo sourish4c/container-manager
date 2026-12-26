@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.33.5
+
+- **HTTP limits and security headers:** 413 and 415 client errors no longer become 500; the JSON body limit is 4 MB so a 256 KB compose file plus `.env` fits after JSON escaping; responses send Content-Security-Policy, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` and HSTS. The theme bootstrap moved to `/theme.js` so the script policy is self-only.
+- **Backup staging:** temporary files for imports, snapshot downloads/restores, SMB auth files and archive uploads live under `<CM_DATA_DIR>/tmp` on the data volume instead of the container `/tmp` tmpfs; abandoned chunked imports expire after two idle hours and are swept every five minutes, and stale staging directories older than 24 hours are pruned at startup.
+- **Graceful shutdown:** SIGTERM/SIGINT now stops pollers, update checks, monitor timers and daily backup timers, stops accepting HTTP, clears route timers and drains active jobs, onboarding, polls, update checks and notification deliveries for up to 20 seconds before closing SSH and SQLite; both compose files allow a 30 s stop grace period.
+- **Packaging, deployment and docs:** both compose files pass through `CM_POLL_INTERVAL_SEC`, `CM_COOKIE_SECURE`, `CM_TRUST_PROXY` and `LOG_LEVEL`; `.dockerignore` excludes `.deploy.env` and private local notes while `LICENSE` is included in the image; the Pages workflow triggers on `openapi.yaml`; `DEPLOY.md` source builds export `CM_COMMIT`/`CM_BUILD_DATE`; docs describe the exact API-token session-only policy (including write tokens creating volume backups) and the `scripts/init-secrets.sh` password bootstrap.
+- No API shape changes; 556 tests in 35 files.
+
 ## 0.33.4
 
 - **Frontend reliability and accessibility:** every copy action now reports clipboard failure instead of claiming success (including the one-time API token); Help's blank icons and missing `/api/about` method cell are fixed; Slack-only alert wording now covers webhooks and only warns when no channel is configured; SSE refreshes notes; Kubernetes, Ports, Networks, Volumes and initial load failures show an error with retry instead of an empty or endless loading screen; clipboard, switches, icon buttons, form controls, tabs and clickable rows/cards have accessible names and keyboard handling; note deletion uses the shared confirm dialog; container Check results reset when name, image, ports or mounts change.

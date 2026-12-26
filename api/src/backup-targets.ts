@@ -1,7 +1,6 @@
 /** Backup targets: SQLite records plus local-folder (SSH host), SFTP over SSH and SMB/NAS drivers. */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -17,6 +16,7 @@ import { s3Delete, s3GetFile, s3PutFile, s3Test, type S3Config } from './backup-
 import { encryptFile } from './backup-crypto.js';
 import { keyMaterialById } from './backup-keys.js';
 import { getEntityTags } from './entity-tags.js';
+import { makeTempDir } from './temp-dir.js';
 
 const execFileP = promisify(execFile);
 
@@ -364,7 +364,7 @@ export function smbScript(lines: string[]): string { return lines.join('\n'); }
 async function smbRun(row: TargetRow, script: string, timeout = 300000): Promise<{ stdout: string; stderr: string }> {
   const c = cfg<SmbConfig>(row);
   if (!c.server || !c.share) throw new Error('The SMB target is incomplete.');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-smb-'));
+  const tmp = makeTempDir('cm-smb-');
   try {
     const auth = smbAuthFile(row, tmp);
     const url = `//${c.server}/${c.share}`;
@@ -436,7 +436,7 @@ export async function testTarget(db: DB, pool: SshPool, row: TargetRow): Promise
       detail = await s3Test(s3TargetConfig(row));
     } else {
       const c = cfg<SmbConfig>(row);
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-smb-test-'));
+      const tmp = makeTempDir('cm-smb-test-');
       try {
         const f = path.join(tmp, 'probe.txt');
         fs.writeFileSync(f, 'ok', { mode: 0o600 });
@@ -494,7 +494,7 @@ export async function uploadArchive(db: DB, pool: SshPool, row: TargetRow, sourc
     if (mv.code !== 0) { await s.exec(`rm -f -- ${sq(tmp)}`, 10000).catch(() => undefined); throw new Error(`Could not save the archive to ${finalDir}: ${(mv.stderr || 'failed').trim().slice(0, 160)}`); }
     return;
   }
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-bk-up-'));
+  const tmpDir = makeTempDir('cm-bk-up-');
   const plainTmp = path.join(tmpDir, 'archive.tar.gz');
   const uploadPath = path.join(tmpDir, keyId ? 'archive.tar.gz.cmenc' : 'archive.tar.gz');
   try {

@@ -112,6 +112,8 @@ export class Monitor {
   private timer: NodeJS.Timeout | null = null;
   private lastAttempt = new Map<number, number>();
   private running = false;
+  private evaluation: Promise<void> | null = null;
+  private stopped = false;
   private silenced = new Set<string>(); // manually resolved while the condition still holds
   constructor(private db: DB, private fetchLogs: LogFetcher) {}
 
@@ -165,15 +167,34 @@ export class Monitor {
   /** Resolves when every queued notification has been attempted. Used by tests and shutdown. */
   async settle(): Promise<void> { await this.delivery.idle(); }
 
+  /** Stop scheduling evaluation; an evaluation already running is awaited by drain(). */
+  stop(): void {
+    this.stopped = true;
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+  }
+
   schedule(delayMs = 2000): void {
-    if (this.timer) return;
+    if (this.stopped || this.timer) return;
     this.timer = setTimeout(() => { this.timer = null; void this.evaluate(); }, delayMs);
+    this.timer.unref?.();
   }
 
   async evaluate(): Promise<void> {
     if (this.running) { this.schedule(1000); return; }
     this.running = true;
-    try { await this.reconcile(); } catch (e) { console.error('monitor evaluate failed', e); } finally { this.running = false; }
+    const run = this.reconcile().catch(e => { console.error('monitor evaluate failed', e); }).finally(() => {
+      this.running = false;
+      this.evaluation = null;
+    });
+    this.evaluation = run;
+    await run;
+  }
+
+  /** Stop the timer and wait for an in-flight evaluation and notification deliveries. */
+  async drain(): Promise<void> {
+    this.stop();
+    if (this.evaluation) await this.evaluation;
+    await this.delivery.idle();
   }
 
   private async reconcile(): Promise<void> {

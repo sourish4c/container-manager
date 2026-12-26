@@ -144,6 +144,8 @@ Plans can use a five-field cron expression (`minute hour day-of-month month day-
 Daily, Weekly and Every N hours. Lists, ranges and steps are supported (for example `*/30 1-5 * * 1-5`); day-of-week
 accepts 0–7 with Sunday as 0. Expressions run in the server timezone and show the computed next run.
 
+Temporary staging for chunked imports, snapshot downloads/restores and host archives lives under the data volume (`<CM_DATA_DIR>/tmp`, `/data/tmp` in the image), not the container `/tmp` tmpfs. Abandoned imports expire after two idle hours and are swept; stale staging directories older than 24 hours are pruned on startup.
+
 ## Import, verification and retention badges
 
 - **Import** in the Backups tab uploads a Container Manager `.tar.gz` snapshot in 4 MB chunks, validates its

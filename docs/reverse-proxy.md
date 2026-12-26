@@ -28,8 +28,9 @@ The short version:
 - **Long requests.** Actions that run as a job answer immediately, but `POST /api/restore`, image builds and
   compose redeploys can take minutes. The defaults of most proxies (60 s) cut them off mid-action, which is
   worse than a clean failure.
-- **Body size.** A database restore uploads up to 64 MB, and a compose file or a Dockerfile a few hundred
-  kilobytes. The nginx default of 1 MB is too small for a restore; Caddy and Traefik have no limit by default.
+- **Body size.** A database restore uploads up to 64 MB, and JSON requests are capped at 4 MB (a 256 KB
+  compose file plus `.env`, worst-case JSON-escaped). The nginx default of 1 MB is too small for a restore;
+  allow at least 64 MB, or rely on Caddy/Traefik which have no limit by default.
 
 ## Caddy
 

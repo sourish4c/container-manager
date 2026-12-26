@@ -6,6 +6,10 @@ class Bus extends EventEmitter {
   changed(kind = 'state'): void {
     if (this.timer) return;
     this.timer = setTimeout(() => { this.timer = null; this.emit('changed', kind); }, 250);
+    this.timer.unref?.();
+  }
+  stop(): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
   }
 }
 export const bus = new Bus();

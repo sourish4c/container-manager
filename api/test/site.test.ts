@@ -152,3 +152,41 @@ describe('demo and documentation sync', () => {
     expect(new Set(labels).size).toBe(labels.length);
   });
 });
+
+
+describe('release and runtime documentation', () => {
+  const rootDir = root;
+  it('publishes the Pages site when openapi.yaml changes', () => {
+    const pages = readFileSync(join(rootDir, '.github/workflows/pages.yml'), 'utf8');
+    expect(pages).toMatch(/paths: \[[^\]]*'openapi\.yaml'/);
+  });
+
+  it('exports CM_COMMIT and CM_BUILD_DATE for source builds', () => {
+    const deploy = readFileSync(join(rootDir, 'DEPLOY.md'), 'utf8');
+    expect(deploy).toContain('CM_COMMIT=$(git rev-parse --short HEAD)');
+    expect(deploy).toContain('CM_BUILD_DATE=$(git log -1 --format=%cs)');
+  });
+
+  it('documents the password bootstrap and does not name the removed deploy.sh', () => {
+    const access = readFileSync(join(rootDir, 'docs/access.md'), 'utf8');
+    expect(access).not.toMatch(/\bdeploy\.sh\b/);
+    expect(access).toContain('scripts/init-secrets.sh');
+    expect(access).toContain('scripts/deploy-remote.sh');
+    expect(access).toContain('before the app starts');
+  });
+
+  it('states the API-token session-only policy consistently, including volume-backup creation', () => {
+    const docs = {
+      README: readFileSync(join(rootDir, 'README.md'), 'utf8'),
+      SECURITY: readFileSync(join(rootDir, 'SECURITY.md'), 'utf8'),
+      access: readFileSync(join(rootDir, 'docs/access.md'), 'utf8'),
+      help: readFileSync(join(rootDir, 'web/src/help-ui.tsx'), 'utf8'),
+      openapi: readFileSync(join(rootDir, 'openapi.yaml'), 'utf8'),
+    };
+    for (const [name, text] of Object.entries(docs)) {
+      expect(text, name).toContain('volumes/backup');
+      expect(text, name).toMatch(/write/);
+      expect(text, name).toMatch(/session-only|session only/i);
+    }
+  });
+});

@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { changePassword, COOKIE, createSession, deleteOtherSessions, deleteSession, loginBlocked, loginFailed, loginOk, passwordInfo, RATE_LIMIT_MSG, readSession, SESSION_TTL_MS, verifyPassword } from './auth.js';
@@ -64,8 +63,11 @@ import {
 import { OBJECT_KEY_RE, validateOptions, validateSource } from './backup-plan.js';
 import { createKey, deleteKey, getKeyRow, keyInUse, keyMaterialById, listKeyRows, serializeKey } from './backup-keys.js';
 import { decryptFile, sha256File } from './backup-crypto.js';
-import { importArchive, importTempFile } from './backup-import.js';
+import { importArchive, ImportSessions } from './backup-import.js';
 import { executeRestore } from './backup-restore.js';
+import { makeTempDir } from './temp-dir.js';
+import { SECURITY_HEADERS, applySecurityHeaders } from './http-security.js';
+import { drainWithin } from './shutdown.js';
 
 interface Deps { db: DB; pool: SshPool; poller: Poller; monitor: Monitor; actions: Actions; updates: Updates; history: History; gc: Gc; kubeGc: KubeGc; volumes: VolumeManager }
 
@@ -108,19 +110,30 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   const { db, pool, poller, monitor, actions, updates, history, gc, kubeGc, volumes } = d;
   const build = buildInfo();
   const updateCheck = new UpdateCheck(config.updateUrl, build.version);
+  let updateCheckTimer: NodeJS.Timeout | null = null;
   if (updateCheck.enabled) {
     void updateCheck.refresh();
-    setInterval(() => void updateCheck.refresh(), 6 * 3600_000).unref();
+    updateCheckTimer = setInterval(() => void updateCheck.refresh(), 6 * 3600_000);
+    updateCheckTimer.unref();
   }
   const jobs = new JobStore();
-  const backupImports = new Map<string, { file: string; dir: string; targetId: string; actor: string; offset: number; createdAt: number }>();
+  const backupImports = new ImportSessions();
+  backupImports.sweep();
+  const importSweepTimer = setInterval(() => backupImports.sweep(), 5 * 60_000);
+  importSweepTimer.unref();
+  let closing = false;
   const ip = (req: FastifyRequest) => req.ip;
   // Hijacked SSE/WebSocket responses are invisible to Fastify's normal close tracking. Close them before close().
   const liveClosers = new Set<() => void>();
   const trackLive = (close: () => void) => { liveClosers.add(close); return () => liveClosers.delete(close); };
   app.addHook('preClose', async () => {
+    closing = true;
     for (const close of [...liveClosers]) { try { close(); } catch { /* ignore */ } }
     liveClosers.clear();
+  });
+  app.addHook('onSend', async (_req, reply, payload) => {
+    applySecurityHeaders(reply);
+    return payload;
   });
 
   /* ---- auth gate ---- */
@@ -128,6 +141,8 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
 
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof ActionError) return reply.code(err.status).send({ error: err.message });
+    if (err.statusCode === 413) return reply.code(413).send({ error: 'Request body is too large.' });
+    if (err.statusCode === 415) return reply.code(415).send({ error: 'Unsupported media type.' });
     if (err.validation || err.statusCode === 400) return reply.code(400).send({ error: err.message });
     app.log.error(err);
     return reply.code(500).send({ error: 'internal error' });
@@ -597,7 +612,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (t.code !== 0) bad('Backup not found on the host', 404);
     reply.hijack();
     const res = reply.raw;
-    res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Length': t.stdout.trim(), 'Content-Disposition': `attachment; filename="${file}"`, 'Cache-Control': 'no-store' });
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/gzip', 'Content-Length': t.stdout.trim(), 'Content-Disposition': `attachment; filename="${file}"`, 'Cache-Control': 'no-store' });
     let handle: { close(): void } | null = null;
     let gone = false;
     const stop = () => { gone = true; handle?.close(); };
@@ -636,7 +651,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const { r, h } = cont((req.params as any).id);
     reply.hijack();
     const res = reply.raw;
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     let buf = '';
     let gone = false;
     let handle: { close(): void } | null = null;
@@ -1495,16 +1510,22 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
 
   /* ---- backup and restore ---- */
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})/, '$1-');
-  const sendFile = (reply: FastifyReply, file: string, name: string, cleanup = false) => {
+  const sendFile = (reply: FastifyReply, file: string, name: string, cleanupDir?: string) => {
     const stream = fs.createReadStream(file);
-    if (cleanup) stream.on('close', () => fs.rm(file, { force: true }, () => {}));
+    if (cleanupDir) {
+      const cleanup = () => fs.rmSync(cleanupDir, { recursive: true, force: true });
+      stream.on('close', cleanup);
+      stream.on('error', cleanup);
+    }
     return reply.header('content-type', 'application/vnd.sqlite3').header('content-disposition', `attachment; filename="${name}"`).header('cache-control', 'no-store').send(stream);
   };
   app.get('/api/backup', async (req, reply) => {
-    const tmp = path.join(os.tmpdir(), `cm-backup-${crypto.randomBytes(6).toString('hex')}.sqlite`);
-    await writeBackup(db, tmp);
+    const dir = makeTempDir('cm-backup-');
+    const tmp = path.join(dir, 'backup.sqlite');
+    try { await writeBackup(db, tmp); }
+    catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
     monitor.logEvent(null, 'action', 'database', `database backup downloaded by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
-    return sendFile(reply, tmp, `container-manager-${stamp()}.sqlite`, true);
+    return sendFile(reply, tmp, `container-manager-${stamp()}.sqlite`, dir);
   });
   app.get('/api/backups', async () => ({ keep: KEEP_DAILY, files: listBackups(config.dataDir) }));
   app.get('/api/backups/:name', async (req, reply) => {
@@ -1780,10 +1801,17 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
 
   recoverInterruptedRuns(db);
   const backupTimer = setInterval(() => {
+    if (closing) return;
     void backupSchedulerTick(db, pool, jobs, monitor).catch(e => app.log.warn(`backup scheduler: ${(e as Error).message}`));
   }, 60_000);
   backupTimer.unref();
-  app.addHook('onClose', async () => clearInterval(backupTimer));
+  app.addHook('onClose', async () => {
+    if (updateCheckTimer) clearInterval(updateCheckTimer);
+    clearInterval(backupTimer);
+    clearInterval(importSweepTimer);
+    backupImports.clear();
+    await drainWithin(Promise.all([jobs.drain(), onboardJobs.drain()]));
+  });
 
   /* ---- backups (stack/container/volume snapshots, plans, runs, targets) ---- */
   const backupSourceExists = (src: { kind: string; hostId: string; name: string }): boolean => {
@@ -1839,7 +1867,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (!OBJECT_KEY_RE.test(String(row.object_key ?? ''))) bad('Invalid snapshot object key', 500);
     const target = getTargetRow(db, row.target_id);
     if (!target) bad('The target for this backup no longer exists.', 404);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-bk-dl-'));
+    const dir = makeTempDir('cm-bk-dl-');
     const stored = path.join(dir, path.posix.basename(row.object_key));
     try {
       await downloadObjectToFile(db, pool, target, row.object_key, stored);
@@ -1913,10 +1941,8 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (!target) bad('Backup target not found', 404);
     const originalName = String(b?.filename ?? 'snapshot.tar.gz');
     if (!/\.(tar\.gz|tgz)$/i.test(originalName)) bad('Upload a .tar.gz snapshot archive.');
-    const tmp = importTempFile();
-    const id = crypto.randomUUID();
-    backupImports.set(id, { file: tmp.file, dir: tmp.dir, targetId: target.id, actor: req.actor, offset: 0, createdAt: Date.now() });
-    return reply.code(201).send({ importId: id, chunkSize: 4 * 1024 * 1024 });
+    const session = backupImports.create(target.id, req.actor);
+    return reply.code(201).send({ importId: session.id, chunkSize: 4 * 1024 * 1024 });
   });
   app.put('/api/backups/import/:id', async (req, reply) => {
     const id = (req.params as any).id;
@@ -1929,21 +1955,21 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (state.offset + body.length > 5 * 1024 * 1024 * 1024) bad('Snapshot is larger than 5 GB.');
     fs.appendFileSync(state.file, body);
     state.offset += body.length;
+    state.updatedAt = Date.now();
     return { ok: true, received: state.offset };
   });
   app.post('/api/backups/import/:id/finish', async (req, reply) => {
     const id = (req.params as any).id;
     const state = backupImports.get(id);
     if (!state) bad('Import not found or expired', 404);
-    if (!state.offset) { backupImports.delete(id); fs.rmSync(state.dir, { recursive: true, force: true }); bad('No data was uploaded.'); }
+    if (!state.offset) { backupImports.remove(id); bad('No data was uploaded.'); }
     try {
       const r = await importArchive(db, pool, { file: state.file, targetId: state.targetId, originalName: 'snapshot.tar.gz', actor: state.actor });
       monitor.logEvent(null, 'action', 'snapshot', `snapshot imported by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
       bus.changed('backups');
       return reply.code(201).send({ ok: true, ...r });
     } finally {
-      backupImports.delete(id);
-      fs.rmSync(state.dir, { recursive: true, force: true });
+      backupImports.remove(id);
     }
   });
   app.delete('/api/backups/snapshots/:id', async req => {
@@ -2096,7 +2122,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   app.get('/api/stream', async (req: FastifyRequest, reply: FastifyReply) => {
     reply.hijack();
     const res = reply.raw;
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     res.write('retry: 3000\n\n');
     const on = (kind: string) => res.write(`event: changed\ndata: ${kind}\n\n`);
     bus.on('changed', on);

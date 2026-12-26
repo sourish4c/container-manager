@@ -5,12 +5,13 @@ services:
     build:
       context: .
       args:
-        CM_COMMIT: ${CM_COMMIT:-dev}        # deploy.sh sets these from git; for a manual build:
+        CM_COMMIT: ${CM_COMMIT:-dev}        # scripts/deploy-remote.sh sets these from git; for a manual build:
         CM_BUILD_DATE: ${CM_BUILD_DATE:-}   # export CM_COMMIT=$(git rev-parse --short HEAD) CM_BUILD_DATE=$(git log -1 --format=%cs)
     image: localhost/container-manager:${CM_TAG:-latest}   # pin a release with CM_TAG=<version>
     container_name: container-manager
     user: "${CM_UID:-1000}:${CM_GID:-1000}"   # match the host user that owns ./data and ./secrets
     restart: unless-stopped
+    stop_grace_period: 30s   # shutdown drains active jobs and polls before exiting
     ports:
       - "3100:3100"   # bind to 127.0.0.1:3100 if you put a reverse proxy in front
     environment:
@@ -19,7 +20,10 @@ services:
       CM_ADMIN_PASSWORD_FILE: /run/secrets/cm_admin_password
       CM_SSH_KEY_FILE: /run/secrets/cm_ssh_key
       CM_SSH_PUB_FILE: /run/secrets/cm_ssh_key_pub
-      CM_POLL_INTERVAL_SEC: "20"
+      CM_POLL_INTERVAL_SEC: ${CM_POLL_INTERVAL_SEC:-20}
+      CM_COOKIE_SECURE: ${CM_COOKIE_SECURE:-false}
+      CM_TRUST_PROXY: ${CM_TRUST_PROXY:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       CM_BACKUP_ALLOW_ROOT: ${CM_BACKUP_ALLOW_ROOT:-false}
       CM_PUBLIC_URL: ${CM_PUBLIC_URL:-}
       CM_PROJECT_URL: ${CM_PROJECT_URL:-}   # the project site, shown as "Website" in Settings > About

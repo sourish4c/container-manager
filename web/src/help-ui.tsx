@@ -370,7 +370,7 @@ export function HelpApiPage() {
                 <b>Recommended:</b> Authenticate automation, scripts, and webhooks using a Bearer token with the header <code>Authorization: Bearer cmt_&lt;secret&gt;</code>. Bearer tokens do not need the CSRF header. Create and manage tokens in <b>Settings &rarr; API tokens</b>.
               </p>
               <div className="notice" style={{ margin: 0 }}>
-                <b>Token scopes and session-only endpoints:</b> Tokens are scoped to either <code>read</code> (GET/HEAD requests only) or <code>write</code>. Sensitive operations require a full browser login session and reject tokens of any scope: managing API tokens (<code>/api/tokens</code>), database restore and backups, container web terminal, host/cluster management, registry credentials, volume backup downloads, and Compose file edits.
+                <b>Token scopes and session-only endpoints:</b> <code>read</code> tokens can only use GET/HEAD. <code>write</code> tokens can run normal actions (container, stack and Kubernetes workload actions/updates, notes, mutes, incident resolves, update checks and volume-backup creation <code>POST /api/containers/:id/volumes/backup</code>), but both scopes are refused on session-only routes: token and auth management, webhooks, hosts/clusters/onboarding/deploys, catalog template writes/installs, image builds and checks, compose fetch/read/edit/history, cleanup removals and pod deletion, registry/settings/tag writes, the backup centre <code>/api/backups/...</code>, database backup/restore, volume-archive download/delete, and terminals.
               </div>
               <p style={{ margin: 0 }}>
                 Alternatively, authenticate interactive tools by calling <code>POST /api/login</code> with the admin password to receive an HttpOnly session cookie <code>cm_session</code>. Cookie requests for state-mutating methods (<code>POST</code>, <code>PUT</code>, <code>DELETE</code>) require the <code>x-cm-csrf: 1</code> header.
@@ -525,7 +525,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET / PUT</span></td>
                     <td className="mono">/api/settings</td>
-                    <td>Alert thresholds, rules, Slack and digest settings (write is session-only); <code>POST /api/settings/slack-test</code> sends a test</td>
+                    <td>Alert thresholds, rules, Slack and digest settings (write is session-only); <code>POST /api/settings/slack-test</code> sends a test (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
@@ -600,7 +600,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge amber">WS</span></td>
                     <td className="mono">/api/containers/:id/terminal</td>
-                    <td>Interactive container shell WebSocket stream (<code>?shell=/bin/sh</code>)</td>
+                    <td>Interactive container shell WebSocket stream (<code>?shell=/bin/sh</code>; session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
@@ -610,12 +610,12 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/stacks/validate</td>
-                    <td>Dry-run a compose file with <code>docker compose config -q</code>, with its ports and free-port suggestions</td>
+                    <td>Dry-run a compose file with <code>docker compose config -q</code>, with its ports and free-port suggestions (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/stacks/ports</td>
-                    <td>Check the ports a compose file declares, without SSH or writing anything</td>
+                    <td>Check the ports a compose file declares, without SSH or writing anything (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
@@ -630,12 +630,12 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/images/check</td>
-                    <td>Check git, the build directory and folder writability before a build</td>
+                    <td>Check git, the build directory and folder writability before a build (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/containers/check</td>
-                    <td>Check the name, the image on the host and the declared ports before creating</td>
+                    <td>Check the name, the image on the host and the declared ports before creating (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
@@ -645,12 +645,12 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/backups/overview, /api/backups/inspect, /api/backups/snapshots, /api/backups/plans, /api/backups/runs, /api/backups/runs/:id, /api/backups/targets</td>
-                    <td>Backup centre: inventory, source inspection, snapshots, plans, runs and storage targets with tags (target credentials are never returned)</td>
+                    <td>Backup centre: inventory, source inspection, snapshots, plans, runs and storage targets with tags (target credentials are never returned; all backup-centre routes are session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
                     <td className="mono">/api/backups/run, /api/backups/plans/:id/run, /api/backups/targets/:id/test</td>
-                    <td>Start a stack/container/volume snapshot or a plan as a job, or test a backup target</td>
+                    <td>Start a stack/container/volume snapshot or a plan as a job, or test a backup target (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -735,17 +735,17 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/containers/:id/volumes/backup</td>
-                    <td>Back up one of the container's own mounts: <code>{`{"volume": "...", "pause": true}`}</code></td>
+                    <td>Back up one of the container's own mounts: <code>{`{"volume": "...", "pause": true}`}</code> (allowed for write tokens)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/containers/:id/volumes/backups[/:file]</td>
-                    <td>List archives on the host, or download one</td>
+                    <td>List archives on the host, or download one (listing is allowed for tokens; downloading <code>/:file</code> is session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge red">DELETE</span></td>
                     <td className="mono">/api/containers/:id/volumes/backups/:file</td>
-                    <td>Delete an archive from the host</td>
+                    <td>Delete an archive from the host (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -780,27 +780,27 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/webhooks</td>
-                    <td>Add a webhook (max 2): <code>{`{"name": "...", "url": "https://...", "format": "custom"|"slack"|"discord"|"ntfy"|"gotify", "template": "...", "rules": ["stopped"], "digest": false, "enabled": true, "headers": "Authorization: Bearer ..."}`}</code></td>
+                    <td>Add a webhook (max 2): <code>{`{"name": "...", "url": "https://...", "format": "custom"|"slack"|"discord"|"ntfy"|"gotify", "template": "...", "rules": ["stopped"], "digest": false, "enabled": true, "headers": "Authorization: Bearer ..."}`}</code> (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge amber">PUT</span></td>
                     <td className="mono">/api/webhooks/:id</td>
-                    <td>Edit a webhook; a blank <code>url</code> or <code>headers</code> keeps the stored value</td>
+                    <td>Edit a webhook; a blank <code>url</code> or <code>headers</code> keeps the stored value (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge red">DELETE</span></td>
                     <td className="mono">/api/webhooks/:id</td>
-                    <td>Remove a webhook</td>
+                    <td>Remove a webhook (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/webhooks/:id/test</td>
-                    <td>Send a test notification now</td>
+                    <td>Send a test notification now (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST / GET</span></td>
                     <td className="mono">/api/hosts/onboard, /api/hosts/onboard/:jobId, /api/onboard/:hostId</td>
-                    <td>Install Docker on a new host as a job, read its log (session-only), and the callback the generated script calls</td>
+                    <td>Install Docker on a new host as a job, read its log (both session-only), and the callback the generated script calls</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
@@ -815,22 +815,22 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/stacks/:hostId/:name/compose</td>
-                    <td>Read stack Compose file and directory</td>
+                    <td>Read stack Compose file and directory (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/stacks/:hostId/:name/compose/history, /api/stacks/:hostId/:name/compose/history/:versionId</td>
-                    <td>List saved Compose revisions with SHA-256 hashes and author info, or read one revision</td>
+                    <td>List saved Compose revisions with SHA-256 hashes and author info, or read one revision (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge amber">PUT</span></td>
                     <td className="mono">/api/stacks/:hostId/:name/compose</td>
-                    <td>Save or redeploy Compose file: <code>{`{"mode": "validate"|"save"|"redeploy"}`}</code></td>
+                    <td>Save or redeploy Compose file: <code>{`{"mode": "validate"|"save"|"redeploy"}`}</code> (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge blue">POST</span></td>
+                    <td><span className="badge green">GET</span> / <span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:id/gc</td>
-                    <td>Run disk cleanup job to prune dangling images and build cache</td>
+                    <td>Scan for junk, or remove picked items as a job (POST is session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>

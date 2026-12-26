@@ -80,12 +80,31 @@ const OK_TTL = 30 * 60000, ERR_TTL = 10 * 60000;
 
 export class Updates {
   private running = false;
+  private stopped = false;
+  private timers: NodeJS.Timeout[] = [];
+  private tasks = new Set<Promise<unknown>>();
   constructor(private db: DB, private pool: SshPool) {}
 
   start(): void {
-    setInterval(() => void digestTick(this.db), 60000);
-    setTimeout(() => void this.checkAll(), 90000);
-    setInterval(() => void this.checkAll(), 12 * 3600000);
+    this.stopped = false;
+    const track = (p: Promise<unknown>) => { this.tasks.add(p); void p.then(() => this.tasks.delete(p), () => this.tasks.delete(p)); };
+    const digestTimer = setInterval(() => { const p = digestTick(this.db); track(p); void p.catch(() => undefined); }, 60000);
+    const firstCheck = setTimeout(() => { const p = this.checkAll(); track(p); void p.catch(() => undefined); }, 90000);
+    const checkTimer = setInterval(() => { const p = this.checkAll(); track(p); void p.catch(() => undefined); }, 12 * 3600000);
+    for (const t of [digestTimer, firstCheck, checkTimer]) t.unref?.();
+    this.timers.push(digestTimer, firstCheck, checkTimer);
+  }
+
+  stop(): void {
+    this.stopped = true;
+    for (const t of this.timers) { clearTimeout(t); clearInterval(t); }
+    this.timers = [];
+  }
+
+  /** Wait for an update check or digest tick already in flight (used by graceful shutdown). */
+  async drain(): Promise<void> {
+    this.stop();
+    await Promise.allSettled([...this.tasks]);
   }
 
   isRunning(): boolean { return this.running; }
@@ -175,7 +194,7 @@ export class Updates {
 
   /** Check every image a host runs (containers on a Docker host, workload images on a cluster). Never pulls or changes anything. */
   async checkAll(hostId?: string, force = false): Promise<{ checked: number; updates: number; recreate: number; unknown: number }> {
-    if (this.running) return { checked: 0, updates: 0, recreate: 0, unknown: 0 };
+    if (this.stopped || this.running) return { checked: 0, updates: 0, recreate: 0, unknown: 0 };
     this.running = true; bus.changed('updates');
     const sum = { checked: 0, updates: 0, recreate: 0, unknown: 0 };
     const run: RunState = { fetched: new Map(), limited: new Set() };

@@ -1,7 +1,6 @@
 /** Restore a stack or volume snapshot onto a Docker host. Explicit and conservative: overwrite requires replace. */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { parse } from 'yaml';
 import type { DB } from './db.js';
@@ -17,6 +16,7 @@ import { decryptFile } from './backup-crypto.js';
 import { readManifestFromArchive, type SnapshotManifest } from './backup-import.js';
 import { safeSlug, isProtectedPath, isWithin } from './backup-plan.js';
 import { composeRestoreRisk, normalizeHostPath } from './backup-safety.js';
+import { makeTempDir } from './temp-dir.js';
 
 export interface RestoreOptions { hostId: string; dir?: string; replace?: boolean }
 export interface RestoreResult { message: string; warnings: string[] }
@@ -86,7 +86,7 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
   if (row.source_kind === 'container') throw new Error('Automatic restore is available for stack and volume snapshots. A container snapshot has no compose file; restore it manually from its archive.');
   const s = pool.get(host);
   const home = await safeHome(s);
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-bk-restore-'));
+  const tmpDir = makeTempDir('cm-bk-restore-');
   const workDir = `${home}/container-manager-restore/${crypto.randomBytes(6).toString('hex')}`;
   const warnings: string[] = [];
   try {

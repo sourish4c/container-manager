@@ -25,8 +25,8 @@ ssh "$HOST" "mkdir -p $DIR/src $DIR/data $DIR/secrets && chmod 700 $DIR/secrets"
 rsync -az --delete \
   --exclude node_modules --exclude dist --exclude demo --exclude .git --exclude 'api/test' --exclude PLAN.md \
   --exclude docker-compose.yml --exclude secrets --exclude data --exclude .env --exclude README.md --exclude scripts \
-  --exclude site --exclude LICENSE \
-  --exclude AGENTS.md --exclude .gitignore --exclude .deploy.env \
+  --exclude site \
+  --exclude AGENTS.md --exclude .gitignore --exclude .deploy.env --exclude PUBLISHING.md --exclude gaps.md \
   ./ "$HOST:$DIR/src/"
 sed 's#context: \.$#context: ./src#' docker-compose.yml | ssh "$HOST" "cat > $DIR/compose.yaml"
 
