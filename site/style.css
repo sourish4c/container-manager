@@ -133,6 +133,8 @@ h1 {
 .shot img { width: 100%; }
 .shot figcaption { padding: 10px 14px; font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--border); }
 .hero-shot { border-radius: 14px; }
+.video-shot { max-width: 960px; margin: 0 auto; }
+.video-shot video { display: block; width: 100%; height: auto; background: #000; }
 .hero-shot img { border-bottom: 0; }
 
 /* ---- bands ---- */
