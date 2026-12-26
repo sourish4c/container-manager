@@ -47,6 +47,8 @@ describe('notes', () => {
   });
   it('validates input', () => {
     expect(checkNote({ scope: 'global', title: 't' }, true)).toBeNull();
+    expect(checkNote({ targetId: {} }, false)).toMatch(/targetId/);
+    expect(checkNote({ title: 123 }, false)).toMatch(/Title/);
     expect(checkNote({ scope: 'container', targetId: 'h1/web', title: 't', tags: ['a'] }, true)).toBeNull();
     expect(checkNote({ scope: 'stack', targetId: 'h1/plex', title: 't' }, true)).toBeNull();
     expect(checkNote({ scope: 'bogus', title: 't' }, true)).toMatch(/scope/);
@@ -60,6 +62,29 @@ describe('notes', () => {
     expect(checkNote({ title: '' }, false)).toMatch(/Title/);
   });
 
+  it('logs create, edit and delete note changes with the actor and category', async () => {
+    const db = freshDb();
+    const logged: any[][] = [];
+    const app = fastify();
+    await app.register(cookie);
+    registerRoutes(app, {
+      db, pool: {} as never, poller: {} as never, monitor: { logEvent: (...args: any[]) => logged.push(args), schedule() {} } as never,
+      actions: {} as never, updates: {} as never, history: {} as never, gc: {} as never, kubeGc: {} as never, volumes: {} as never,
+    });
+    const headers = { cookie: `cm_session=${createSession(db).token}`, 'x-cm-csrf': '1' };
+    const created = await app.inject({ method: 'POST', url: '/api/notes', headers, payload: { scope: 'global', title: 'Runbook', content: 'steps' } });
+    expect(created.statusCode).toBe(200);
+    const id = created.json().id as string;
+    expect((await app.inject({ method: 'PUT', url: `/api/notes/${id}`, headers, payload: { title: 'Runbook 2' } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'PUT', url: `/api/notes/${id}`, headers, payload: { targetId: {} } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'DELETE', url: `/api/notes/${id}`, headers })).statusCode).toBe(200);
+    expect(logged.map(x => x[4])).toEqual([
+      { actor: 'admin', category: 'edit' },
+      { actor: 'admin', category: 'edit' },
+      { actor: 'admin', category: 'edit' },
+    ]);
+    expect(logged.map(x => x[3])).toEqual(expect.arrayContaining([expect.stringMatching(/note created by admin/), expect.stringMatching(/note edited by admin/), expect.stringMatching(/note deleted by admin/)]));
+  });
   it('flags a note whose stack, workload or container is gone and leaves global notes alone', () => {
     const db = freshDb();
     db.prepare("INSERT INTO containers(id, host_id, container_id, name, image, state, stack, updated_at) VALUES('h1/web','h1','c1','web','nginx','running','plex',1)").run();
@@ -187,6 +212,35 @@ describe('compose history', () => {
     expect(job.message).toContain('Saved and redeployed');
     expect(job.lines.join('\n')).toContain('up -d');
     expect(job.steps.map((x: any) => x.label)).toEqual(['Saving the compose file', 'Redeploying the stack (docker compose up -d)']);
+  });
+});
+
+describe('kubernetes workload update route', () => {
+  it('supports synchronous and async updates', async () => {
+    const db = freshDb();
+    const calls: string[] = [];
+    const actions = { kubeWorkloadUpdate: async () => { calls.push('update'); return 'updated workload'; } };
+    const app = fastify();
+    await app.register(cookie);
+    registerRoutes(app, {
+      db, pool: {} as never, poller: { pollHost: async () => undefined } as never, monitor: { logEvent() {}, schedule() {} } as never,
+      actions: actions as never, updates: { checkAll: async () => undefined } as never, history: {} as never, gc: {} as never, kubeGc: {} as never, volumes: {} as never,
+    });
+    const headers = { cookie: `cm_session=${createSession(db).token}`, 'x-cm-csrf': '1' };
+    const url = '/api/kube/h1/workloads/apps/Deployment/web/action';
+    const sync = await app.inject({ method: 'POST', url, headers, payload: { action: 'update' } });
+    expect(sync.statusCode, sync.body).toBe(200);
+    expect(sync.json()).toMatchObject({ ok: true, message: 'updated workload' });
+    const started = await app.inject({ method: 'POST', url, headers, payload: { action: 'update', async: true } });
+    expect(started.statusCode, started.body).toBe(202);
+    let job: any = null;
+    for (let i = 0; i < 20; i++) {
+      job = (await app.inject({ url: `/api/jobs/${started.json().jobId}`, headers })).json();
+      if (job.status !== 'running') break;
+      await new Promise(r => setTimeout(r, 10));
+    }
+    expect(job.status).toBe('done');
+    expect(calls).toEqual(['update', 'update']);
   });
 });
 

@@ -392,7 +392,12 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (db.prepare('SELECT 1 FROM hosts WHERE name = ?').get(name)) bad('A host with this name already exists.', 409);
     if (b.mode === 'install') {
       if (onboardJobs.running(`${target.address}:${target.port}`)) bad('An install is already running for this host.', 409);
-      const job = onboardJobs.start(target, hostKey => insertHost(name, target, { hostKey, tags }));
+      const actor = req.actor;
+      const job = onboardJobs.start(target, hostKey => {
+        const id = insertHost(name, target, { hostKey, tags });
+        monitor.logEvent(id, 'action', name, `host added by ${actor} (${viaOf(actor)}) after Docker install`, { actor, category: 'edit' });
+        return id;
+      });
       return reply.code(202).send({ jobId: job.id });
     }
     let fp: string | null = null;
@@ -1178,25 +1183,29 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (!h || h.orchestrator !== 'kubernetes') bad('Cluster not found', 404);
     return kubeSnapshot(id);
   });
+  const runKubeUpdate = async (p: any, actor: string, pr: Progress) => {
+    const message = await actions.kubeWorkloadUpdate(p.hostId, p.ns, p.kind, p.name, actor, pr);
+    pr.step('Refreshing cluster state');
+    await poller.pollHost(p.hostId).catch(() => undefined);
+    pr.step('Refreshing update status');
+    try { await updates.checkAll(p.hostId); } catch { /* best effort; the next scheduled check fixes it */ }
+    // The rollout can finish while the controller keeps the old pods: a pod that cannot start (an unparseable image
+    // name, a failed pull) never becomes ready. The image state is the honest answer, so it decides the outcome.
+    const images = (() => { try { return JSON.parse((db.prepare('SELECT images FROM kube_workloads WHERE host_id = ? AND ns = ? AND kind = ? AND name = ?').get(p.hostId, p.ns, p.kind, p.name) as { images: string } | undefined)?.images ?? '[]') as string[]; } catch { return []; } })();
+    const stale = images.filter(img => (db.prepare("SELECT 1 FROM image_status WHERE host_id = ? AND ref = ? AND state = 'update-available'").get(p.hostId, img)));
+    if (stale.length) throw new ActionError(`The rollout finished but ${stale.join(', ')} is still the image the cluster serves. The new one could not be pulled; check the pod events (kubectl describe pod) and the image name.`, 502);
+    return message;
+  };
   app.post('/api/kube/:hostId/workloads/:ns/:kind/:name/action', async (req, reply) => {
     const p = req.params as any; const b = req.body as any;
-    if (b?.action === 'update' && b?.async === true) {
-      const job = jobs.start(`Update ${p.kind} ${p.ns}/${p.name}`,
-        ['Reading the workload template', 'Checking the registry', 'Updating the pod template', 'Waiting for the rollout', 'Refreshing cluster state', 'Refreshing update status'],
-        async pr => {
-          const message = await actions.kubeWorkloadUpdate(p.hostId, p.ns, p.kind, p.name, req.actor, pr);
-          pr.step('Refreshing cluster state');
-          await poller.pollHost(p.hostId).catch(() => undefined);
-          pr.step('Refreshing update status');
-          try { await updates.checkAll(p.hostId); } catch { /* best effort; the next scheduled check fixes it */ }
-          // The rollout can finish while the controller keeps the old pods: a pod that cannot start (an unparseable image
-          // name, a failed pull) never becomes ready. The image state is the honest answer, so it decides the outcome.
-          const images = (() => { try { return JSON.parse((db.prepare('SELECT images FROM kube_workloads WHERE host_id = ? AND ns = ? AND kind = ? AND name = ?').get(p.hostId, p.ns, p.kind, p.name) as { images: string } | undefined)?.images ?? '[]') as string[]; } catch { return []; } })();
-          const stale = images.filter(img => (db.prepare("SELECT 1 FROM image_status WHERE host_id = ? AND ref = ? AND state = 'update-available'").get(p.hostId, img)));
-          if (stale.length) throw new ActionError(`The rollout finished but ${stale.join(', ')} is still the image the cluster serves. The new one could not be pulled; check the pod events (kubectl describe pod) and the image name.`, 502);
-          return message;
-        });
-      return reply.code(202).send({ ok: true, jobId: job.id });
+    if (b?.action === 'update') {
+      if (b?.async === true) {
+        const job = jobs.start(`Update ${p.kind} ${p.ns}/${p.name}`,
+          ['Reading the workload template', 'Checking the registry', 'Updating the pod template', 'Waiting for the rollout', 'Refreshing cluster state', 'Refreshing update status'],
+          pr => runKubeUpdate(p, req.actor, pr));
+        return reply.code(202).send({ ok: true, jobId: job.id });
+      }
+      return { ok: true, message: await runKubeUpdate(p, req.actor, NO_PROGRESS) };
     }
     if (!['restart', 'scale'].includes(b?.action)) bad('action must be restart, scale or update');
     return { ok: true, message: await actions.kubeWorkload(p.hostId, p.ns, p.kind, p.name, b.action, b.replicas === undefined ? undefined : Number(b.replicas), req.actor) };
@@ -1227,7 +1236,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     return rows.map(r => serializeIncident(r, r.state === 'open' && !!r.host_id && isMuted(mutes, { hostId: r.host_id, target: r.target, stack: r.stack, type: r.type })));
   });
   app.post('/api/incidents/:id/resolve', async req => {
-    if (!monitor.resolveManually(Number((req.params as any).id))) bad('Incident not open', 404);
+    if (!monitor.resolveManually(Number((req.params as any).id), req.actor)) bad('Incident not open', 404);
     return { ok: true };
   });
 
@@ -1717,6 +1726,11 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const q = req.query as any;
     return markOrphans(db, listNotes(db, { scope: q?.scope, targetId: q?.targetId, q: q?.q }));
   });
+  const noteHostId = (scope: string, targetId: string | null | undefined): string | null => {
+    if (!targetId) return null;
+    const id = scope === 'host' ? targetId : targetId.split('/')[0];
+    return id && db.prepare('SELECT 1 FROM hosts WHERE id = ?').get(id) ? id : null;
+  };
   app.post('/api/notes', async (req, reply) => {
     const b = req.body as any;
     const err = checkNote({ ...b, scope: b?.scope ?? 'global' }, true);
@@ -1729,6 +1743,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
       tags: b.tags,
       pinned: b.pinned,
     });
+    monitor.logEvent(noteHostId(note.scope, note.targetId), 'action', note.title, `note created by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
     bus.changed('notes');
     return note;
   });
@@ -1750,12 +1765,15 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
       targetId: b?.targetId,
     });
     if (!note) return bad('Note not found', 404);
+    monitor.logEvent(noteHostId(note.scope, note.targetId), 'action', note.title, `note edited by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
     bus.changed('notes');
     return note;
   });
   app.delete('/api/notes/:id', async (req, reply) => {
+    const existing = getNote(db, (req.params as any).id);
     const ok = deleteNote(db, (req.params as any).id);
     if (!ok) return bad('Note not found', 404);
+    if (existing) monitor.logEvent(noteHostId(existing.scope, existing.targetId), 'action', existing.title, `note deleted by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
     bus.changed('notes');
     return { ok: true };
   });

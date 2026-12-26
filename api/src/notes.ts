@@ -128,6 +128,7 @@ export function checkNote(b: { scope?: unknown; targetId?: unknown; title?: unkn
     if (typeof b.scope !== 'string' || !(NOTE_SCOPES as readonly string[]).includes(b.scope)) return `scope must be one of: ${NOTE_SCOPES.join(', ')}`;
     if (b.scope !== 'global' && (typeof b.targetId !== 'string' || !b.targetId.trim())) return 'targetId is required for a host, stack, workload or container note';
   }
+  if (b.targetId !== undefined && b.targetId !== null && (typeof b.targetId !== 'string' || b.targetId.length > 300 || /[\r\n\0]/.test(b.targetId))) return 'targetId must be text';
   if (creating || b.title !== undefined) { if (typeof b.title !== 'string' || !b.title.trim()) return 'Title is required'; }
   if (b.content !== undefined && (typeof b.content !== 'string' || b.content.length > MAX_NOTE_CHARS)) return `content must be text of at most ${MAX_NOTE_CHARS} characters`;
   if (b.tags !== undefined && (!Array.isArray(b.tags) || b.tags.length > 20 || b.tags.some(t => typeof t !== 'string' || t.length > 40))) return 'tags must be up to 20 short strings';

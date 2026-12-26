@@ -11,7 +11,7 @@ import { createToken } from '../src/tokens.js';
 import { executeSourceBackup, inspectSource } from '../src/backup-engine.js';
 import {
   buildVolumeEntries, cleanSubpath, detectDb, isAnonymousVolume, isProtectedPath, isWithin, nextRunAt,
-  selectRetention, snapshotFilename, snapshotObjectKey, validateOptions, validateRetention, validateSchedule, OBJECT_KEY_RE, SNAPSHOT_FILE_RE,
+  selectRetention, snapshotFilename, snapshotObjectKey, validateOptions, validateRetention, validateSchedule, validRemotePath, OBJECT_KEY_RE, SNAPSHOT_FILE_RE,
 } from '../src/backup-plan.js';
 import { smbQuote, smbRemote, smbScript } from '../src/backup-targets.js';
 import { backupOverview, serializePlan, createPlanRow, parsePlanInput } from '../src/backup-runs.js';
@@ -69,6 +69,11 @@ describe('backup planning helpers', () => {
     expect(isProtectedPath('/var/run/docker.sock')).toBe(true);
     expect(isProtectedPath('/var/lib/docker/volumes/x')).toBe(true);
     expect(isProtectedPath('/home/user/app')).toBe(false);
+    expect(isProtectedPath('/./root')).toBe(true);
+    expect(isProtectedPath('//etc')).toBe(true);
+    expect(isProtectedPath('/home/../etc')).toBe(true);
+    expect(validRemotePath('/home/../etc')).toBe(false);
+    expect(validRemotePath('~/../etc')).toBe(false);
     expect(isWithin('/srv/app/data', '/srv/app')).toBe(true);
     expect(isWithin('/srv/app2', '/srv/app')).toBe(false);
     expect(isWithin('/srv/app', '/')).toBe(false);
@@ -372,6 +377,18 @@ describe('phase 2 API additions', () => {
     await server.close();
   });
 
+  it('keeps a disabled backup plan disabled on partial updates', async () => {
+    const { server, cookies } = await seedApp();
+    const target = await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Local', kind: 'local', hostId: 'h1', path: '/backups' } });
+    const created = await server.inject({ method: 'POST', url: '/api/backups/plans', cookies, headers: H, payload: { name: 'Paused plan', targetId: target.json().id, items: [{ kind: 'container', hostId: 'h1', name: 'web' }], schedule: { kind: 'manual' }, enabled: false } });
+    expect(created.statusCode, created.body).toBe(201);
+    expect(created.json().enabled).toBe(false);
+    const updated = await server.inject({ method: 'PUT', url: `/api/backups/plans/${created.json().id}`, cookies, headers: H, payload: { schedule: { kind: 'hourly', intervalHours: 2, minute: 0 } } });
+    expect(updated.statusCode, updated.body).toBe(200);
+    expect(updated.json().enabled).toBe(false);
+    await server.close();
+  });
+
   it('closes a live SSE stream before server shutdown resolves', async () => {
     const { server, cookies } = await seedApp();
     const address = await server.listen({ port: 0, host: '127.0.0.1' });
@@ -401,6 +418,8 @@ describe('phase 2 API additions', () => {
     expect(badCron.statusCode).toBe(400);
     expect(badCron.json().error).toMatch(/five fields/);
     expect((await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Bad S3', kind: 's3', endpoint: 'http://169.254.169.254', region: 'us-east-1', bucket: 'backups', accessKeyId: 'AKIATEST', secretAccessKey: 'x' } })).statusCode).toBe(400);
+    expect((await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Bad S3 v6', kind: 's3', endpoint: 'http://[::ffff:169.254.169.254]', region: 'us-east-1', bucket: 'backups', accessKeyId: 'AKIATEST', secretAccessKey: 'x' } })).statusCode).toBe(400);
+    expect((await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Bad S3 loopback', kind: 's3', endpoint: 'http://[::1]', region: 'us-east-1', bucket: 'backups', accessKeyId: 'AKIATEST', secretAccessKey: 'x' } })).statusCode).toBe(400);
     expect((await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Bad bucket', kind: 's3', endpoint: 'https://s3.example.com', region: 'us-east-1', bucket: 'Bad_Bucket', accessKeyId: 'AKIATEST', secretAccessKey: 'x' } })).statusCode).toBe(400);
     db.close();
     await server.close();

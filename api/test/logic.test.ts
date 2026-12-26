@@ -112,6 +112,17 @@ describe('Monitor reconcile', () => {
     await m.evaluate();
     expect(db.prepare("SELECT COUNT(*) n FROM incidents WHERE state='open'").get()).toEqual({ n: 1 });
   });
+  it('records who resolved an incident manually', async () => {
+    const m = new Monitor(db, async () => '');
+    addC({ state: 'exited', exit_code: 1 });
+    await m.evaluate();
+    const id = (db.prepare("SELECT id FROM incidents WHERE state='open'").get() as { id: number }).id;
+    expect(m.resolveManually(id, 'token:ci')).toBe(true);
+    expect(db.prepare('SELECT resolved_by FROM incidents WHERE id = ?').get(id)).toEqual({ resolved_by: 'token:ci' });
+    const ev = db.prepare("SELECT actor, category, message FROM events WHERE message LIKE '%resolved manually%' ORDER BY id DESC LIMIT 1").get() as { actor: string; category: string; message: string };
+    expect(ev).toMatchObject({ actor: 'token:ci', category: 'edit' });
+    expect(ev.message).toContain('by token:ci (API)');
+  });
   it('restart events during a UI action are ignored', () => {
     const m = new Monitor(db, async () => '');
     m.expect('h1', 'a');
@@ -164,7 +175,8 @@ describe('recreate args', () => {
 describe('helpers', () => {
   it('redacts env and logs', () => {
     expect(redactEnv(['DB_PASSWORD=x', 'TZ=UTC', 'API_KEY=y'])).toEqual(['DB_PASSWORD=redacted', 'TZ=UTC', 'API_KEY=redacted']);
-    expect(redactLog('login password=hunter2 ok')).not.toContain('hunter2');
+    expect(redactEnv(['ENCRYPTION_KEY=enc', 'SIGNING_KEY=sig', 'AWS_ACCESS_KEY_ID=AKIA', 'TZ=UTC'])).toEqual(['ENCRYPTION_KEY=redacted', 'SIGNING_KEY=redacted', 'AWS_ACCESS_KEY_ID=redacted', 'TZ=UTC']);
+    expect(redactLog('ENCRYPTION_KEY=enc SIGNING_KEY=sig login password=hunter2 ok')).not.toMatch(/enc|sig|hunter2/);
     expect(redactLog('Authorization: Bearer abcdef123456789')).not.toContain('abcdef123456789');
     expect(redactLog('postgres://u:pw@db/x')).not.toContain(':pw@');
   });
