@@ -16,7 +16,7 @@ The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/logi
 | `POST /api/hosts/onboard`, `GET /api/hosts/onboard/:jobId` | Install Docker on a new host (job with live log) or write `~/add-host.sh` |
 | `POST /api/onboard/:hostId`, `POST /api/hosts/:id/refresh`, `GET /api/ssh/publickey` | Callback the generated setup script uses (`x-onboard-token`), poll a host now, and the shared SSH public key shown by the Add-host dialog |
 | `GET /api/overview`, `GET /api/history/fleet?range=` | Dashboard extras: crash counts and uptime, fleet CPU and memory trend |
-| `GET /api/kube`, `GET /api/kube/:hostId`, `POST /api/kube/:hostId/workloads/:ns/:kind/:name/action`, `DELETE /api/kube/:hostId/pods/:ns/:pod`, `GET /api/kube/:hostId/pods/:ns/:pod/logs` | Cluster snapshot, restart or scale a workload, delete a pod, pod logs |
+| `GET /api/kube`, `GET /api/kube/:hostId`, `POST /api/kube/:hostId/workloads/:ns/:kind/:name/action`, `DELETE /api/kube/:hostId/pods/:ns/:pod`, `GET /api/kube/:hostId/pods/:ns/:pod/logs` | Cluster snapshot, restart, scale or update a workload (update as a job), delete a pod, pod logs |
 | `GET/PUT /api/stacks/:hostId/:name/compose` | Read and edit (`validate`, `save`, `redeploy`) a stack's compose files; add `"async": true` to a redeploy to get `202 {jobId}` and follow it in the progress window |
 | `POST /api/hosts/:id/reset-key`, `GET /api/hosts/:id/history` | Reset the pinned SSH key, host load and memory history |
 | `GET/POST /api/mutes`, `DELETE /api/mutes/:id` | Mutes and maintenance windows |

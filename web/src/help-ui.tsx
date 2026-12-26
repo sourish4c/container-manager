@@ -378,6 +378,11 @@ export function HelpApiPage() {
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/hosts/test</td>
+                    <td>Try SSH credentials without saving a host (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts</td>
                     <td>Add a Docker host or a cluster (session-only)</td>
                   </tr>
@@ -402,9 +407,19 @@ export function HelpApiPage() {
                     <td>List mutes and maintenance windows; add one</td>
                   </tr>
                   <tr>
+                    <td><span className="badge amber">DELETE</span></td>
+                    <td className="mono">/api/mutes/:id</td>
+                    <td>Remove a mute or maintenance window</td>
+                  </tr>
+                  <tr>
                     <td><span className="badge green">GET / PUT</span></td>
                     <td className="mono">/api/registries</td>
                     <td>Registry credentials for update checks, one login per registry and optional scope (write is session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span> / <span className="badge blue">POST</span></td>
+                    <td className="mono">/api/registries/:registry, /api/registries/:registry/test</td>
+                    <td>Remove saved credentials, or re-verify them against the registry (<code>?scope=</code>; session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -422,6 +437,7 @@ export function HelpApiPage() {
                     <td>Build version, commit and update status; <code>POST /api/version/check</code> checks now</td>
                   </tr>
                   <tr>
+                    <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/about</td>
                     <td>The About card: build, project links and facts about this instance (Node, uptime, data directory, database size, poll interval)</td>
                   </tr>
@@ -431,19 +447,54 @@ export function HelpApiPage() {
                     <td>Alert thresholds, rules, Slack and digest settings (write is session-only); <code>POST /api/settings/slack-test</code> sends a test</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">GET / POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/updates/check</td>
                     <td>Run an image update check now for containers and cluster workloads (<code>{`{"hostId": "..."}`}</code> optional); <code>POST /api/updates/digest</code> sends the digest (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/ssh/publickey</td>
-                    <td>The shared SSH public key to authorize on a host (session-only)</td>
+                    <td>The shared SSH public key to authorize on a host</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/overview</td>
                     <td>Crash restart leaderboard, fleet metrics, and 7-day availability</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/history/fleet</td>
+                    <td>Fleet CPU and memory trend (<code>?range=</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/kube</td>
+                    <td>Every Kubernetes cluster snapshot (nodes, workloads, pods, workload tags)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/kube/:hostId</td>
+                    <td>One cluster snapshot</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/kube/:hostId/workloads/:ns/:kind/:name/action</td>
+                    <td>Restart or scale a workload, or update its image (add <code>{`{"async": true}`}</code> to update to get <code>{`202 {jobId}`}</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/kube/:hostId/pods/:ns/:pod</td>
+                    <td>Delete one pod (its controller recreates it)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/kube/:hostId/pods/:ns/:pod/logs</td>
+                    <td>Pod logs (<code>?container=&amp;tail=</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span> / <span className="badge blue">POST</span></td>
+                    <td className="mono">/api/kube/:hostId/gc</td>
+                    <td>Scan a cluster for junk, or remove picked items as a job</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
@@ -461,43 +512,48 @@ export function HelpApiPage() {
                     <td>Live Server-Sent Events log stream for container</td>
                   </tr>
                   <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/containers/:id/history, /api/containers/:id/inspect</td>
+                    <td>7-day CPU and memory history (<code>?range=&amp;step=</code>) and container config with secrets redacted</td>
+                  </tr>
+                  <tr>
                     <td><span className="badge amber">WS</span></td>
                     <td className="mono">/api/containers/:id/terminal</td>
                     <td>Interactive container shell WebSocket stream (<code>?shell=/bin/sh</code>)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
-                    <td className="mono">/api/hosts/:id/stacks</td>
+                    <td className="mono">/api/hosts/:hostId/stacks</td>
                     <td>Create a new compose stack from <code>{'{name, compose, env}'}</code> as a job (session only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
-                    <td className="mono">/api/hosts/:id/stacks/validate</td>
+                    <td className="mono">/api/hosts/:hostId/stacks/validate</td>
                     <td>Dry-run a compose file with <code>docker compose config -q</code>, with its ports and free-port suggestions</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
-                    <td className="mono">/api/hosts/:id/stacks/ports</td>
+                    <td className="mono">/api/hosts/:hostId/stacks/ports</td>
                     <td>Check the ports a compose file declares, without SSH or writing anything</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
-                    <td className="mono">/api/hosts/:id/containers</td>
+                    <td className="mono">/api/hosts/:hostId/containers</td>
                     <td>Create a single container from <code>{'{name, image, ports, env, mounts, ...}'}</code> as a job (session only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
-                    <td className="mono">/api/hosts/:id/images</td>
+                    <td className="mono">/api/hosts/:hostId/images</td>
                     <td>Build an image from a Dockerfile as a job, optionally starting it (session only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
-                    <td className="mono">/api/hosts/:id/images/check</td>
+                    <td className="mono">/api/hosts/:hostId/images/check</td>
                     <td>Check git, the build directory and folder writability before a build</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
-                    <td className="mono">/api/hosts/:id/containers/check</td>
+                    <td className="mono">/api/hosts/:hostId/containers/check</td>
                     <td>Check the name, the image on the host and the declared ports before creating</td>
                   </tr>
                   <tr>
@@ -507,7 +563,7 @@ export function HelpApiPage() {
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
-                    <td className="mono">/api/backups/overview, /api/backups/inspect, /api/backups/snapshots, /api/backups/plans, /api/backups/runs, /api/backups/targets</td>
+                    <td className="mono">/api/backups/overview, /api/backups/inspect, /api/backups/snapshots, /api/backups/plans, /api/backups/runs, /api/backups/runs/:id, /api/backups/targets</td>
                     <td>Backup centre: inventory, source inspection, snapshots, plans, runs and storage targets with tags (target credentials are never returned)</td>
                   </tr>
                   <tr>
@@ -532,8 +588,13 @@ export function HelpApiPage() {
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/backups/keys</td>
+                    <td>List optional encryption keys (metadata only; key material is never returned)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span> / <span className="badge red">DELETE</span></td>
                     <td className="mono">/api/backups/keys, /api/backups/keys/:id</td>
-                    <td>List or delete optional encryption keys; create with POST and use a key per backup or plan (session only)</td>
+                    <td>Create or delete an encryption key (session-only; delete is refused while a plan or snapshot uses it)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -547,7 +608,7 @@ export function HelpApiPage() {
                   </tr>
                   <tr>
                     <td><span className="badge green">POST</span></td>
-                    <td className="mono">/api/hosts/:id/catalog/install</td>
+                    <td className="mono">/api/hosts/:hostId/catalog/install</td>
                     <td>Install a template as a job; <code>acceptRisky</code> is required for privileged or Docker socket templates (session only)</td>
                   </tr>
                   <tr>
@@ -608,12 +669,17 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/notes</td>
-                    <td>List notes with an `orphaned` flag (filter with <code>?scope=global|host|stack|workload|container</code>, <code>?targetId=</code>, <code>?q=</code> for title, content and tags)</td>
+                    <td>List notes with an <code>orphaned</code> flag (filter with <code>?scope=global|host|stack|workload|container</code>, <code>?targetId=</code>, <code>?q=</code> for title, content and tags)</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/notes</td>
                     <td>Create a note: <code>{`{"title": "...", "content": "...", "tags": [...]}`}</code></td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span> / <span className="badge amber">PUT</span> / <span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/notes/:id</td>
+                    <td>Read, edit or delete one note</td>
                   </tr>
                   <tr>
                     <td><span className="badge amber">PUT</span></td>
@@ -652,7 +718,7 @@ export function HelpApiPage() {
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST / GET</span></td>
-                    <td className="mono">/api/hosts/onboard[/:jobId], /api/onboard/:hostId</td>
+                    <td className="mono">/api/hosts/onboard, /api/hosts/onboard/:jobId, /api/onboard/:hostId</td>
                     <td>Install Docker on a new host as a job, read its log, and the callback the generated script calls (session-only)</td>
                   </tr>
                   <tr>
@@ -672,8 +738,8 @@ export function HelpApiPage() {
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
-                    <td className="mono">/api/stacks/:hostId/:name/compose/history</td>
-                    <td>List saved Compose revisions with SHA-256 hashes and author info</td>
+                    <td className="mono">/api/stacks/:hostId/:name/compose/history, /api/stacks/:hostId/:name/compose/history/:versionId</td>
+                    <td>List saved Compose revisions with SHA-256 hashes and author info, or read one revision</td>
                   </tr>
                   <tr>
                     <td><span className="badge amber">PUT</span></td>
@@ -708,7 +774,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/ports</td>
-                    <td>Get published/configured ports per host with conflict analysis (<code>?host=</code>)</td>
+                    <td>Get published/configured ports per host with conflict analysis (<code>?hostId=&amp;tag=</code>)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -722,7 +788,7 @@ export function HelpApiPage() {
                   </tr>
                   <tr>
                     <td><span className="badge green">GET / POST</span></td>
-                    <td className="mono">/api/backups[/:name], /api/restore</td>
+                    <td className="mono">/api/backups, /api/backups/:name, /api/restore</td>
                     <td>List and download the daily copies; stage an uploaded database restore (session-only, raw bytes)</td>
                   </tr>
                   <tr>

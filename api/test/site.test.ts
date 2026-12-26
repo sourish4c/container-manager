@@ -122,4 +122,12 @@ describe('project page', () => {
     const missing = [...paths].filter(p => !page.includes(p));
     expect(missing).toEqual([]);
   });
+
+  it('lists every API endpoint in the in-app Help reference', () => {
+    const spec = readFileSync(join(root, 'openapi.yaml'), 'utf8');
+    const help = readFileSync(join(root, 'web/src/help-ui.tsx'), 'utf8');
+    const paths = [...spec.matchAll(/^  (\/api\/\S+):$/gm)].map(m => m[1].replace(/\{/g, ':').replace(/\}/g, ''));
+    expect(paths.length).toBeGreaterThan(100);
+    expect(paths.filter(p => !help.includes(p))).toEqual([]);
+  });
 });

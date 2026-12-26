@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Container Manager API
-  version: 0.33.0
+  version: 0.33.1
   license: { name: MIT, url: https://github.com/sourish4c/container-manager/blob/main/LICENSE }
   description: |
     The HTTP API behind the interface. The UI is a client of it, so anything the
@@ -144,7 +144,7 @@ paths:
       parameters:
         - { name: name, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { description: 'Downloaded file', content: { application/octet-stream: {} } }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/import:
@@ -152,10 +152,8 @@ paths:
       tags: [backups]
       operationId: postBackupsImport
       summary: 'Start a chunked snapshot import (session-only)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/import/{id}:
@@ -166,7 +164,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/import/{id}/finish:
@@ -174,12 +172,10 @@ paths:
       tags: [backups]
       operationId: postBackupsImportByIdFinish
       summary: 'Validate and store an imported snapshot (session-only)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/inspect:
@@ -188,7 +184,7 @@ paths:
       operationId: getBackupsInspect
       summary: 'Inspect a source for the backup dialog (?hostId=&kind=&name=)'
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/keys:
@@ -197,17 +193,15 @@ paths:
       operationId: getBackupsKeys
       summary: 'List backup encryption keys'
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
     post:
       tags: [backups]
       operationId: postBackupsKeys
       summary: 'Create a backup encryption key (session-only)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/keys/{id}:
@@ -218,7 +212,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/overview:
@@ -227,7 +221,7 @@ paths:
       operationId: getBackupsOverview
       summary: 'Backup inventory: stacks, containers and named volumes with state'
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/plans:
@@ -236,17 +230,15 @@ paths:
       operationId: getBackupsPlans
       summary: 'List backup plans'
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
     post:
       tags: [backups]
       operationId: postBackupsPlans
       summary: 'Create a backup plan (session-only)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/plans/{id}:
@@ -257,7 +249,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
     delete:
@@ -267,7 +259,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/plans/{id}/run:
@@ -300,7 +292,7 @@ paths:
       operationId: getBackupsRuns
       summary: 'Backup run history'
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/runs/{id}:
@@ -311,7 +303,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/snapshots:
@@ -320,7 +312,7 @@ paths:
       operationId: getBackupsSnapshots
       summary: 'List backup snapshots'
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/snapshots/{id}:
@@ -331,7 +323,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/snapshots/{id}/download:
@@ -342,7 +334,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { description: 'Downloaded file', content: { application/octet-stream: {} } }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/snapshots/{id}/restore:
@@ -363,12 +355,10 @@ paths:
       tags: [backups]
       operationId: postBackupsSnapshotsByIdVerify
       summary: 'Verify a snapshot checksum (session-only)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/targets:
@@ -377,17 +367,15 @@ paths:
       operationId: getBackupsTargets
       summary: 'List backup targets (secrets masked)'
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
     post:
       tags: [backups]
       operationId: postBackupsTargets
       summary: 'Add a local, SFTP or SMB backup target (session-only)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/targets/{id}:
@@ -398,7 +386,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
     delete:
@@ -408,7 +396,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'SQLite file', content: { application/octet-stream: {} } }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/backups/targets/{id}/test:
@@ -416,12 +404,10 @@ paths:
       tags: [backups]
       operationId: postBackupsTargetsByIdTest
       summary: 'Test a backup target connection (session-only)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/catalog:
@@ -497,12 +483,10 @@ paths:
       tags: [catalog]
       operationId: postCatalogTemplatesByIdRestore
       summary: 'Bring a removed built-in template back to the catalog (session-only)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/compose/fetch:
@@ -626,7 +610,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: file, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { $ref: '#/components/responses/Json' }
+        '200': { description: 'Downloaded file', content: { application/octet-stream: {} } }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
     delete:
@@ -637,7 +621,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: file, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { $ref: '#/components/responses/Json' }
+        '200': { description: 'Downloaded file', content: { application/octet-stream: {} } }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/events:
@@ -691,10 +675,12 @@ paths:
       tags: [catalog]
       operationId: postHostsByHostIdCatalogInstall
       summary: 'Install a template as a stack, container or Dockerfile build (job)'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       parameters:
         - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { $ref: '#/components/responses/Json' }
+        '200': { description: 'Result, or a job started' }
+        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/hosts/{hostId}/containers:
@@ -702,6 +688,7 @@ paths:
       tags: [containers]
       operationId: postHostsByHostIdContainers
       summary: 'Create a single container as a job'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       parameters:
         - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
@@ -717,8 +704,7 @@ paths:
       parameters:
         - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/hosts/{hostId}/images:
@@ -726,6 +712,7 @@ paths:
       tags: [containers]
       operationId: postHostsByHostIdImages
       summary: 'Build an image from a Dockerfile as a job'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       parameters:
         - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
@@ -741,8 +728,7 @@ paths:
       parameters:
         - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/hosts/{hostId}/stacks:
@@ -750,6 +736,7 @@ paths:
       tags: [stacks]
       operationId: postHostsByHostIdStacks
       summary: 'Create a compose stack as a job'
+      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       parameters:
         - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
@@ -765,8 +752,7 @@ paths:
       parameters:
         - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/hosts/{hostId}/stacks/validate:
@@ -777,8 +763,7 @@ paths:
       parameters:
         - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/hosts/{id}:
@@ -1125,12 +1110,10 @@ paths:
       tags: [hosts]
       operationId: postOnboardByHostId
       summary: 'Callback used by the generated setup script (x-onboard-token)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       parameters:
         - { name: hostId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/overview:
@@ -1204,10 +1187,8 @@ paths:
       tags: [backup]
       operationId: postRestore
       summary: 'Restore an uploaded database (raw bytes)'
-      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"
       responses:
-        '200': { description: 'Result, or a job started' }
-        '202': { description: 'Job accepted; poll GET /api/jobs/{id}' }
+        '200': { $ref: '#/components/responses/Json' }
         '401': { $ref: '#/components/responses/Unauthorised' }
         '4XX': { $ref: '#/components/responses/Failed' }
   /api/session:

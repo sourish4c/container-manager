@@ -47,8 +47,9 @@ bash init-secrets.sh                      # creates secrets/: encryption key, se
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-Pin a release with `CM_TAG=<version>` in front of that last command. `docker compose -f docker-compose.ghcr.yml pull`
-re-fetches the image without touching the data directory.
+Path A uses `docker compose -f docker-compose.ghcr.yml` for the rest of this runbook; path B uses `docker compose`
+without `-f`. Pin a release on path A with `CM_TAG=<version>` in front of the command (put it in `.env` to keep it
+pinned). `docker compose -f docker-compose.ghcr.yml pull` re-fetches the image without touching the data directory.
 
 ### B. Build from source
 
@@ -68,7 +69,10 @@ docker compose up -d --build              # first build takes 2-4 minutes
 ```bash
 for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3100/api/health && break; sleep 2; done
 # {"ok":true}
-docker compose ps            # State: running, Health: healthy
+# path A:
+docker compose -f docker-compose.ghcr.yml ps   # State: running, Health: healthy
+# path B:
+# docker compose ps
 ```
 
 `/api/health` is open and answers `{"ok":true}`. `/api/state` must answer **401** without a session - that
@@ -78,8 +82,8 @@ is the check that authentication is on, not a failure:
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3100/api/state      # 401
 ```
 
-Stop if the container is restarting, or if `/api/health` never answers: read `docker compose logs --tail 50`
-and go to [Troubleshooting](#troubleshooting).
+Stop if the container is restarting, or if `/api/health` never answers: read `docker compose -f docker-compose.ghcr.yml logs --tail 50`
+(path A) or `docker compose logs --tail 50` (path B) and go to [Troubleshooting](#troubleshooting).
 
 ## 4. Sign in and add the first host
 
@@ -127,9 +131,9 @@ cat secrets/id_ed25519.pub              # append it to ~/.ssh/authorized_keys on
 | Health | `curl -s $BASE/api/health` | `{"ok":true}` |
 | Auth is on | `curl -s -o /dev/null -w '%{http_code}' $BASE/api/state` | `401` |
 | Version | `curl -s -b /tmp/cm.jar $BASE/api/version` | `build.version` equals `version` in `api/package.json`, `build.commit` matches the deployed code |
-| Container | `docker compose ps` (add `-f docker-compose.ghcr.yml` for path A) | `running`, `healthy` |
+| Container | `docker compose -f docker-compose.ghcr.yml ps` (path A) or `docker compose ps` (path B) | `running`, `healthy` |
 | Host polled | `/api/state` | the new host is `online` with its containers (about 20 s) |
-| Persistence | `docker compose restart`, then `curl -s -b /tmp/cm.jar $BASE/api/state` | the host is still there |
+| Persistence | `docker compose -f docker-compose.ghcr.yml restart` (path A) or `docker compose restart` (path B), then `curl -s -b /tmp/cm.jar $BASE/api/state` | the host is still there |
 
 `/api/version` needs the session cookie; `/api/health` does not. Delete the cookie file when the checks are
 done: `rm -f /tmp/cm.jar`.
@@ -140,7 +144,8 @@ that was added, and anything you could not verify.
 ## 6. Put it behind a proxy (optional but recommended)
 
 The app has no TLS of its own. For anything beyond a trusted LAN, terminate TLS in Caddy, nginx or Traefik
-and set two variables in `docker-compose.yml`:
+and add two variables to the `environment:` block of the compose file you installed (`docker-compose.yml` for
+path B, `docker-compose.ghcr.yml` for path A):
 
 ```yaml
       CM_COOKIE_SECURE: "true"
@@ -155,7 +160,7 @@ cm.example.com {
 }
 ```
 
-Binding `127.0.0.1:3100` instead of `0.0.0.0` in `docker-compose.yml` keeps the port off the network.
+Binding `127.0.0.1:3100` instead of `0.0.0.0` in the installed compose file keeps the port off the network.
 
 ## 7. Upgrade
 
@@ -166,20 +171,42 @@ database cannot be decrypted.
 docker run --rm -v "$PWD/data:/data" -v "$PWD/backups:/backups" alpine \
   tar czf /backups/container-manager-$(date +%F).tar.gz -C /data .
 tar czf secrets-$(date +%F).tar.gz secrets/            # keep this off the server too
+```
 
+### Path A — published image
+
+```bash
+# Pin a version with CM_TAG=<version>, or omit it to follow latest.
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml up -d
+curl -s http://127.0.0.1:3100/api/health               # {"ok":true}
+```
+
+### Path B — build from source
+
+```bash
 git pull --ff-only
 docker compose up -d --build
 curl -s http://127.0.0.1:3100/api/health               # {"ok":true}
 ```
 
 A database created by an older release is migrated automatically on start; the migration is idempotent.
-Check the footer: the version must match the release you pulled.
+Check the footer: the version must match the release you pulled or built.
 
 ## 8. Roll back
 
+### Path A — published image
+
+```bash
+CM_TAG=<version> docker compose -f docker-compose.ghcr.yml pull   # the version you want to return to
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+### Path B — build from source
+
 ```bash
 git fetch --tags
-git switch --detach v0.24.0        # the version you want to return to
+git switch --detach vX.Y.Z        # the version you want to return to
 docker compose up -d --build
 ```
 

@@ -358,8 +358,9 @@ file applies again.
   non-critical container first.
 - Recreating a container rebuilds its settings from `docker inspect`; unusual options outside the
   supported set are refused or may not carry over, so check critical services after updating them.
-- **Workload restarts** are the one action that changes a cluster: `kubectl rollout restart` is
-  equivalent to editing the pod template. There is no YAML editing.
+- **Cluster changes are deliberate:** workloads can be restarted, scaled, updated (restarted or
+  pinned to the new digest) and individual pods deleted. There is no general YAML editing and no
+  deleting of workloads.
 
 ## Contributing
 

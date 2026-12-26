@@ -56,4 +56,36 @@ describe('the OpenAPI description', () => {
     expect(spec).toContain('bearerAuth');
     expect(spec).toMatch(/session-only endpoints/);
   });
+
+  const operation = (method: string, path: string): string => {
+    const start = spec.indexOf(`  ${path}:\n`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const afterPath = spec.slice(start + `  ${path}:\n`.length);
+    const opStart = afterPath.indexOf(`    ${method}:\n`);
+    expect(opStart).toBeGreaterThanOrEqual(0);
+    const rest = afterPath.slice(opStart + `    ${method}:\n`.length);
+    const nextOp = rest.search(/^    (get|post|put|delete|patch):$/m);
+    const nextPath = rest.search(/^  \/api\//m);
+    const ends = [nextOp, nextPath].filter(n => n >= 0);
+    return ends.length ? rest.slice(0, Math.min(...ends)) : rest;
+  };
+
+  it('describes backup-centre JSON routes as JSON, and only real downloads as files', () => {
+    expect(operation('get', '/api/backups/targets')).toContain("$ref: '#/components/responses/Json'");
+    expect(operation('get', '/api/backups/targets')).not.toContain('SQLite file');
+    expect(operation('get', '/api/backups/overview')).not.toContain('application/octet-stream');
+    expect(operation('get', '/api/backup')).toContain('SQLite file');
+    expect(operation('get', '/api/backups/{name}')).toContain('application/octet-stream');
+    expect(operation('get', '/api/backups/snapshots/{id}/download')).toContain('application/octet-stream');
+  });
+
+  it('marks only job-starting POSTs as async', () => {
+    expect(operation('post', '/api/backups/run')).toContain('x-async');
+    expect(operation('post', '/api/backups/plans/{id}/run')).toContain('x-async');
+    expect(operation('post', '/api/backups/snapshots/{id}/restore')).toContain('x-async');
+    for (const path of ['/api/backups/plans', '/api/backups/targets', '/api/backups/keys', '/api/backups/targets/{id}/test']) {
+      expect(operation('post', path)).not.toContain('x-async');
+      expect(operation('post', path)).not.toContain('202');
+    }
+  });
 });
