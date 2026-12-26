@@ -17,8 +17,10 @@ How the registry comparison works, what an *update available* badge means, and w
 - **Kubernetes workloads too.** A cluster has no `docker image ls` to ask, so the local side comes from the digest each
   node stores for the repository (`status.images`, the tag's index digest, the same value the registry returns), and the
   workload's images are the ones in its pod template. A workload shows **update available** when any of its images is
-  behind, and the Workloads page has an **Updates** filter. Nothing is rolled out for you: `kubectl rollout restart` is
-  still your decision, on the workload's Restart button.
+  behind, and the Workloads page has an **Updates** filter. Use the workload's **Update** button to apply it: the job
+  restarts the workload when the tag is re-pulled (`Always` pull policy and no digest), or pins the new digest as
+  `repo:tag@sha256:…` otherwise, then waits for the rollout and re-checks the image. See
+  [Updating a Kubernetes workload](kubernetes.md#updating-a-kubernetes-workload).
 
 ## Updating containers
 

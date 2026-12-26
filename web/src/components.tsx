@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { api } from './api';
 import { usePanel } from './hooks';
 import { useUpdateJob } from './update-progress';
-import { ago, clock, copyText, CopyValue, Icon, Modal, mb, StatusBadge, UpdateBadge, useConfirm, useToast } from './ui';
+import { ago, clock, copyText, CopyValue, Icon, isModalOpen, Modal, mb, StatusBadge, UpdateBadge, useConfirm, useToast } from './ui';
 import { hasUpdate, type Container, type EventRow, type Host, type TestResult } from './types';
 import { OnboardPanel, ComposeButton } from './compose-ui';
 import { TagChips } from './filters';
@@ -112,7 +112,7 @@ export function ContainerPanel() {
   const { pathname } = useLocation();
   useEffect(() => { close(); }, [pathname]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isModalOpen()) close(); };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [close]);
@@ -225,8 +225,8 @@ function PanelLogs({ c }: { c: Container }) {
   const [lines, setLines] = useState<string[]>([]);
   const [live, setLive] = useState(true);
   const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { setLines([]); }, [c.id]);
   useEffect(() => {
-    setLines([]);
     if (!live) return;
     const es = new EventSource(`/api/containers/${encodeURIComponent(c.id)}/logs/stream`);
     // Chatty containers can emit hundreds of lines a second: collect them and render at most once per frame.

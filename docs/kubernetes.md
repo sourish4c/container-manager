@@ -13,14 +13,14 @@ Add a cluster in two ways, both from **Add host**:
 
 What you get: the **Clusters** page lists every cluster at a glance (version, nodes, workloads, pods, CPU, memory) and opens a cluster's own page, and the **Workloads** page shows every cluster's namespaces as cards, like Stacks does for compose projects. Each card lists Deployments, StatefulSets and DaemonSets with ready counts and status, expands to the pods, and opens pod logs (last 100 to 2000 lines, per container). Filter by host, host tag, workload tag, namespace, or problems only. Workloads have a **Tags** button next to **Notes**; see [Tags](tags.md). A cluster's own page also shows its nodes.
 
-- **Safe actions only:** **Restart** (a rollout restart), **Scale** (Deployments and StatefulSets) and **Delete pod**. Delete pod removes one pod so its Deployment, StatefulSet, DaemonSet or Job creates a fresh one, which starts with a restart count of 0, handy for clearing a pod's restart history. A pod with no controller is refused because nothing would recreate it. Nothing else changes the cluster: there is no YAML editing and no deleting of workloads. If a workload is managed by KEDA or an autoscaler, it will override a manual scale.
+- **Cluster-changing actions:** **Restart** (a rollout restart), **Scale** (Deployments and StatefulSets), **Delete pod**, and **Update** for a workload image (below: it restarts when the tag is re-pulled or pins the new digest in the pod template). Delete pod removes one pod so its Deployment, StatefulSet, DaemonSet or Job creates a fresh one, which starts with a restart count of 0, handy for clearing a pod's restart history. A pod with no controller is refused because nothing would recreate it. There is no general YAML editing and no deleting of workloads. If a workload is managed by KEDA or an autoscaler, it will override a manual scale.
 - **Alerts** use the same incidents, mutes and Slack messages as Docker hosts, and can be switched off under Settings, Alert types, *Kubernetes workloads and nodes*:
   - a workload that is down or degraded (fewer ready replicas than wanted) for 3 minutes, so rolling updates do not page you;
   - a pod outside any workload (for example a Job) that is crash looping or cannot pull its image for 3 minutes;
   - a node that is not Ready, or reports memory, disk or PID pressure, for 3 minutes;
   - the cluster being unreachable (the same three failed polls rule as Docker hosts).
 - Workloads scaled to 0 (for example by KEDA scale-to-zero) are treated as healthy and never alert. Completed Job pods are ignored.
-- A kubeconfig role that only reads is enough for everything except Restart and Scale (patch rights on the workload) and Delete pod (delete rights on pods).
+- A kubeconfig role that only reads is enough for everything except Restart, Scale and Update (patch rights on the workload) and Delete pod (delete rights on pods).
 - Clusters are polled every 30 seconds or the configured interval, whichever is longer. If the cluster runs metrics-server (k3s does by default), the Overview shows cluster CPU and memory use and the cluster page has the same history charts as Docker hosts. Per-pod usage is not collected yet.
 - The Overview has a Kubernetes stat card (workloads healthy, scaled to 0, link to Workloads) and shows pod counts for each cluster.
 

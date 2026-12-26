@@ -176,14 +176,30 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 /* ---- modal + confirm ---- */
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const modalStack: Array<{ close: () => void }> = [];
+/** Panels use this to leave Escape to the top-most open dialog. */
+export const isModalOpen = () => modalStack.length > 0;
 
 export function Modal({ title, children, footer, onClose, wide, medium }: { title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; wide?: boolean; medium?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const entry = { close: () => onCloseRef.current() };
+    modalStack.push(entry);
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || modalStack[modalStack.length - 1] !== entry) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      entry.close();
+    };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+    return () => {
+      const i = modalStack.indexOf(entry);
+      if (i >= 0) modalStack.splice(i, 1);
+      window.removeEventListener('keydown', k);
+    };
+  }, []);
   useEffect(() => {
     // Focus only when the dialog opens, not on every parent render: callers pass inline onClose
     // callbacks, so depending on it here pulled the cursor back to the first field while typing.

@@ -60,8 +60,9 @@ The archive is self-contained and does not need Container Manager to restore. On
    `dump.rdb` into the Redis data directory).
 4. Extract external `binds/*.tar` archives to their host paths from `manifest.json`.
 
-Snapshots are **not encrypted** in this version; volume data, database dumps and config files may contain secrets.
-Store the target securely. Manual snapshots keep the newest **5 per source** automatically.
+Snapshots are **unencrypted unless you select a backup key** ([Encryption keys](#encryption-keys)); volume data,
+database dumps and config files may contain secrets. Store the target securely. Manual snapshots keep the newest
+**5 per source** automatically.
 
 ## Targets
 
@@ -97,9 +98,9 @@ All other protected paths remain blocked. The default is `false`.
 
 **Plans** create scheduled or manual backups of any number of stacks, containers and volumes:
 
-- **Schedule**: Manual, **Daily** at HH:MM, **Weekly** on a weekday at HH:MM, or **Every N hours** at a chosen
-  minute, in the server's timezone (`TZ`). Cron expressions are not supported yet. Missed runs while the app was
-  down are not backfilled; the next future slot runs.
+- **Schedule**: Manual, **Daily** at HH:MM, **Weekly** on a weekday at HH:MM, **Every N hours** at a chosen
+  minute, or a five-field cron expression ([Cron schedules](#cron-schedules)), in the server's timezone (`TZ`).
+  Missed runs while the app was down are not backfilled; the next future slot runs.
 - **Retention**: `latest / daily / weekly / monthly` buckets, default **3L 7D 4W 6M**. After a successful run the
   newest snapshots are kept plus one per distinct day, week and month up to each count. Manual snapshots keep the
   last 5 per source.
