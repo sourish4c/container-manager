@@ -155,6 +155,10 @@
         <p>Stop, start, restart or update one or more stacks and containers on a Docker host on hourly, daily, weekly or cron schedules. Each run preflights every target, records per-target results and run history, and is written to the audit log.</p>
       </article>
       <article class="card">
+        <h3>Self-protection guardrail</h3>
+        <p>Container Manager detects its own container and refuses to stop, update or recreate itself and its Compose stack (HTTP 409, <code>self_update_blocked</code>) so it can never cut off an update midway. Self-warnings show the exact host-side upgrade command, and backups run live instead of pausing it.</p>
+      </article>
+      <article class="card">
         <h3>Audit and API</h3>
         <p>Every action recorded with its actor, its category and the object it touched, exportable as CSV. Scoped API tokens for scripts, with terminals and credentials out of reach.</p>
       </article>

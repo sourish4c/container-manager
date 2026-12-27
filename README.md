@@ -169,6 +169,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
 
 **Data and views**
 
+- **Self-protection:** Container Manager detects its own container and refuses to stop, restart, update or recreate itself (including its Compose stack, restores, pause-for-volume-backup, GC removal, name collisions and automation targets) with HTTP `409` and error code `self_update_blocked`. The container and stack show a **This instance** badge, a **Self-update blocked** warning with a copyable host-side upgrade command, and the update-available badge stays visible. Upgrade it from the host with `docker compose pull && docker compose up -d` (or `scripts/deploy-remote.sh` for a source build) or from another Container Manager instance ([updates](docs/updates.md#updating-container-manager-itself)).
 - **Schedule automations**: start, stop, restart or update one or more stacks and containers on a Docker
   host on hourly, daily, weekly or cron schedules, with per-target results, run history and audit
   ([automations](docs/automations.md)).
@@ -338,6 +339,7 @@ All settings are environment variables. Any secret can also be supplied as a fil
 | `CM_COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `CM_TRUST_PROXY` | `false` | Set `true` behind a reverse proxy so client IPs are real (login rate limiting) |
 | `CM_BACKUP_ALLOW_ROOT` | `false` | Set `true` to allow backups and restores under `/root`; other protected system paths stay blocked |
+| `CM_SELF_CONTAINER_ID` | none | Optional 12–64 hex container-ID override for self-protection when the container hostname or mountinfo cannot be detected (custom hostname/non-standard runtime). Invalid values are ignored with a warning; the value goes stale if the container is recreated externally, so leave unset normally |
 | `CM_PUBLIC_URL` | none | Base URL used for links in Slack messages |
 | `CM_PROJECT_URL` | none | The project's own website, shown as *Website* in **Settings > About**. The repository, releases, image and security links are derived from `CM_UPDATE_URL` |
 | `CM_UPDATE_URL` | none | Feed for the footer's "Update available" dot, checked by the server every 6 h and by the UI every 30 min. GitHub: `https://api.github.com/repos/OWNER/REPO/releases/latest`. Gitea: `http://HOST:3000/api/v1/repos/OWNER/REPO/tags`. The app version is `version` in `api/package.json`; bump it, add a `CHANGELOG.md` entry and push a matching `vX.Y.Z` tag to release. The footer re-checks every 30 minutes, and **Settings > About** has a *Check now* button and links to the release and the changelog |
@@ -373,6 +375,7 @@ file applies again.
   non-critical container first.
 - Recreating a container rebuilds its settings from `docker inspect`; unusual options outside the
   supported set are refused or may not carry over, so check critical services after updating them.
+- **Container Manager cannot update its own container from inside itself.** The UI and API refuse self-mutations with `409` (`self_update_blocked`) to avoid stopping the process midway through a recreate; upgrade it from the host outside the container. Database restore (`Settings > Backup and restore`) is the one intentional self-restart and relies on `restart: unless-stopped`. Host shell/container terminal/SSH remain administrative escape hatches, not blocked by the guardrail.
 - **Cluster changes are deliberate:** workloads can be restarted, scaled, updated (restarted or
   pinned to the new digest) and individual pods deleted. There is no general YAML editing and no
   deleting of workloads.

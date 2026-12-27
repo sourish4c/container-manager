@@ -24,6 +24,7 @@ services:
       CM_TRUST_PROXY: ${CM_TRUST_PROXY:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       CM_BACKUP_ALLOW_ROOT: ${CM_BACKUP_ALLOW_ROOT:-false}
+      CM_SELF_CONTAINER_ID: ${CM_SELF_CONTAINER_ID:-}
       CM_PUBLIC_URL: ${CM_PUBLIC_URL:-}
       CM_PROJECT_URL: ${CM_PROJECT_URL:-}   # the project site, shown as "Website" in Settings > About
       CM_UPDATE_URL: ${CM_UPDATE_URL:-}

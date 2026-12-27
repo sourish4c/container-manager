@@ -14,6 +14,8 @@ import { BackupWidget } from './backup-ui';
 import { WebhooksCard } from './webhooks-ui';
 import { ALERT_TYPES } from './rules';
 import { GcButton } from './gc-ui';
+import { SelfBadge, SelfNotice } from './self-ui';
+import { SELF_NOTICE_ID } from './self';
 import { HostCliButton } from './terminal-ui';
 import { NewStackButton } from './stack-deploy-ui';
 import { NewContainerButton } from './container-deploy-ui';
@@ -263,6 +265,7 @@ export function Stacks() {
                     <span className="name">{s.name}</span>
                   </button>
                   <div className="sh-meta">
+                    {s.self && <div style={{ marginBottom: 3 }}><SelfBadge label="Contains this instance" /></div>}
                     <div className="sub">{s.hostName}{addrOf(s.hostId) && <> <span className="mono">{addrOf(s.hostId)}</span><CopyValue value={addrOf(s.hostId)} label={`Copy the address of ${s.hostName}`} /></>} · {s.running}/{s.total} services running</div>
                     {s.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={s.tags} /></div>}
                   </div>
@@ -271,6 +274,7 @@ export function Stacks() {
                 <div className="sh-update">{upd > 0 && <span className="badge accent">{upd} update{upd === 1 ? '' : 's'}</span>}</div>
                 <div className="sh-actions"><StackActions stackKey={s.key} /></div>
               </div>
+              {s.self && <div style={{ padding: '0 14px 12px' }}><SelfNotice id={SELF_NOTICE_ID(s.key)} compact /></div>}
               {isOpen && <div id={bodyId} className="tbl-wrap"><table className="ctable">
                 <thead><tr><th>Service</th><th className="c-status">Status</th><th className="c-update">Update</th><th className="c-host">Host</th><th>Stack</th><th>Ports</th><th>Volumes</th><th className="r">Memory</th><th>Uptime</th><th className="r">Actions</th></tr></thead>
                 <tbody><ContainerRows list={members} showHost /></tbody></table></div>}

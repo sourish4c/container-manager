@@ -5,11 +5,12 @@ import { ErrorNotice, Icon, useConfirm, useToast } from './ui';
 import { showJob } from './update-progress';
 
 import type { OkResult, VolumeBackupStart, VolumeItem } from './types';
-export function ContainerVolumesSection({ containerId, containerName }: { containerId: string; containerName: string }) {
+export function ContainerVolumesSection({ containerId, containerName, isSelf = false }: { containerId: string; containerName: string; isSelf?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const [pause, setPause] = useState(true);
+  const [pause, setPause] = useState(!isSelf);
+  const effectivePause = isSelf ? false : pause;
 
   const volsQ = useQuery({
     queryKey: ['container-volumes', containerId],
@@ -26,7 +27,7 @@ export function ContainerVolumesSection({ containerId, containerName }: { contai
     mutationFn: (volume: string) =>
       api<VolumeBackupStart>(`/api/containers/${encodeURIComponent(containerId)}/volumes/backup`, {
         method: 'POST',
-        body: { volume, pause },
+        body: { volume, pause: effectivePause },
       }),
     onSuccess: (data) => {
       toast('Volume backup job started');
@@ -54,7 +55,7 @@ export function ContainerVolumesSection({ containerId, containerName }: { contai
         body: (
           <>
             Create a compressed tarball of volume <b className="mono">{volTarget}</b>?
-            {pause && ' The container will be briefly paused during archiving to ensure data consistency.'}
+            {effectivePause && ' The container will be briefly paused during archiving to ensure data consistency.'}
           </>
         ),
       }))
@@ -101,10 +102,11 @@ export function ContainerVolumesSection({ containerId, containerName }: { contai
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
-          <input type="checkbox" checked={pause} onChange={e => setPause(e.target.checked)} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: isSelf ? 'not-allowed' : 'pointer' }}>
+          <input type="checkbox" disabled={isSelf} checked={effectivePause} onChange={e => setPause(e.target.checked)} />
           <span>Briefly pause container during backup for data integrity</span>
         </label>
+        {isSelf && <div className="sub" style={{ color: 'var(--amber)' }}>Container Manager cannot pause its own container; backups run live.</div>}
       </div>
 
       <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>

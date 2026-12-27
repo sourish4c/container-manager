@@ -14,6 +14,8 @@ import { ContainerHistory, MuteModal } from './features';
 import { useEvents, useAppState } from './hooks';
 import { summarizeVolumes } from './volumes';
 import { useBackup } from './backup-ui';
+import { SelfBadge, SelfBlockedModal, SelfNotice } from './self-ui';
+import { SELF_NOTICE_ID } from './self';
 
 /* ---------- container table ---------- */
 /** Stacks page URL for one stack: the page filters to it and opens its card. Carries the host, because two hosts can run a stack with the same name. */
@@ -40,7 +42,7 @@ export function ContainerRows({ list, showHost }: { list: Container[]; showHost:
         const vols = summarizeVolumes(c.volumes);
         return (
           <tr key={c.id} className="click" tabIndex={0} onClick={() => panel.open(c.id)} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); panel.open(c.id); } }}>
-            <td><div className="name">{wrapAt(c.name)}</div><div className="sub mono">{wrapAt(c.image)}</div>{c.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={c.tags} /></div>}</td>
+            <td><div className="name">{wrapAt(c.name)}{c.self && <SelfBadge />}</div><div className="sub mono">{wrapAt(c.image)}</div>{c.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={c.tags} /></div>}</td>
             <td><StatusBadge c={c} /></td>
             <td><UpdateBadge c={c} /></td>
             {showHost && <td><div>{c.hostName}</div><div className="sub mono">{addr.get(c.hostId) ?? '-'}<CopyValue value={addr.get(c.hostId) ?? ''} label={`Copy the address of ${c.hostName}`} /></div></td>}
@@ -131,7 +133,7 @@ export function ContainerPanel() {
               {tab === 'overview' && <PanelOverview c={c} />}
               {tab === 'logs' && <PanelLogs c={c} />}
               {tab === 'terminal' && <ContainerTerminal containerId={c.id} containerName={c.name} />}
-              {tab === 'volumes' && <ContainerVolumesSection containerId={c.id} containerName={c.name} />}
+              {tab === 'volumes' && <ContainerVolumesSection containerId={c.id} containerName={c.name} isSelf={!!c.self} />}
               {tab === 'events' && <PanelEvents c={c} />}
               {tab === 'notes' && (c.stack
                 ? <ScopedNotesSection scope="stack" targetId={`${c.hostId}/${c.stack}`} hint={`Notes are kept on the stack ${c.stack}, so recreating or updating this container keeps them.`} />
@@ -153,6 +155,7 @@ function useContainerAction(c: Container) {
   });
   const upd = useUpdateJob(`/api/containers/${encodeURIComponent(c.id)}/action`);
   const run = async (action: 'start' | 'stop' | 'restart' | 'update') => {
+    if (c.self) return;
     if (action === 'stop' && !(await confirm({ title: 'Stop container', danger: true, ok: 'Stop', body: <>Stop <b>{c.name}</b> on {c.hostName}? No alert is sent because the stop comes from the UI.</> }))) return;
     if (action === 'update' && !(await confirm({ title: 'Update image', ok: 'Pull and recreate', body: <>Pull the latest image for <b>{c.name}</b>, then recreate it with the same ports, volumes, env and networks. If the new container fails to start, the old one is restored. Brief downtime expected.</> }))) return;
     if (action === 'update') void upd.start(); else m.mutate(action);
@@ -165,28 +168,33 @@ function PanelHead({ c, onClose }: { c: Container; onClose: () => void }) {
   const backup = useBackup();
   const [muting, setMuting] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [selfWarn, setSelfWarn] = useState(false);
   const running = c.state === 'running';
+  const self = !!c.self;
+  const noticeId = SELF_NOTICE_ID(c.id);
   return (
     <div className="panel-h">
       <div className="row">
-        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 16, fontWeight: 600 }}>{c.name}</div><div className="sub mono" style={{ wordBreak: 'break-all' }}>{c.image}</div>{c.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={c.tags} /></div>}</div>
+        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 16, fontWeight: 600, display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center' }}>{c.name}{self && <SelfBadge />}</div><div className="sub mono" style={{ wordBreak: 'break-all' }}>{c.image}</div>{c.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={c.tags} /></div>}</div>
         <StatusBadge c={c} />
         <button className="btn sm icon" onClick={onClose} aria-label="Close"><Icon n="x" s={14} /></button>
       </div>
-      <div className="row" style={{ flexWrap: 'wrap' }}>
-        {!running && c.state !== 'restarting' && <button className="btn sm" disabled={busy} onClick={() => run('start')}><Icon n="play" s={12} />Start</button>}
+      <div className="row" role="group" aria-label="Container actions" aria-describedby={self ? noticeId : undefined} style={{ flexWrap: 'wrap' }}>
+        {!running && c.state !== 'restarting' && <button className="btn sm" disabled={busy || self} title={self ? 'Container Manager cannot manage its own container' : undefined} onClick={() => run('start')}><Icon n="play" s={12} />Start</button>}
         {(running || c.state === 'restarting') && <>
-          <button className="btn sm" disabled={busy} onClick={() => run('restart')}><Icon n="restart" s={13} />Restart</button>
-          <button className="btn sm danger" disabled={busy} onClick={() => run('stop')}><Icon n="stop" s={12} />Stop</button>
+          <button className="btn sm" disabled={busy || self} title={self ? 'Container Manager cannot manage its own container' : undefined} onClick={() => run('restart')}><Icon n="restart" s={13} />Restart</button>
+          <button className="btn sm danger" disabled={busy || self} title={self ? 'Container Manager cannot manage its own container' : undefined} onClick={() => run('stop')}><Icon n="stop" s={12} />Stop</button>
         </>}
-        <button className={`btn sm ${hasUpdate(c) && !c.stack ? 'primary' : ''}`} disabled={busy || !!c.stack} title={c.stack ? 'Stack members update through their stack' : ''} onClick={() => run('update')}><Icon n="down" s={13} />Update image</button>
+        <button className={`btn sm ${self || (hasUpdate(c) && !c.stack) ? 'primary' : ''}`} disabled={busy || (!self && !!c.stack)} title={self ? 'Self-update is blocked — click to see how to upgrade from the host' : c.stack ? 'Stack members update through their stack' : ''} onClick={() => self ? setSelfWarn(true) : run('update')}><Icon n="down" s={13} />Update image</button>
         <button className="btn sm" onClick={() => setMuting(true)} title="Stop alerts for this container for a while"><Icon n="bell" s={13} />Mute</button>
         <button className="btn sm" onClick={() => setTagsOpen(true)} title={`Edit tags for ${c.name}`} aria-label={`Edit tags for ${c.name}`}><Icon n="tag" s={13} />Tags</button>
         <button className="btn sm" onClick={() => backup.open({ kind: 'container', hostId: c.hostId, name: c.name })} title={`Back up ${c.name}`}><Icon n="archive" s={13} />Back up</button>
         {busy && <span className="sub">working...</span>}
       </div>
+      {self && <SelfNotice id={noticeId} />}
       {muting && <MuteModal onClose={() => setMuting(false)} hostId={c.hostId} scope="container" target={c.name} />}
       {tagsOpen && <TagEditor kind="container" id={`${c.hostId}/${c.name}`} title={`Tags: ${c.name}`} tags={c.tags} roleSuggestions={suggestedRoleTags({ name: c.name, image: c.image, service: c.service })} onClose={() => setTagsOpen(false)} />}
+      {selfWarn && <SelfBlockedModal onClose={() => setSelfWarn(false)} action="update" />}
       {c.stack && <div className="sub">Part of stack <b>{c.stack}</b>. Use the Stacks page to update it.{hasUpdate(c) ? ' A newer image is available for this service.' : ''}</div>}
     </div>
   );
@@ -338,6 +346,7 @@ export function StackActions({ stackKey }: { stackKey: string }) {
   const upd = useUpdateJob(s ? `/api/stacks/${encodeURIComponent(s.hostId)}/${encodeURIComponent(s.name)}/action` : '');
   const [notesOpen, setNotesOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [selfWarn, setSelfWarn] = useState(false);
   const notes = useNotes();
   if (!s) return null;
   const noteCount = (notes.data ?? []).filter(n => n.scope === 'stack' && n.targetId === s.key).length;
@@ -346,7 +355,9 @@ export function StackActions({ stackKey }: { stackKey: string }) {
   // A member whose newer image is already on the host: `up -d` alone would leave it running the old one.
   const stale = members.filter(c => c.updateState === 'recreate-needed');
   const label = stale.length ? 'Update & Recreate' : pending ? `Updates (${pending})` : 'Update';
+  const self = !!s.self;
   const go = async (a: 'start' | 'restart' | 'update' | 'stop') => {
+    if (self) { if (a === 'update') setSelfWarn(true); return; }
     if (a === 'stop' && !(await confirm({ title: 'Stop stack', danger: true, ok: 'Stop stack', body: <>Stop every service in <b>{s.name}</b> on {s.hostName}? No alert is sent for a stop from the UI.</> }))) return;
     if (a === 'update' && stale.length && !(await confirm({
       title: 'Update and recreate stack',
@@ -358,9 +369,9 @@ export function StackActions({ stackKey }: { stackKey: string }) {
   };
   return (
     <>
-    <div className="row-actions" onClick={e => e.stopPropagation()}>
-      {s.running === 0 && <button className="btn sm" disabled={m.isPending} onClick={() => go('start')}><Icon n="play" s={12} />Start</button>}
-      <button className="btn sm" disabled={m.isPending} onClick={() => go('restart')}><Icon n="restart" s={13} />Restart</button>
+    <div className="row-actions" onClick={e => e.stopPropagation()} role="group" aria-label={`Stack ${s.name} actions`} aria-describedby={self ? SELF_NOTICE_ID(s.key) : undefined}>
+      {s.running === 0 && <button className="btn sm" disabled={m.isPending || self} title={self ? 'Container Manager cannot manage its own stack' : undefined} onClick={() => go('start')}><Icon n="play" s={12} />Start</button>}
+      <button className="btn sm" disabled={m.isPending || self} title={self ? 'Container Manager cannot manage its own stack' : undefined} onClick={() => go('restart')}><Icon n="restart" s={13} />Restart</button>
       <ComposeButton hostId={s.hostId} stack={s.name} />
       <button
         className="btn sm"
@@ -371,13 +382,14 @@ export function StackActions({ stackKey }: { stackKey: string }) {
       <button className="btn sm" onClick={() => setTagsOpen(true)} title={`Edit tags for ${s.name}`} aria-label={`Edit tags for ${s.name}`}><Icon n="tag" s={13} />Tags</button>
       <button className="btn sm" onClick={() => backup.open({ kind: 'stack', hostId: s.hostId, name: s.name })} title={`Back up stack ${s.name}`}><Icon n="archive" s={13} />Back up</button>
       <button
-        className={`btn sm ${pending || stale.length ? 'primary' : ''}`}
+        className={`btn sm ${self || pending || stale.length ? 'primary' : ''}`}
         disabled={m.isPending || upd.starting}
         onClick={() => go('update')}
-        title={stale.length ? 'A newer image is already on the host; recreate those services to pick it up' : undefined}
+        title={self ? 'Self-update is blocked — click to see how to upgrade from the host' : stale.length ? 'A newer image is already on the host; recreate those services to pick it up' : undefined}
       ><Icon n="down" s={13} />{label}</button>
-      <button className="btn sm danger" disabled={m.isPending} onClick={() => go('stop')}><Icon n="stop" s={12} />Stop</button>
+      <button className="btn sm danger" disabled={m.isPending || self} title={self ? 'Container Manager cannot manage its own stack' : undefined} onClick={() => go('stop')}><Icon n="stop" s={12} />Stop</button>
     </div>
+    {selfWarn && <SelfBlockedModal onClose={() => setSelfWarn(false)} action="update" />}
     {tagsOpen && <div onClick={e => e.stopPropagation()}><TagEditor kind="stack" id={s.key} title={`Tags: ${s.name}`} tags={s.tags} onClose={() => setTagsOpen(false)} /></div>}
     {/* the card header toggles on click, so the dialog must not bubble into it */}
     {notesOpen && <div onClick={e => e.stopPropagation()}>

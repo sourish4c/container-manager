@@ -7,9 +7,9 @@ import { showJob } from './update-progress';
 import { ErrorNotice, HostBadge, Icon, Modal, useConfirm, useToast } from './ui';
 import {
   ACTIONS, AUTOMATION_MAX_TARGETS, WEEKDAYS, actionLabel, defaultSchedule, formProblem, formatServerTime, isDockerSshHost,
-  readableStatus, relativeFuture, scheduleProblem, scheduleText, statusBadgeClass, targetKey, targetKindLabel, targetOptions,
+  readableStatus, relativeFuture, scheduleProblem, scheduleText, statusBadgeClass, targetKey, targetKindLabel, targetOptions, targetTouchesSelf,
 } from './automations';
-import type { AutomationPreview, AutomationRunView, AutomationRunsResponse, AutomationScheduleView, AutomationTarget, AutomationView, Host } from './types';
+import type { AutomationPreview, AutomationRunView, AutomationRunsResponse, AutomationScheduleView, AutomationTarget, AutomationView, Container, Host, Stack } from './types';
 
 type Editing = AutomationView | 'new' | null;
 
@@ -42,6 +42,8 @@ export function AutomationsPage() {
   const [runsError, setRunsError] = useState<string | null>(null);
 
   const rules = rulesQ.data ?? [];
+  const stacks = stateQ.data?.stacks ?? [];
+  const containers = stateQ.data?.containers ?? [];
   const timezone = settingsQ.data?.timezone ?? undefined;
   const baseRuns = runsQ.data?.runs ?? [];
   const allRuns = useMemo(() => {
@@ -137,10 +139,12 @@ export function AutomationsPage() {
             <tbody>
               {rulesQ.isLoading && <tr><td colSpan={6} className="empty">Loading automations...</td></tr>}
               {!rulesQ.isLoading && rules.length === 0 && <tr><td colSpan={6} className="empty">No automations yet. Create one to schedule stack and container actions.</td></tr>}
-              {rules.map(r => (
+              {rules.map(r => {
+                const selfBlocked = r.targets.some(t => targetTouchesSelf(t, r.hostId, stacks, containers));
+                return (
                 <tr key={r.id}>
                   <td>
-                    <div className="name"><Icon n="clock" s={14} /> {r.name}</div>
+                    <div className="name"><Icon n="clock" s={14} /> {r.name}{selfBlocked && <span className="badge amber" title="This rule targets the Container Manager instance and cannot run">Self target blocked</span>}</div>
                     <div className="sub">{r.hostMissing ? <span style={{ color: 'var(--red)' }}>Host missing</span> : <>{hostLabel(r)} {r.hostStatus && <span className="badge plain" style={{ marginLeft: 4 }}>{r.hostStatus}</span>}</>}</div>
                   </td>
                   <td>
@@ -163,13 +167,14 @@ export function AutomationsPage() {
                   </td>
                   <td className="r">
                     <div className="row-actions">
-                      <button className="btn sm primary" disabled={busy === `run:${r.id}`} onClick={() => void runNow(r)} aria-label={`Run automation ${r.name} now`}><Icon n="play" s={12} />Run now</button>
+                      <button className="btn sm primary" disabled={busy === `run:${r.id}` || selfBlocked} title={selfBlocked ? 'Container Manager cannot run an automation targeting itself' : undefined} onClick={() => void runNow(r)} aria-label={`Run automation ${r.name} now`}><Icon n="play" s={12} />Run now</button>
                       <button className="btn sm" onClick={() => setEditing(r)} aria-label={`Edit automation ${r.name}`}><Icon n="edit" s={12} />Edit</button>
                       <button className="btn sm danger icon" disabled={busy === `del:${r.id}`} onClick={() => void del(r)} aria-label={`Delete automation ${r.name}`}><Icon n="trash" s={13} /></button>
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -278,7 +283,7 @@ function RunRows({ r, timezone, open, onToggle }: { r: AutomationRunView; timezo
 }
 
 function AutomationModal({ rule, hosts, stacks, containers, timezone, onClose }: {
-  rule: AutomationView | null; hosts: Host[]; stacks: any[]; containers: any[]; timezone?: string; onClose: () => void;
+  rule: AutomationView | null; hosts: Host[]; stacks: Stack[]; containers: Container[]; timezone?: string; onClose: () => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -302,7 +307,8 @@ function AutomationModal({ rule, hosts, stacks, containers, timezone, onClose }:
   const selectedKeys = useMemo(() => new Set(selected.map(targetKey)), [selected]);
   const showRecreate = action === 'update' && selected.some(t => t.kind === 'stack');
   const staleSelected = selected.filter(t => !options.some(o => o.key === targetKey(t)));
-  const clientProblem = formProblem({ name, hostId, selected, options, action, updateRecreate: action === 'update' && showRecreate ? updateRecreate : false, schedule });
+  const selfSelected = selected.filter(t => targetTouchesSelf(t, hostId, stacks, containers));
+  const clientProblem = !enabled && rule && !rule.enabled && selfSelected.length > 0 ? null : formProblem({ name, hostId, selected, options, action, updateRecreate: action === 'update' && showRecreate ? updateRecreate : false, schedule });
 
   useEffect(() => {
     if (scheduleProblem(schedule)) { setPreview(null); setPreviewError(null); return; }
@@ -423,6 +429,21 @@ function AutomationModal({ rule, hosts, stacks, containers, timezone, onClose }:
               })}
             </div>
           )}
+          {selfSelected.length > 0 && (
+            <div className="self-note" role="alert" style={{ marginTop: 6 }}>
+              <div className="self-note-body">
+                <strong>This rule targets this Container Manager instance.</strong>
+                <div className="sub">Self-targeting steps cannot run. Remove the self target before saving, or keep an existing rule disabled and delete it.</div>
+                <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  {selfSelected.map(t => (
+                    <button key={targetKey(t)} type="button" className="btn sm" onClick={() => toggleTarget(targetKey(t))} aria-label={`Remove self target ${t.kind} ${t.name}`}>
+                      Remove {targetKindLabel(t.kind).toLowerCase()} {t.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
           {staleSelected.length > 0 && (
             <div className="notice" role="alert" style={{ marginTop: 6 }}>
               Some saved targets are no longer valid: {staleSelected.map(t => `${t.kind} ${t.name}`).join(', ')}.
@@ -435,7 +456,7 @@ function AutomationModal({ rule, hosts, stacks, containers, timezone, onClose }:
               </div>
             </div>
           )}
-          {selected.some(t => t.kind === 'container' && options.find(o => o.key === targetKey(t) && !o.eligible)) && (
+          {action === 'update' && selected.some(t => t.kind === 'container' && !selfSelected.some(st => targetKey(st) === targetKey(t)) && options.find(o => o.key === targetKey(t) && !o.eligible && !containers.find(c => c.hostId === hostId && c.name === t.name)?.self)) && (
             <div className="err" role="alert" style={{ marginTop: 6 }}>Update targets must be standalone containers. Remove stack-member containers and select their stack instead, or switch the action.</div>
           )}
         </div>

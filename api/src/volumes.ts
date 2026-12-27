@@ -2,6 +2,7 @@ import type { HostRow, SshPool } from './ssh.js';
 import type { Progress } from './jobs.js';
 import { ActionError } from './actions.js';
 import { sq, stripTrailingSlashes } from './util.js';
+import { NOOP_SELF_GUARD, SELF_GUARD_CODE, SELF_PAUSE_MESSAGE, type SelfGuard } from './self.js';
 
 export interface VolumeInfo {
   name: string;
@@ -56,7 +57,7 @@ export function parseMounts(json: string): VolumeInfo[] {
 }
 
 export class VolumeManager {
-  constructor(private pool: SshPool) {}
+  constructor(private pool: SshPool, private selfGuard: SelfGuard = NOOP_SELF_GUARD) {}
 
   /** Absolute path of the archive folder on the host: `<home of the SSH user>/container-manager-backups`. */
   async backupDir(h: HostRow): Promise<string> {
@@ -78,7 +79,8 @@ export class VolumeManager {
     return resolveMount(await this.listVolumes(h, containerId), target);
   }
 
-  async backupVolume(h: HostRow, containerName: string, volumeTarget: string, pauseContainer: boolean, p: Progress): Promise<string> {
+  async backupVolume(h: HostRow, containerName: string, volumeTarget: string, pauseContainer: boolean, p: Progress, containerId?: string): Promise<string> {
+    if (pauseContainer && containerId && this.selfGuard.isSelf(containerId)) throw new ActionError(SELF_PAUSE_MESSAGE, 409, SELF_GUARD_CODE);
     const s = this.pool.get(h);
     const dateStr = new Date().toISOString().replace(/[:.]/g, '-');
     const safeName = safeContainerName(containerName);

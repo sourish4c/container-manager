@@ -8,6 +8,7 @@ import { TagEditor } from './tags-ui';
 import { PageToolbar, Pager, useListSize, useUrlPage } from './paging-ui';
 import { showJob } from './update-progress';
 import { ago, copyText, fmtBytes, Icon, Modal, useConfirm, useToast } from './ui';
+import { backupSourceTouchesSelf, restoreSelfBlock } from './self';
 import type {
   BackupInspection, BackupOverview, BackupOverviewItem, BackupPlanView, BackupRetentionView, BackupRunView, BackupScheduleView,
   BackupKeyView, BackupSnapshotView, BackupSourceKind, BackupSourceRef, BackupTargetView, BackupVolumeEntry, Host,
@@ -359,6 +360,7 @@ function PlansTab({ plans, targets, keys, items, loading }: { plans: BackupPlanV
 
 function PlanModal({ plan, targets, keys, items, onClose }: { plan: BackupPlanView | null; targets: BackupTargetView[]; keys: BackupKeyView[]; items: BackupOverviewItem[]; onClose: () => void }) {
   const qc = useQueryClient(); const toast = useToast();
+  const containers = useAppState().data?.containers ?? [];
   const [name, setName] = useState(plan?.name ?? '');
   const [targetId, setTargetId] = useState(plan?.targetId ?? targets.find(t => t.isDefault)?.id ?? targets[0]?.id ?? '');
   const [keyId, setKeyId] = useState(plan?.keyId ?? '');
@@ -374,6 +376,7 @@ function PlanModal({ plan, targets, keys, items, onClose }: { plan: BackupPlanVi
   const [enabled, setEnabled] = useState(plan?.enabled !== false);
   const [tags, setTags] = useState(plan?.tags.join(', ') ?? '');
   const [busy, setBusy] = useState(false);
+  const selfTouches = items.some(i => selected.has(i.key) && backupSourceTouchesSelf({ kind: i.kind, hostId: i.hostId, name: i.name }, containers));
   const target = targets.find(t => t.id === targetId);
   const toggle = (key: string) => setSelected(prev => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const save = async () => {
@@ -392,7 +395,7 @@ function PlanModal({ plan, targets, keys, items, onClose }: { plan: BackupPlanVi
     const body = {
       name: name.trim(), targetId, keyId: keyId || null, enabled, tags,
       items: items.filter(i => selected.has(i.key)).map(i => ({ kind: i.kind, hostId: i.hostId, name: i.name })),
-      schedule, retention, options: { ...opt, ...preserved },
+      schedule, retention, options: { ...opt, ...preserved, pause: selfTouches ? false : opt.pause, pauseOthers: selfTouches ? false : opt.pauseOthers },
     };
     setBusy(true);
     try {
@@ -456,8 +459,9 @@ function PlanModal({ plan, targets, keys, items, onClose }: { plan: BackupPlanVi
         <label>What plans include</label>
         <div className="backup-options">
           {([['volumes', 'Named volumes'], ['anonymous', 'Anonymous volumes'], ['stackFolder', 'Stack folder (compose files, .env, local data)'], ['config', 'Container configuration'], ['dbDumps', 'Database dumps'], ['dbRaw', 'Also copy raw database data'], ['pause', 'Pause containers while archiving'], ['pauseOthers', 'Pause other services during database dumps']] as const).map(([k, label]) => (
-            <label key={k} className="row" style={{ gap: 7 }}><input type="checkbox" checked={opt[k]} onChange={e => setOpt({ ...opt, [k]: e.target.checked })} /><span>{label}</span></label>
+            <label key={k} className="row" style={{ gap: 7 }}><input type="checkbox" disabled={selfTouches && (k === 'pause' || k === 'pauseOthers')} checked={selfTouches && (k === 'pause' || k === 'pauseOthers') ? false : opt[k]} onChange={e => setOpt({ ...opt, [k]: e.target.checked })} /><span>{label}</span></label>
           ))}
+          {selfTouches && <div className="sub" style={{ color: 'var(--amber)' }}>Container Manager cannot pause its own container; plans touching this instance run live (no pause).</div>}
         </div>
       </div>
       <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /><span>Plan is enabled</span></label>
@@ -749,25 +753,32 @@ function ImportModal({ targets, onClose }: { targets: BackupTargetView[]; onClos
 function RestoreModal({ snapshot, onClose }: { snapshot: BackupSnapshotView; onClose: () => void }) {
   const qc = useQueryClient(); const toast = useToast();
   const st = useAppState();
+  const stacks = st.data?.stacks ?? [];
+  const containers = st.data?.containers ?? [];
   const hosts = (st.data?.hosts ?? []).filter(h => h.orchestrator === 'docker' && h.connType === 'ssh');
   const [hostId, setHostId] = useState(hosts.find(h => h.id === snapshot.hostId)?.id ?? hosts[0]?.id ?? '');
   const [dir, setDir] = useState(snapshot.sourceKind === 'stack' ? (snapshot.manifest.stackFolder ?? `~/container-manager-stacks/${snapshot.sourceName}`) : '');
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const selfBlock = restoreSelfBlock(snapshot, hostId, stacks, containers);
   const start = async () => {
     if (!hostId) { toast('Pick a destination Docker host'); return; }
-    setBusy(true);
+    if (selfBlock) { setErr(selfBlock); return; }
+    setBusy(true); setErr(null);
     try {
       const r = await api<{ jobId: string }>(`/api/backups/snapshots/${encodeURIComponent(snapshot.id)}/restore`, { method: 'POST', body: { hostId, dir: snapshot.sourceKind === 'stack' ? dir : undefined, replace } });
       toast('Restore started'); showJob(r.jobId); void qc.invalidateQueries({ queryKey: ['backups'] });
       onClose();
-    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+    } catch (e) { const msg = (e as Error).message; const code = (e as { code?: string }).code; const full = code ? `${msg} (HTTP ${(e as { status?: number }).status ?? 409} · ${code})` : msg; setErr(full); toast(full); } finally { setBusy(false); }
   };
   return (
-    <Modal medium title={`Restore ${snapshot.sourceName}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !hostId} onClick={() => void start()}>{busy ? 'Starting...' : <><Icon n="up" s={13} />Start restore</>}</button></>}>
+    <Modal medium title={`Restore ${snapshot.sourceName}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !hostId || !!selfBlock} title={selfBlock ?? undefined} onClick={() => void start()}>{busy ? 'Starting...' : <><Icon n="up" s={13} />Start restore</>}</button></>}>
       <div className="backup-source-head"><div><Icon n={srcIcon(snapshot.sourceKind)} s={16} /> <b>{snapshot.sourceName}</b> <span className="sub">{srcLabel(snapshot.sourceKind)} · from {snapshot.hostName}</span></div><span className="sub">{fmtBytes(snapshot.sizeBytes)} · {when(snapshot.createdAt)}</span></div>
       <div className="banner"><strong>Restore writes to the destination host.</strong> {snapshot.sourceKind === 'stack' ? 'The stack folder, selected volumes/binds and database dumps are restored, then the stack is started.' : 'The named volume archive is restored; database dumps in the snapshot are not applied automatically for a volume-only restore.'} Back up the destination first if it contains data you care about.</div>
-      <div className="field"><label htmlFor="br-host">Destination Docker host</label><select id="br-host" className="input" value={hostId} onChange={e => setHostId(e.target.value)}>{hosts.length === 0 && <option value="">No Docker SSH hosts available</option>}{hosts.map(h => <option key={h.id} value={h.id}>{h.name} ({h.address})</option>)}</select></div>
+      <div className="field"><label htmlFor="br-host">Destination Docker host</label><select id="br-host" className="input" value={hostId} onChange={e => { setHostId(e.target.value); setErr(null); }}>{hosts.length === 0 && <option value="">No Docker SSH hosts available</option>}{hosts.map(h => <option key={h.id} value={h.id}>{h.name} ({h.address})</option>)}</select></div>
+      {selfBlock && <div className="self-note" role="alert"><div className="self-note-body"><div className="self-note-head"><strong>Restore blocked</strong><span className="badge plain mono">HTTP 409 · self_update_blocked</span></div><div>{selfBlock}</div></div></div>}
+      {err && <div className="err" role="alert" style={{ marginBottom: 10 }}>{err}</div>}
       {snapshot.sourceKind === 'stack' && <div className="field"><label htmlFor="br-dir">Stack folder on the destination</label><input id="br-dir" className="input mono" value={dir} onChange={e => setDir(e.target.value)} /><span className="sub">Absolute or ~/… path. Defaults to the original folder on the same host, otherwise <span className="mono">~/container-manager-stacks/{snapshot.sourceName}</span>.</span></div>}
       <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} style={{ marginTop: 3 }} /><span><b>Replace existing files, volumes and bind mounts.</b><div className="sub">Without this, an existing stack folder or named volume makes the restore stop before writing anything.</div></span></label>
       <div className="sub" style={{ marginTop: 8 }}>Container snapshots cannot be restored automatically (they have no Compose file); download and restore their archive manually.</div>
@@ -778,6 +789,8 @@ function RestoreModal({ snapshot, onClose }: { snapshot: BackupSnapshotView; onC
 /* ---- Backup dialog (from tables / overview) ---- */
 function BackupDialog({ source, onClose }: { source: BackupSourceRef; onClose: () => void }) {
   const qc = useQueryClient(); const toast = useToast();
+  const containers = useAppState().data?.containers ?? [];
+  const selfTouches = backupSourceTouchesSelf(source, containers);
   const key = srcKey(source);
   const q = useQuery({ queryKey: ['backups', 'inspect', key], queryFn: () => api<BackupInspection>(`/api/backups/inspect?hostId=${encodeURIComponent(source.hostId)}&kind=${encodeURIComponent(source.kind)}&name=${encodeURIComponent(source.name)}`) });
   const keysQ = useQuery({ queryKey: ['backups', 'keys'], queryFn: () => api<BackupKeyView[]>('/api/backups/keys') });
@@ -800,10 +813,10 @@ function BackupDialog({ source, onClose }: { source: BackupSourceRef; onClose: (
     setStackFolder(!!data.stackFolder?.usable);
     setConfig(true);
     setDbServices(new Set(data.databases.filter(d => d.supported).map(d => d.service)));
-    setDbRaw(true); setPause(true); setPauseOthers(false);
+    setDbRaw(true); setPause(!selfTouches); setPauseOthers(false);
     setTargetId(data.defaultTargetId ?? data.targets[0]?.id ?? '');
     setKeyId('');
-  }, [data, key]);
+  }, [data, key, selfTouches]);
   const volumeToggle = (k: string) => setSelected(prev => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const dbToggle = (service: string) => setDbServices(prev => { const n = new Set(prev); if (n.has(service)) n.delete(service); else n.add(service); return n; });
   const target = data?.targets.find(t => t.id === targetId);
@@ -816,7 +829,7 @@ function BackupDialog({ source, onClose }: { source: BackupSourceRef; onClose: (
       kind: source.kind, hostId: source.hostId, name: source.name, targetId, keyId: keyId || null,
       options: {
         volumes: true, anonymous: true, volumeKeys, binds: [], stackFolder: stackFolder && !!data.stackFolder?.usable,
-        config, dbDumps: dbServices.size > 0, dbRaw, dbs: [...dbServices], pause, pauseOthers,
+        config, dbDumps: dbServices.size > 0, dbRaw, dbs: [...dbServices], pause: selfTouches ? false : pause, pauseOthers: selfTouches ? false : pauseOthers,
       },
     };
     setBusy(true);
@@ -873,10 +886,11 @@ function BackupDialog({ source, onClose }: { source: BackupSourceRef; onClose: (
           )}
           <div className="field"><label>Consistency</label>
             <div className="chips" style={{ marginBottom: 6 }}>
-              <button type="button" className={`chip ${pause ? 'on' : ''}`} onClick={() => setPause(true)}>Pause containers while archiving</button>
-              <button type="button" className={`chip ${!pause ? 'on' : ''}`} onClick={() => setPause(false)}>Live (no pause)</button>
+              <button type="button" disabled={selfTouches} className={`chip ${(selfTouches ? false : pause) ? 'on' : ''}`} onClick={() => setPause(true)}>Pause containers while archiving</button>
+              <button type="button" disabled={selfTouches} className={`chip ${(selfTouches || !pause) ? 'on' : ''}`} onClick={() => setPause(false)}>Live (no pause)</button>
             </div>
-            {source.kind === 'stack' && data.databases.length > 0 && <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={pauseOthers} onChange={e => setPauseOthers(e.target.checked)} /><span>Pause other services while dumping databases</span></label>}
+            {selfTouches && <div className="sub" style={{ color: 'var(--amber)', marginBottom: 6 }}>This source includes Container Manager itself; it cannot be paused, so this backup runs live.</div>}
+            {source.kind === 'stack' && data.databases.length > 0 && <label className="row" style={{ gap: 8 }}><input type="checkbox" disabled={selfTouches} checked={selfTouches ? false : pauseOthers} onChange={e => setPauseOthers(e.target.checked)} /><span>Pause other services while dumping databases</span></label>}
           </div>
           <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div className="field" style={{ flex: '1 1 240px' }}>

@@ -13,29 +13,29 @@ Scoped API tokens use `Authorization: Bearer cmt_...`: a `read` token can only u
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/health`, `GET /api/session`, `POST /api/login`, `POST /api/logout` | Health (open, no login), session state, and the cookie-session login and logout |
-| `GET /api/state` | Hosts, containers (with update status and tags), stacks (with tags), open incident count |
+| `GET /api/state` | Hosts, containers (with update status, tags and additive `self` boolean), stacks (with tags and additive `self` boolean), open incident count. Self-targeted mutations return `409` with `{error, code: "self_update_blocked"}` |
 | `POST /api/hosts/test`, `POST /api/hosts`, `PUT /api/hosts/:id`, `DELETE /api/hosts/:id` | Test, add, edit and remove hosts (session-only) |
 | `POST /api/hosts/onboard`, `GET /api/hosts/onboard/:jobId` | Install Docker on a new host (job with live log; job log is session-only) or write `~/add-host.sh` |
 | `POST /api/onboard/:hostId`, `POST /api/hosts/:id/refresh`, `GET /api/ssh/publickey` | Callback the generated setup script uses (requires the `x-onboard-token` header), poll a host now (session-only), and the shared SSH public key shown by the Add-host dialog |
 | `GET /api/overview`, `GET /api/history/fleet?range=` | Dashboard extras: crash counts and uptime, fleet CPU and memory trend |
 | `GET /api/kube`, `GET /api/kube/:hostId`, `POST /api/kube/:hostId/workloads/:ns/:kind/:name/action`, `DELETE /api/kube/:hostId/pods/:ns/:pod`, `GET /api/kube/:hostId/pods/:ns/:pod/logs` | Cluster snapshot, restart, scale or update a workload (update as a job), delete a pod (session-only), pod logs |
-| `GET/PUT /api/stacks/:hostId/:name/compose` | Read and edit (`validate`, `save`, `redeploy`) a stack's compose files (session-only); add `"async": true` to a redeploy to get `202 {jobId}` and follow it in the progress window |
+| `GET/PUT /api/stacks/:hostId/:name/compose` | Read and edit (`validate`, `save`, `redeploy`) a stack's compose files (session-only); add `"async": true` to a redeploy to get `202 {jobId}` and follow it in the progress window. Validate/save stay allowed on the self stack; `redeploy` returns `409` / `self_update_blocked` |
 | `POST /api/hosts/:id/reset-key`, `GET /api/hosts/:id/history` | Reset the pinned SSH key (session-only), host load and memory history |
 | `GET/POST /api/mutes`, `DELETE /api/mutes/:id` | Mutes and maintenance windows |
 | `GET/PUT /api/registries`, `DELETE /api/registries/:registry`, `POST /api/registries/:registry/test` | Registry credentials for update checks; the last re-verifies the saved login against its registry (all writes session-only). `PUT` takes an optional `scope` (for example `acme`) so one registry holds several logins; `DELETE` and `POST .../test` take `?scope=` |
 | `POST /api/updates/check`, `POST /api/updates/digest` | Run an update check (`{hostId}` optional, one host only); send the daily digest now (session-only) |
-| `POST /api/containers/:id/action` | `start`, `stop`, `restart`, `update` (add `"async": true` to `update` to get `202 {jobId}` and follow it) |
-| `POST /api/stacks/:hostId/:name/action` | `start`, `stop`, `restart`, `update` (also accepts `"async": true`; add `"recreate": true` to force-recreate the services whose image changed) |
+| `POST /api/containers/:id/action` | `start`, `stop`, `restart`, `update` (add `"async": true` to `update` to get `202 {jobId}` and follow it). Refused with `409` / `self_update_blocked` for this Container Manager's own container |
+| `POST /api/stacks/:hostId/:name/action` | `start`, `stop`, `restart`, `update` (also accepts `"async": true`; add `"recreate": true` to force-recreate the services whose image changed). Refused with `409` / `self_update_blocked` when the stack contains this instance |
 | `GET /api/kube/:hostId/gc`, `POST /api/kube/:hostId/gc` | The same for a cluster: scan (failed pods, finished jobs, old ReplicaSets, node images) and remove picked `{kind, id}` items as a job (`POST` is session-only) |
-| `GET /api/hosts/:id/gc`, `POST /api/hosts/:id/gc` | Scan a Docker host for junk (`?refresh=1` skips the 5-minute cache) and remove picked `{kind, id}` items as a job (`POST` is session-only) |
+| `GET /api/hosts/:id/gc`, `POST /api/hosts/:id/gc` | Scan a Docker host for junk (`?refresh=1` skips the 5-minute cache; self container excluded) and remove picked `{kind, id}` items as a job (`POST` is session-only; explicit self ID returns `409` / `self_update_blocked`) |
 | `GET /api/jobs/:id` | Progress of an async update: steps, output lines, result or error (kept for one hour) |
-| `GET /api/containers/:id/volumes`, `/volumes/backups`, `POST /api/containers/:id/volumes/backup`, `GET`/`DELETE /api/containers/:id/volumes/backups/:file` | List mounts, list archives on the host, back up one of the container's mounts as a job (`{volume, pause}`; allowed for `write` tokens), download or delete an archive (`GET`/`DELETE` are session-only) |
+| `GET /api/containers/:id/volumes`, `/volumes/backups`, `POST /api/containers/:id/volumes/backup`, `GET`/`DELETE /api/containers/:id/volumes/backups/:file` | List mounts, list archives on the host, back up one of the container's mounts as a job (`{volume, pause}`; allowed for `write` tokens), download or delete an archive (`GET`/`DELETE` are session-only). `pause: true` on this Container Manager's own container returns `409` / `self_update_blocked`; live backup stays allowed |
 | `GET /api/backups/overview` | Backup inventory: stacks, standalone containers and named volumes with last backup, plan, target, size and protection state (all `/api/backups/...` routes are session-only) |
 | `GET /api/backups/inspect` | Inspect a backup source (`?hostId=&kind=&name=`): containers, volumes, bind mounts, stack folder, detected database engines and compatible targets |
-| `POST /api/backups/run` | Start a stack, container or volume snapshot as a job (`{kind, hostId, name, targetId, options}`; session-only) |
+| `POST /api/backups/run` | Start a stack, container or volume snapshot as a job (`{kind, hostId, name, targetId, options}`; session-only). Sources touching this instance never pause it; they run live with a warning |
 | `GET /api/backups/snapshots` | List snapshots (with tags), newest first (`?hostId=&kind=&name=&targetId=&planId=&q=&limit=`) |
 | `POST /api/backups/snapshots/:id/verify` | Download the archive (decrypting it when needed), compare its SHA-256 and record the verification (session-only) |
-| `POST /api/backups/snapshots/:id/restore` | Restore a stack or volume snapshot to a Docker host (`{hostId, dir, replace}`; session-only) |
+| `POST /api/backups/snapshots/:id/restore` | Restore a stack or volume snapshot to a Docker host (`{hostId, dir, replace}`; session-only). Target host self stack/volume/folder overlaps return `409` / `self_update_blocked` before a job starts |
 | `POST /api/backups/import` | Start a chunked upload of a snapshot archive (`{filename, targetId}` → `{importId, chunkSize}`; session-only) |
 | `PUT /api/backups/import/:id` | Append one chunk (`?offset=`, `application/octet-stream`; session-only) |
 | `POST /api/backups/import/:id/finish` | Validate the uploaded manifest and create the snapshot record (session-only) |
@@ -57,15 +57,15 @@ Scoped API tokens use `Authorization: Bearer cmt_...`: a `read` token can only u
 | `DELETE /api/backups/targets/:id` | Delete a backup target (session-only; refused while plans or snapshots use it) |
 | `POST /api/backups/targets/:id/test` | Test a target connection and update its last-test state (session-only) |
 | `GET /api/automations` | List schedule automation rules with host, targets, action, schedule, next run and last result (session-only) |
-| `POST /api/automations` | Create a schedule automation rule (`{name, enabled, hostId, targets, action, updateRecreate, schedule}`; session-only) |
+| `POST /api/automations` | Create a schedule automation rule (`{name, enabled, hostId, targets, action, updateRecreate, schedule}`; session-only). Targets that are this instance or a stack containing it return `400` validation error |
 | `POST /api/automations/preview` | Validate a schedule and return its next run and server timezone without saving (session-only) |
 | `PUT /api/automations/:id` | Edit a schedule automation rule; omitted fields keep their saved values (session-only) |
 | `DELETE /api/automations/:id` | Delete a schedule automation rule; run history is kept (session-only) |
-| `POST /api/automations/:id/run` | Run an automation rule now as a job (`202 {ok, jobId, runId}`; session-only) |
+| `POST /api/automations/:id/run` | Run an automation rule now as a job (`202 {ok, jobId, runId}`; session-only). Existing rule targeting self returns `409` / `self_update_blocked` before a run is created |
 | `GET /api/automations/runs` | Automation run history, newest first (`?automationId=&status=&limit=&before=`; returns `{runs, hasMore, nextBefore}`) |
 | `GET /api/containers/:id/terminal` | WebSocket shell (`?cols=&rows=&shell=`; session-only) |
 | `GET /api/hosts/:id/terminal` | WebSocket shell on the host itself (`?cols=&rows=`; SSH hosts only, session-only) |
-| `POST /api/hosts/:hostId/stacks`, `/stacks/validate`, `/stacks/ports` | Create a new compose stack as a job, dry-run its file over SSH, or check its ports without SSH (the dialog calls this while you type; session-only) |
+| `POST /api/hosts/:hostId/stacks`, `/stacks/validate`, `/stacks/ports` | Create a new compose stack as a job, dry-run its file over SSH, or check its ports without SSH (the dialog calls this while you type; session-only). Stack/container/catalog names colliding with this instance's project/container name return `409` / `self_update_blocked` |
 | `POST /api/compose/fetch` | Fetch a compose file from an `http(s)` URL or a GitHub blob link (session-only) |
 | `GET /api/catalog`, `POST /api/catalog/preview`, `POST /api/hosts/:hostId/catalog/install` | The built-in and custom templates, a render of one with the dialog's values (no host touched), and the install as a job (`{templateId, name, values, acceptRisky}`; install is session-only) |
 | `GET /api/catalog/:id`, `POST /api/catalog/extract` | One template with its full recipe, and the variable suggestions for a recipe being written in the Add app dialog |

@@ -9,6 +9,7 @@ import { useMutes, usePanel } from './hooks';
 import { updatesFooter, updatePath } from './links';
 import { hasUpdate, type AppState, type BackupOverview, type ClusterData, type Container, type Host, type OverviewExtras, type Point } from './types';
 import { ago, hostPath, Icon, mb, UpdateBadge, useToast } from './ui';
+import { SelfBadge } from './self-ui';
 
 const BAD_POD = /Back|Err|Error|OOM|Evicted|Failed|Invalid/;
 
@@ -109,7 +110,7 @@ export function UpdatesCard({ containers, clusters, hosts }: { containers: Conta
       {total ? <>
         {shown.map(c => (
           <Link key={c.id} to={updatePath(c)} className="list-item attn">
-            <div style={{ flex: 1, minWidth: 0 }}><div className="name">{c.name} {c.stack && <span className="tag">{c.stack}</span>}</div><div className="sub mono" style={{ wordBreak: 'break-all' }}>{c.image} · {c.hostName}</div></div>
+            <div style={{ flex: 1, minWidth: 0 }}><div className="name">{c.name} {c.self && <SelfBadge />} {c.stack && <span className="tag">{c.stack}</span>}</div><div className="sub mono" style={{ wordBreak: 'break-all' }}>{c.image} · {c.hostName}</div></div>
             <UpdateBadge c={c} />
           </Link>
         ))}

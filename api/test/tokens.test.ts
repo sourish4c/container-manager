@@ -98,6 +98,7 @@ describe('tokens pure helpers', () => {
       ['POST', '/api/hosts/onboard'],
       ['GET', '/api/hosts/onboard/job1'],
       ['POST', '/api/kube/h1/gc'],
+      ['POST', '/api/hosts/h1/gc'],
       ['DELETE', '/api/kube/h1/pods/apps/pod-1'],
       ['PUT', '/api/hosts/h1'],
       ['DELETE', '/api/hosts/h1'],

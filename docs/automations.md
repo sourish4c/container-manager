@@ -9,6 +9,7 @@ A rule belongs to one Docker host and can target one or more stacks and/or conta
 - Mixed stack and container targets are allowed; a rule always applies **one action** to every selected target.
 - Supported actions: `start`, `stop`, `restart`, `update`. For `update`, a stack can also enable **recreate** to force-recreate services even when their image tag has not changed.
 - Container `update` targets must be standalone containers. A container that belongs to a compose stack must be updated through its stack target instead.
+- Targets cannot be this Container Manager instance or a stack containing it. The API returns `400` with a self-target validation error; existing rules that already target self are marked **Self target blocked**, cannot be enabled or run manually (`409` / `self_update_blocked`), fail scheduled preflight with every target skipped, and can still be edited to remove the self target or deleted.
 - Selecting both a stack and one of its member containers is rejected, because the stack target already covers the member.
 - A rule can hold at most 50 targets. Target names are validated by the server.
 
@@ -66,7 +67,7 @@ All automation routes are session-only and require the CSRF header for non-GET r
 - `POST /api/automations/preview` — validate a schedule and return `{ok, schedule, nextRunAt, timezone}` without saving.
 - `PUT /api/automations/:id` — edit a rule; omitted fields are merged from the existing rule.
 - `DELETE /api/automations/:id` — delete a rule; history is kept.
-- `POST /api/automations/:id/run` — manual **Run now**; returns `202 {ok, jobId, runId}`; poll `GET /api/jobs/:id` for progress.
+- `POST /api/automations/:id/run` — manual **Run now**; returns `202 {ok, jobId, runId}`; poll `GET /api/jobs/:id` for progress. An existing rule targeting this instance is refused synchronously with `409` and `code: "self_update_blocked"` before a run is created.
 - `GET /api/automations/runs?automationId=&status=&limit=&before=` — run history envelope `{runs, hasMore, nextBefore}`. `limit` is clamped to 1–500 (default 100); pass the previous page's `nextBefore` as `before` for the next page.
 
 Example create request:

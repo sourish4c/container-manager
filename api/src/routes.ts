@@ -69,13 +69,14 @@ import { makeTempDir } from './temp-dir.js';
 import { SECURITY_HEADERS, applySecurityHeaders } from './http-security.js';
 import { drainWithin } from './shutdown.js';
 import { AutomationEngine } from './automation-engine.js';
+import { NOOP_SELF_GUARD, SELF_ACTION_MESSAGE, SELF_CREATE_MESSAGE, SELF_GUARD_CODE, SELF_PAUSE_MESSAGE, isSelfContainerRow, nameCollisionProblem, restoreSelfProblem, selfMetadata, type SelfGuard } from './self.js';
 import {
   createAutomationRow, deleteAutomationRow, deleteAutomationsForHost, getAutomationRow, listAutomationRows, listAutomationRuns, parseAutomationInput,
   parseRunQuery, previewAutomationSchedule, pruneAutomationRuns, recoverInterruptedAutomationRuns, serializeAutomation,
   updateAutomationRow,
 } from './automations.js';
 
-interface Deps { db: DB; pool: SshPool; poller: Poller; monitor: Monitor; actions: Actions; updates: Updates; history: History; gc: Gc; kubeGc: KubeGc; volumes: VolumeManager }
+interface Deps { db: DB; pool: SshPool; poller: Poller; monitor: Monitor; actions: Actions; updates: Updates; history: History; gc: Gc; kubeGc: KubeGc; volumes: VolumeManager; selfGuard?: SelfGuard }
 
 const HOST_RE = /^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$|^[0-9a-fA-F:]+$/;
 const USER_RE = /^[a-zA-Z_][a-zA-Z0-9_.-]{0,31}$/;
@@ -96,12 +97,12 @@ function serializeHost(db: DB, h: HostRow) {
   };
 }
 
-function serializeContainer(r: any, hostName: string, tags: string[] = []) {
+function serializeContainer(r: any, hostName: string, tags: string[] = [], self = false) {
   return {
     id: r.id, hostId: r.host_id, hostName, name: r.name, image: r.image, state: r.state, statusText: r.status_text, health: r.health, exitCode: r.exit_code, tags,
     oomKilled: !!r.oom_killed, restartCount: r.restart_count, restartPolicy: r.restart_policy, ports: JSON.parse(r.ports), volumes: JSON.parse(r.volumes),
     networks: JSON.parse(r.networks), stack: r.stack, service: r.service, cpu: r.cpu, memBytes: r.mem_bytes, memLimit: r.mem_limit, startedAt: r.started_at,
-    manualStop: !!r.manual_stop, trackedRunning: r.last_running_at != null,
+    manualStop: !!r.manual_stop, trackedRunning: r.last_running_at != null, self,
     updateState: r.u_state ?? null, updateCheckedAt: r.u_checked ?? null, updateError: r.u_error ?? null,
     localDigest: r.u_local ? String(r.u_local).slice(7, 19) : null, remoteDigest: r.u_remote ? String(r.u_remote).slice(7, 19) : null,
   };
@@ -114,6 +115,7 @@ function serializeIncident(r: any, muted = false) {
 
 export function registerRoutes(app: FastifyInstance, d: Deps): void {
   const { db, pool, poller, monitor, actions, updates, history, gc, kubeGc, volumes } = d;
+  const selfGuard = d.selfGuard ?? NOOP_SELF_GUARD;
   const build = buildInfo();
   const updateCheck = new UpdateCheck(config.updateUrl, build.version);
   let updateCheckTimer: NodeJS.Timeout | null = null;
@@ -123,7 +125,28 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     updateCheckTimer.unref();
   }
   const jobs = new JobStore();
-  const automationEngine = new AutomationEngine({ db, actions, jobs, monitor, updates });
+  const automationEngine = new AutomationEngine({ db, actions, jobs, monitor, updates, selfGuard });
+  const routeSelfBlock = (hostId: string, target: string, actor: string, action: string, category: 'power' | 'update' | 'edit' | 'backup' | 'cleanup', message = SELF_ACTION_MESSAGE): never => {
+    monitor.logEvent(hostId, 'action-failed', target, `${action} by ${actor} (${viaOf(actor)}) blocked: ${message}`.slice(0, 300), { actor, category });
+    throw new ActionError(message, 409, SELF_GUARD_CODE);
+  };
+  const routeAssertContainerMutable = (id: string, action: string, actor: string): any => {
+    const r = db.prepare('SELECT * FROM containers WHERE id = ?').get(id) as any;
+    if (!r) throw new ActionError('Container not found (it may have been recreated; refresh).', 404);
+    if (isSelfContainerRow(selfGuard, r)) routeSelfBlock(r.host_id, r.name, actor, action, action === 'update' ? 'update' : 'power');
+    return r;
+  };
+  const routeAssertStackMutable = (hostId: string, stack: string, action: string, actor: string, message = SELF_ACTION_MESSAGE): any[] => {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(stack)) throw new ActionError('Invalid stack name');
+    const rows = db.prepare('SELECT * FROM containers WHERE host_id = ? AND stack = ?').all(hostId, stack) as any[];
+    if (rows.length && rows.some(r => isSelfContainerRow(selfGuard, r))) routeSelfBlock(hostId, stack, actor, action, action === 'redeploy' ? 'edit' : action === 'update' ? 'update' : 'power', message);
+    return rows;
+  };
+  const routeAssertComposeRedeployable = (hostId: string, stack: string, actor: string): void => { routeAssertStackMutable(hostId, stack, 'compose redeploy', actor); };
+  const routeAssertCreateName = (hostId: string, name: string, actor: string): void => {
+    const problem = nameCollisionProblem(db, selfGuard, hostId, name);
+    if (problem) routeSelfBlock(hostId, name, actor, 'create', 'edit', problem);
+  };
   const backupImports = new ImportSessions();
   backupImports.sweep();
   const importSweepTimer = setInterval(() => backupImports.sweep(), 5 * 60_000);
@@ -148,7 +171,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   registerAuthGate(app, db);
 
   app.setErrorHandler((err: any, _req, reply) => {
-    if (err instanceof ActionError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof ActionError) return reply.code(err.status).send({ error: err.message, ...(err.code ? { code: err.code } : {}) });
     if (err.statusCode === 413) return reply.code(413).send({ error: 'Request body is too large.' });
     if (err.statusCode === 415) return reply.code(415).send({ error: 'Unsupported media type.' });
     if (err.validation || err.statusCode === 400) return reply.code(400).send({ error: err.message });
@@ -288,13 +311,13 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const rows = db.prepare('SELECT c.*, s.state u_state, s.checked_at u_checked, s.error u_error, s.local_digest u_local, s.remote_digest u_remote FROM containers c LEFT JOIN image_status s ON s.host_id = c.host_id AND s.ref = c.image ORDER BY c.name').all() as any[];
     const containerTags = tagsByKind(db, 'container');
     const stackTags = tagsByKind(db, 'stack');
-    const containers = rows.map(r => serializeContainer(r, names.get(r.host_id) ?? r.host_id, containerTags.get(`${r.host_id}/${r.name}`) ?? []));
+    const containers = rows.map(r => serializeContainer(r, names.get(r.host_id) ?? r.host_id, containerTags.get(`${r.host_id}/${r.name}`) ?? [], selfGuard.isSelf(r.container_id)));
     const stacks = new Map<string, any>();
     for (const c of containers) {
       if (!c.stack) continue;
       const k = `${c.hostId}/${c.stack}`;
-      const s = stacks.get(k) ?? { key: k, hostId: c.hostId, hostName: c.hostName, name: c.stack, containerIds: [] as string[], running: 0, total: 0, tags: stackTags.get(k) ?? [] };
-      s.containerIds.push(c.id); s.total++; if (c.state === 'running') s.running++;
+      const s = stacks.get(k) ?? { key: k, hostId: c.hostId, hostName: c.hostName, name: c.stack, containerIds: [] as string[], running: 0, total: 0, tags: stackTags.get(k) ?? [], self: false };
+      s.containerIds.push(c.id); s.total++; if (c.state === 'running') s.running++; if (c.self) s.self = true;
       stacks.set(k, s);
     }
     const stackList = [...stacks.values()].map(s => ({ ...s, status: s.running === s.total ? 'healthy' : s.running === 0 ? 'down' : 'degraded' }));
@@ -596,13 +619,17 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const b = req.body as any;
     const target = b?.volume;
     if (!target || typeof target !== 'string') bad('Volume target name or path is required');
-    await volumes.assertMount(h, r.container_id, target); // only this container's own mounts can be archived
     const pause = !!b?.pause;
+    if (pause && selfGuard.isSelf(r.container_id)) {
+      monitor.logEvent(h.id, 'action-failed', r.name, `volume backup by ${req.actor} (${viaOf(req.actor)}) blocked: ${SELF_PAUSE_MESSAGE}`.slice(0, 300), { actor: req.actor, category: 'backup' });
+      throw new ActionError(SELF_PAUSE_MESSAGE, 409, SELF_GUARD_CODE);
+    }
+    await volumes.assertMount(h, r.container_id, target); // only this container's own mounts can be archived
 
     const job = jobs.start(
       `Backup volume ${target} on ${r.name}`,
       ['Preparing backup target on host', ...(pause ? [`Pausing container ${r.name}`] : []), `Archiving volume ${target}`, 'Removing older archives', ...(pause ? [`Unpausing container ${r.name}`] : [])],
-      p => volumes.backupVolume(h, r.name, target, pause, p),
+      p => volumes.backupVolume(h, r.name, target, pause, p, r.container_id),
     );
     monitor.logEvent(h.id, 'action', r.name, `volume backup of ${target} started by ${req.actor} (${viaOf(req.actor)})`, {
       actor: req.actor,
@@ -806,6 +833,11 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (!Array.isArray(items) || !items.length || !items.every((i: any) => ['image', 'container', 'volume', 'cache'].includes(i?.kind) && typeof i?.id === 'string' && i.id.length > 0 && i.id.length <= 255)) bad('items must be a list of {kind, id}');
     const hostName = (db.prepare('SELECT name FROM hosts WHERE id = ?').get(id) as { name: string } | undefined)?.name;
     if (!hostName) return bad('Host not found', 404);
+    if (typeof (gc as any).assertItemsAllowed === 'function') (gc as any).assertItemsAllowed(id, items, req.actor);
+    else if (items.some((i: any) => i.kind === 'container' && selfGuard.isSelf(i.id))) {
+      monitor.logEvent(id, 'action-failed', 'cleanup', `cleanup by ${req.actor} (${viaOf(req.actor)}) blocked: ${SELF_ACTION_MESSAGE}`.slice(0, 300), { actor: req.actor, category: 'cleanup' });
+      throw new ActionError(SELF_ACTION_MESSAGE, 409, SELF_GUARD_CODE);
+    }
     const job = jobs.start(`Cleaning up ${hostName}`, ['Re-checking what is safe to remove', 'Removing stopped containers', 'Removing images', 'Removing volumes', 'Clearing build cache', 'Measuring the result'],
       pr => gc.run(id, items, req.actor, pr));
     return reply.code(202).send({ ok: true, jobId: job.id });
@@ -835,6 +867,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
       const hostId = (db.prepare('SELECT host_id FROM containers WHERE id = ?').get(id) as { host_id: string } | undefined)?.host_id;
       const name = (db.prepare('SELECT name FROM containers WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? 'container';
       if (!hostId) return bad('Container not found (it may have been recreated; refresh).', 404);
+      routeAssertContainerMutable(id, 'update', req.actor);
       const job = jobs.start(`Updating ${name}`, ['Pulling the new image', 'Recreating the container', 'Verifying the new container', 'Refreshing host state', 'Refreshing update status'],
         p => actions.container(id, 'update', req.actor, p).then(m => refreshUpdateStatus(hostId, p).then(() => m)));
       return reply.code(202).send({ ok: true, jobId: job.id });
@@ -853,6 +886,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     // update recreates just that service instead of waiting for a pull that cannot change anything.
     const recreate = action === 'update' && (req.body as any)?.recreate === true;
     if (action === 'update' && (req.body as any)?.async === true) {
+      routeAssertStackMutable(p.hostId, String(p.name), 'update', req.actor);
       const job = jobs.start(`Updating stack ${p.name}${recreate ? ' (recreate)' : ''}`, stackUpdateSteps(recreate),
         pr => actions.stack(p.hostId, p.name, 'update', req.actor, pr, recreate).then(m => refreshUpdateStatus(p.hostId, pr).then(() => m)));
       return reply.code(202).send({ ok: true, jobId: job.id });
@@ -889,6 +923,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (typeof b?.path !== 'string' || typeof b?.hash !== 'string') bad('path and hash are required');
     if (b.mode === 'redeploy' && b.async) {
       // `up -d` can outlive any sensible HTTP timeout; callers can ask for a job like the update routes.
+      routeAssertComposeRedeployable(p.hostId, String(p.name), req.actor);
       const host = getHost(db, p.hostId);
       const job = jobs.start(`Redeploy ${p.name} on ${host?.name ?? p.hostId}`, ['Saving the compose file', 'Redeploying the stack (docker compose up -d)'], async p2 => {
         const r = await actions.composeSave(p.hostId, p.name, b.path, b.content, b.hash, 'redeploy', req.actor, { step: s2 => p2.step(s2), log: l => p2.log(l) });
@@ -925,6 +960,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     try { validateBuild(f); if (run) checkForm(run); } catch (e) { if (e instanceof FormError) return bad(e.message); throw e; }
     const host = getHost(db, p.hostId);
     if (!host) return bad('Host not found', 404);
+    if (run) routeAssertCreateName(p.hostId, run.name, req.actor);
     const job = jobs.start(`Build ${f.tag} on ${host.name}`, [
       'Checking the host', 'Preparing the build directory',
       ...(f.source === 'git' ? ['Cloning the repository'] : []),
@@ -957,6 +993,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     try { checkForm(form); } catch (e) { if (e instanceof FormError) return bad(e.message); throw e; }
     const host = getHost(db, p.hostId);
     if (!host) return bad('Host not found', 404);
+    routeAssertCreateName(p.hostId, form.name, req.actor);
     const steps = [
       ...(form.createDirs ? ['Creating the host folders'] : []),
       'Checking the host', 'Writing the files', 'Validating the compose file',
@@ -987,6 +1024,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (err) return bad(err);
     const host = getHost(db, p.hostId);
     if (!host) return bad('Host not found', 404);
+    routeAssertCreateName(p.hostId, String(b.name), req.actor);
     const job = jobs.start(
       `Create stack ${b.name} on ${host.name}`,
       ['Checking the host', 'Writing the files', 'Validating the compose file', 'Starting the stack (docker compose up -d)', 'Polling the host'],
@@ -1156,6 +1194,8 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (severe.length && b?.acceptRisky !== true) {
       return bad(`This template needs ${[...new Set(severe.map(f => f.label))].join(', ')}. Confirm it in the dialog to install.`, 409);
     }
+    routeAssertCreateName(p.hostId, String((r as any).name ?? name), req.actor);
+    if (r.kind === 'build' && r.run?.name) routeAssertCreateName(p.hostId, r.run.name, req.actor);
     const auditMessage = `stack ${name} installed from catalog template ${t.id} by ${req.actor} (${viaOf(req.actor)})`;
     const steps = r.kind === 'build'
       ? ['Checking the template', 'Checking the host', 'Preparing the build directory', 'Cloning the repository', 'Building the image (docker build)', 'Starting the container from the new image', 'Writing the files', 'Validating the compose file', 'Starting the stack (docker compose up -d)', 'Polling the host']
@@ -1819,7 +1859,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   pruneAutomationRuns(db);
   const backupTimer = setInterval(() => {
     if (closing) return;
-    void backupSchedulerTick(db, pool, jobs, monitor).catch(e => app.log.warn(`backup scheduler: ${(e as Error).message}`));
+    void backupSchedulerTick(db, pool, jobs, monitor, new Date(), selfGuard).catch(e => app.log.warn(`backup scheduler: ${(e as Error).message}`));
   }, 60_000);
   backupTimer.unref();
   const automationTimer = setInterval(() => {
@@ -1868,9 +1908,9 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (keyId && !getKeyRow(db, keyId)) bad('Backup key not found', 404);
     let started: { jobId: string; runId: string };
     try {
-      started = startManualBackup(db, pool, jobs, monitor, { source: src, options: opt.options, targetId: target!.id, keyId, actor: req.actor, hostName: host.name });
+      started = startManualBackup(db, pool, jobs, monitor, { source: src, options: opt.options, targetId: target!.id, keyId, actor: req.actor, hostName: host.name, selfGuard });
     } catch (e) {
-      if (e instanceof ActionError) return reply.code(e.status).send({ error: e.message });
+      if (e instanceof ActionError) return reply.code(e.status).send({ error: e.message, ...(e.code ? { code: e.code } : {}) });
       throw e;
     }
     monitor.logEvent(host.id, 'action', src.name, `backup of ${src.kind} "${src.name}" started by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
@@ -1949,7 +1989,12 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     if (row.source_kind === 'container') bad('Automatic restore is available for stack and volume snapshots; restore a container snapshot manually from its archive.');
     const dir = typeof b?.dir === 'string' ? b.dir.trim() : undefined;
     if (dir && dir.length > 400) bad('Restore folder is too long.');
-    const job = jobs.start(`Restore ${row.source_name} to ${host.name}`, ['Reading the snapshot manifest', 'Uploading the snapshot to the destination host', 'Restoring the stack folder', 'Restoring volumes and bind mounts', 'Starting the restored stack', 'Restoring databases', 'Refreshing host state'], p => executeRestore(db, pool, poller, monitor, { snapshotId: id, hostId: host.id, dir, replace: b?.replace === true, actor: req.actor, p }).then(r => {
+    const selfProblem = restoreSelfProblem(db, selfGuard, row, host.id, dir);
+    if (selfProblem) {
+      monitor.logEvent(host.id, 'action-failed', row.source_name, `restore by ${req.actor} (${viaOf(req.actor)}) blocked: ${selfProblem}`.slice(0, 300), { actor: req.actor, category: 'backup' });
+      throw new ActionError(selfProblem, 409, SELF_GUARD_CODE);
+    }
+    const job = jobs.start(`Restore ${row.source_name} to ${host.name}`, ['Reading the snapshot manifest', 'Uploading the snapshot to the destination host', 'Restoring the stack folder', 'Restoring volumes and bind mounts', 'Starting the restored stack', 'Restoring databases', 'Refreshing host state'], p => executeRestore(db, pool, poller, monitor, { snapshotId: id, hostId: host.id, dir, replace: b?.replace === true, actor: req.actor, p, selfGuard }).then(r => {
       bus.changed('backups');
       return r.warnings.length ? `${r.message}. Warnings: ${r.warnings.join(' · ')}` : r.message;
     }));
@@ -2045,8 +2090,8 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const existing = getPlanRow(db, (req.params as any).id);
     if (!existing) bad('Backup plan not found', 404);
     let started: { jobId: string; runId: string };
-    try { started = startPlanRun(db, pool, jobs, monitor, existing!.id, 'manual', req.actor); }
-    catch (e) { if (e instanceof ActionError) return reply.code(e.status).send({ error: e.message }); throw e; }
+    try { started = startPlanRun(db, pool, jobs, monitor, existing!.id, 'manual', req.actor, selfGuard); }
+    catch (e) { if (e instanceof ActionError) return reply.code(e.status).send({ error: e.message, ...(e.code ? { code: e.code } : {}) }); throw e; }
     monitor.logEvent(null, 'action', existing!.name, `backup plan "${existing!.name}" started by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
     bus.changed('backups');
     return reply.code(202).send({ ok: true, ...started });
@@ -2147,7 +2192,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     return r;
   });
   app.post('/api/automations', async (req, reply) => {
-    const parsed = parseAutomationInput(db, req.body, undefined, new Date());
+    const parsed = parseAutomationInput(db, req.body, undefined, new Date(), selfGuard);
     if (parsed.problem) bad(parsed.problem);
     const row = createAutomationRow(db, parsed.data!, req.actor);
     monitor.logEvent(row.host_id, 'action', row.name, `automation "${row.name}" created by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'automation' });
@@ -2157,7 +2202,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   app.put('/api/automations/:id', async req => {
     const existing = getAutomationRow(db, (req.params as any).id);
     if (!existing) bad('Automation not found', 404);
-    const parsed = parseAutomationInput(db, req.body, existing, new Date());
+    const parsed = parseAutomationInput(db, req.body, existing, new Date(), selfGuard);
     if (parsed.problem) bad(parsed.problem);
     const row = updateAutomationRow(db, existing.id, parsed.data!, Date.now());
     monitor.logEvent(row.host_id, 'action', row.name, `automation "${row.name}" edited by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'automation' });
@@ -2175,7 +2220,12 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   app.post('/api/automations/:id/run', async (req, reply) => {
     const existing = getAutomationRow(db, (req.params as any).id);
     if (!existing) bad('Automation not found', 404);
-    const started = automationEngine.startManual(existing.id, req.actor);
+    let started: { jobId: string; runId: string };
+    try { started = automationEngine.startManual(existing.id, req.actor); }
+    catch (e) {
+      if (e instanceof ActionError && e.code === SELF_GUARD_CODE) monitor.logEvent(existing.host_id, 'action-failed', existing.name, `automation "${existing.name}" run by ${req.actor} (${viaOf(req.actor)}) blocked: ${e.message}`.slice(0, 300), { actor: req.actor, category: 'automation' });
+      throw e;
+    }
     monitor.logEvent(existing.host_id, 'action', existing.name, `automation "${existing.name}" started by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'automation' });
     bus.changed('automations');
     return reply.code(202).send({ ok: true, ...started });

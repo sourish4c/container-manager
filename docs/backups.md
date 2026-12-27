@@ -38,7 +38,9 @@ the Backups overview.
     restore; uncheck it to keep only the dump. MongoDB and unknown database images are listed as raw-volume only.
 - **Consistency**: **Pause containers while archiving** (default, brief `docker pause` around raw archives, always
   unpaused afterwards) or **Live (no pause)**. For stacks with databases there is also **Pause other services
-  while dumping databases**. Arbitrary shell hooks are not supported.
+  while dumping databases**. Container Manager never pauses its own container: snapshots touching this instance
+  (its stack, container or a volume it mounts) run live with a warning in the run, and the UI forces the pause options
+  off. Arbitrary shell hooks are not supported.
 
 ## Snapshot contents and restore
 
@@ -178,8 +180,7 @@ job:
 - **Volume**: creates the named volume (or requires Replace if it exists) and extracts its archive.
 - **Container** snapshots do not carry a Compose file and are not restored automatically; download the archive and
   follow `RESTORE.md`.
-- Restore always writes an audit event; destructive/sensitive routes stay session-only. Test restores on a
-  throwaway stack first.
+- Restores that would target this Container Manager instance's own stack, its Compose folder/bind paths or a volume it mounts on the destination host are refused with `409` / `self_update_blocked` before staging or stopping anything; restoring a self snapshot to a different host without self is allowed. The same check is repeated against the archive's real manifest before any write. Restore always writes an audit event; destructive/sensitive routes stay session-only. Test restores on a throwaway stack first.
 
 ## Not in this version
 

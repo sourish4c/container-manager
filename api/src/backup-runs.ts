@@ -8,6 +8,7 @@ import type { JobStore } from './jobs.js';
 import { bus } from './bus.js';
 import { viaOf } from './util.js';
 import { executeSourceBackup } from './backup-engine.js';
+import { NOOP_SELF_GUARD, type SelfGuard } from './self.js';
 import { getTargetRow, listTargetRows, removeObject } from './backup-targets.js';
 import { deleteEntityTag, getEntityTags } from './entity-tags.js';
 import {
@@ -307,7 +308,7 @@ async function pruneWithPolicy(db: DB, pool: SshPool, snapshots: SnapshotRow[], 
 }
 
 export interface RunSource { source: BackupSource; options: BackupOptions; targetId: string | null; keyId?: string | null }
-interface StartRunArgs { sources: RunSource[]; plan: PlanRow | null; trigger: 'manual' | 'schedule'; actor: string; title: string; jobs: JobStore; monitor: Monitor; pool: SshPool }
+interface StartRunArgs { sources: RunSource[]; plan: PlanRow | null; trigger: 'manual' | 'schedule'; actor: string; title: string; jobs: JobStore; monitor: Monitor; pool: SshPool; selfGuard?: SelfGuard }
 
 function startRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args: StartRunArgs): { jobId: string; runId: string } {
   if (active) throw new ActionError('Another backup is running. Wait for it to finish.', 409);
@@ -333,7 +334,7 @@ function startRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args:
       for (const item of args.sources) {
         const itemTargetId = plan ? plan.target_id : (item.targetId ?? targetId);
         try {
-          const res = await executeSourceBackup(db, pool, { runId, planId: plan?.id ?? null, source: item.source, options: item.options, targetId: itemTargetId, keyId: item.keyId ?? plan?.key_id ?? null, p: wrapper, actor });
+          const res = await executeSourceBackup(db, pool, { runId, planId: plan?.id ?? null, source: item.source, options: item.options, targetId: itemTargetId, keyId: item.keyId ?? plan?.key_id ?? null, p: wrapper, actor, selfGuard: args.selfGuard ?? NOOP_SELF_GUARD });
           okCount++;
           warnings.push(...res.warnings.map(w => `${item.source.name}: ${w}`));
           // Retention for this item: plan policy for plans, last 5 for manual snapshots.
@@ -378,14 +379,14 @@ function startRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args:
   return { jobId: job.id, runId };
 }
 
-export function startManualBackup(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args: { source: BackupSource; options: BackupOptions; targetId: string | null; keyId?: string | null; actor: string; hostName: string }): { jobId: string; runId: string } {
+export function startManualBackup(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, args: { source: BackupSource; options: BackupOptions; targetId: string | null; keyId?: string | null; actor: string; hostName: string; selfGuard?: SelfGuard }): { jobId: string; runId: string } {
   return startRun(db, pool, jobs, monitor, {
     sources: [{ source: args.source, options: args.options, targetId: args.targetId, keyId: args.keyId ?? null }], plan: null,
-    trigger: 'manual', actor: args.actor, title: `Back up ${args.source.name} on ${args.hostName}`, jobs, monitor, pool,
+    trigger: 'manual', actor: args.actor, title: `Back up ${args.source.name} on ${args.hostName}`, jobs, monitor, pool, selfGuard: args.selfGuard,
   });
 }
 
-export function startPlanRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, planId: string, trigger: 'manual' | 'schedule', actor: string): { jobId: string; runId: string } {
+export function startPlanRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, planId: string, trigger: 'manual' | 'schedule', actor: string, selfGuard: SelfGuard = NOOP_SELF_GUARD): { jobId: string; runId: string } {
   const plan = getPlanRow(db, planId);
   if (!plan) throw new ActionError('Plan not found', 404);
   if (plan.schedule_kind !== 'manual' && trigger === 'schedule') {
@@ -395,16 +396,16 @@ export function startPlanRun(db: DB, pool: SshPool, jobs: JobStore, monitor: Mon
   const options = parseOptions(plan);
   return startRun(db, pool, jobs, monitor, {
     sources: parseItems(plan).map(source => ({ source, options, targetId: plan.target_id, keyId: plan.key_id })),
-    plan, trigger, actor, title: `Backup plan ${plan.name}`, jobs, monitor, pool,
+    plan, trigger, actor, title: `Backup plan ${plan.name}`, jobs, monitor, pool, selfGuard,
   });
 }
 
-export async function backupSchedulerTick(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, now = new Date()): Promise<'started' | 'busy' | 'idle'> {
+export async function backupSchedulerTick(db: DB, pool: SshPool, jobs: JobStore, monitor: Monitor, now = new Date(), selfGuard: SelfGuard = NOOP_SELF_GUARD): Promise<'started' | 'busy' | 'idle'> {
   if (active) return 'busy';
   const due = db.prepare("SELECT * FROM backup_plans WHERE enabled = 1 AND schedule_kind != 'manual' AND (next_run_at IS NULL OR next_run_at <= ?) ORDER BY next_run_at LIMIT 1").get(now.getTime()) as PlanRow | undefined;
   if (!due) return 'idle';
   try {
-    startPlanRun(db, pool, jobs, monitor, due.id, 'schedule', 'scheduler');
+    startPlanRun(db, pool, jobs, monitor, due.id, 'schedule', 'scheduler', selfGuard);
     return 'started';
   } catch (e) {
     const next = nextRunAt(scheduleOfRow(due), new Date(now.getTime() + 1000));

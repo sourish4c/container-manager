@@ -20,17 +20,60 @@ import { NO_PROGRESS, type Progress } from './jobs.js';
 import { buildCreateArgs, extraNetworks, renderCreate, UnsupportedConfig } from './runargs.js';
 import type { HostRow, SshPool, SshSession } from './ssh.js';
 import { maskRepoUrl, redactLog, SAFE_NAME_RE, sleep, sq, stripTrailingSlashes, viaOf } from './util.js';
+import {
+  NOOP_SELF_GUARD, SELF_ACTION_MESSAGE, SELF_GUARD_CODE, isSelfContainerRow, nameCollisionProblem, type SelfGuard,
+} from './self.js';
 import { PULL_ATTEMPTS, RECREATE_STEP, servicesToRecreate, unknownFlag, upArgs, type MemberImage } from './stackargs.js';
 
 export class ActionError extends Error {
-  constructor(message: string, public status = 400) { super(message); }
+  constructor(message: string, public status = 400, public code?: string) { super(message); }
 }
 
 interface CRow { id: string; host_id: string; container_id: string; name: string; image: string; image_id: string | null; service: string | null; stack: string | null; working_dir: string | null; config_files: string | null }
 
 export class Actions {
   private busy = new Set<string>();
-  constructor(private db: DB, private pool: SshPool, private poller: Poller, private monitor: Monitor) {}
+  constructor(private db: DB, private pool: SshPool, private poller: Poller, private monitor: Monitor, private selfGuard: SelfGuard = NOOP_SELF_GUARD) {}
+
+  /** Refuse a mutation of this instance's own container/stack with one shared 409 code and audit event. */
+  private selfBlocked(hostId: string, target: string, actor: string, action: string, category: 'power' | 'update' | 'edit' | 'backup' | 'cleanup', message = SELF_ACTION_MESSAGE): never {
+    this.monitor.logEvent(hostId, 'action-failed', target, `${action} by ${actor} (${viaOf(actor)}) blocked: ${message}`.slice(0, 300), { actor, category });
+    throw new ActionError(message, 409, SELF_GUARD_CODE);
+  }
+
+  private guardSelfContainer(c: CRow, action: string, actor: string, category: 'power' | 'update' | 'edit' | 'backup' | 'cleanup' = action === 'update' ? 'update' : action === 'edit' ? 'edit' : 'power'): void {
+    if (isSelfContainerRow(this.selfGuard, c)) this.selfBlocked(c.host_id, c.name, actor, action, category);
+  }
+
+  private guardSelfStack(hostId: string, stack: string, members: CRow[], action: string, actor: string, category: 'power' | 'update' | 'edit' | 'backup' | 'cleanup' = action === 'update' || action === 'redeploy' ? (action === 'redeploy' ? 'edit' : 'update') : 'power'): void {
+    if (members.some(m => isSelfContainerRow(this.selfGuard, m))) this.selfBlocked(hostId, stack, actor, action, category);
+  }
+
+  /** Route preflight helpers: async endpoints call these before starting a job so the caller receives 409, not 202. */
+  assertContainerMutable(id: string, action: string, actor: string): CRow {
+    const c = this.row(id);
+    this.guardSelfContainer(c, action, actor);
+    return c;
+  }
+
+  assertStackMutable(hostId: string, stack: string, action: string, actor: string): CRow[] {
+    if (!SAFE_NAME_RE.test(stack)) throw new ActionError('Invalid stack name');
+    const members = this.db.prepare('SELECT * FROM containers WHERE host_id = ? AND stack = ?').all(hostId, stack) as CRow[];
+    if (!members.length) throw new ActionError('Stack not found', 404);
+    this.guardSelfStack(hostId, stack, members, action, actor);
+    return members;
+  }
+
+  assertComposeRedeployable(hostId: string, stack: string, actor: string): void {
+    const members = this.assertStackMutable(hostId, stack, 'redeploy', actor);
+    this.guardSelfStack(hostId, stack, members, 'redeploy', actor, 'edit');
+  }
+
+  assertCreateName(hostId: string, name: string, actor: string): void {
+    const problem = nameCollisionProblem(this.db, this.selfGuard, hostId, name);
+    if (!problem) return;
+    this.selfBlocked(hostId, name, actor, 'create', 'edit', problem);
+  }
 
   private row(id: string): CRow {
     const r = this.db.prepare('SELECT * FROM containers WHERE id = ?').get(id) as CRow | undefined;
@@ -69,6 +112,7 @@ export class Actions {
 
   async container(id: string, action: 'start' | 'stop' | 'restart' | 'update', actor: string, p: Progress = NO_PROGRESS): Promise<string> {
     const c = this.row(id);
+    this.guardSelfContainer(c, action, actor);
     const { h, s } = this.session(c.host_id);
     return this.exclusiveMany(this.containerLocks(c), async () => {
       this.monitor.expect(c.host_id, c.name, action === 'update' ? 300000 : 120000);
@@ -161,6 +205,7 @@ export class Actions {
     if (!SAFE_NAME_RE.test(stack)) throw new ActionError('Invalid stack name');
     const members = this.db.prepare('SELECT * FROM containers WHERE host_id = ? AND stack = ?').all(hostId, stack) as CRow[];
     if (!members.length) throw new ActionError('Stack not found', 404);
+    this.guardSelfStack(hostId, stack, members, action, actor);
     const { h, s } = this.session(hostId);
     return this.exclusiveMany([`s:${hostId}:${stack}`, ...members.map(m => `c:${m.id}`)], async () => {
       members.forEach(m => this.monitor.expect(hostId, m.name, action === 'update' ? 600000 : 180000));
@@ -266,6 +311,12 @@ export class Actions {
   }
 
   async composeSave(hostId: string, stack: string, path: string, content: string, hash: string, mode: SaveMode, actor: string, progress?: { step: (s: string) => void; log: (s: string) => void }): Promise<SaveResult> {
+    if (mode === 'redeploy') {
+      if (!SAFE_NAME_RE.test(stack)) throw new ActionError('Invalid stack name');
+      const check = this.db.prepare('SELECT * FROM containers WHERE host_id = ? AND stack = ?').all(hostId, stack) as CRow[];
+      if (!check.length) throw new ActionError('Stack not found', 404);
+      if (check.some(m => isSelfContainerRow(this.selfGuard, m))) this.selfBlocked(hostId, stack, actor, 'compose redeploy', 'edit');
+    }
     const { members, s, sf } = this.stackFiles(hostId, stack);
     return this.exclusive(`s:${hostId}:${stack}`, async () => {
       try {
@@ -356,6 +407,8 @@ export class Actions {
     if (nameErr) throw new ActionError(nameErr);
     const textErr = checkComposeText(compose, env);
     if (textErr) throw new ActionError(textErr);
+    const collision = nameCollisionProblem(this.db, this.selfGuard, hostId, name);
+    if (collision) this.selfBlocked(hostId, name, actor, 'stack create', 'edit', collision);
     const { h, s } = this.session(hostId);
     const cmd = prepareCommands(name, !!env.trim());
     try {

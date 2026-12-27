@@ -22,6 +22,18 @@ How the registry comparison works, what an *update available* badge means, and w
   `repo:tag@sha256:…` otherwise, then waits for the rollout and re-checks the image. See
   [Updating a Kubernetes workload](kubernetes.md#updating-a-kubernetes-workload).
 
+## Updating Container Manager itself
+
+Container Manager cannot update its own container from inside itself: stopping the container would kill the process midway through the recreate and leave the old container stopped. The container (and its Compose stack) is marked **This instance**; **Restart**, **Stop**, **Update image**, stack lifecycle actions and Compose **Save and redeploy** are refused for it, while **Validate**/**Save** in the Compose editor and live backups stay available. The update-available badge stays visible so you know an upgrade is waiting.
+
+Attempting a self-update shows a **Self-update blocked** warning with error `HTTP 409 · self_update_blocked` and a copyable host-side upgrade command. From the host:
+
+- Published image: `docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compose.ghcr.yml up -d` (or `docker compose pull && docker compose up -d` for your own compose file)
+- Source checkout: `scripts/deploy-remote.sh` (or `git pull --ff-only && docker compose up -d --build`)
+- Another Container Manager instance managing this host can update it safely, because the updater is not the container being replaced.
+
+The API returns `409` with `{"error": "...", "code": "self_update_blocked"}` for self mutations. Detection uses the container hostname / `/proc/self/mountinfo`; set `CM_SELF_CONTAINER_ID` (12–64 hex chars) only when your deployment overrides the hostname or hides container paths. Kubernetes-deployed Container Manager and host-run binaries are outside this Docker guardrail; host shell, container terminal and direct SSH remain administrative escape hatches.
+
 ## Updating containers
 
 Both update buttons (a container's **Update image** and a stack's **Update**) run as background jobs and open a progress window: a checklist of steps (pull, recreate, verify, refresh), the live output of `docker pull` or `docker compose pull/up`, and the elapsed time. You can hide the window and the update keeps running; the result also appears as a toast and in Events. When an update finishes, the *update available* badge is re-checked straight away (using the cached registry answer), so it clears without waiting for the next scheduled check.

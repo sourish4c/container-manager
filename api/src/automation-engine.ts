@@ -8,11 +8,12 @@ import type { Updates } from './updates.js';
 import { bus } from './bus.js';
 import { redactLog } from './util.js';
 import {
-  AUTOMATION_MAX_MESSAGE, AUTOMATION_MAX_TARGETS, parseTargets, getAutomationRow, scheduleOfRow,
+  AUTOMATION_MAX_MESSAGE, AUTOMATION_MAX_TARGETS, parseTargets, getAutomationRow, scheduleOfRow, selfTargetProblem,
   targetOverlapProblem, isValidTargetName, pruneAutomationRuns,
   type AutomationAction, type AutomationRow, type AutomationTarget, type AutomationTargetResult,
 } from './automations.js';
 import { nextRunAt } from './schedule.js';
+import { NOOP_SELF_GUARD, SELF_GUARD_CODE, type SelfGuard } from './self.js';
 
 export const AUTOMATION_MAX_CONCURRENT = 4;
 
@@ -22,6 +23,7 @@ export interface EngineDeps {
   jobs: JobStore;
   monitor: Monitor;
   updates: Pick<Updates, 'checkAll'>;
+  selfGuard?: SelfGuard;
 }
 
 interface ResolvedTarget { kind: 'stack' | 'container'; name: string; containerId?: string }
@@ -36,7 +38,7 @@ export function automationStepLabel(action: AutomationAction, t: Pick<Automation
   return `${verb} ${t.kind} ${t.name}`;
 }
 
-export function preflightAutomationTargets(db: DB, rule: { host_id: string; targets: string; action: AutomationAction; update_recreate: number }): { problem?: string; resolved?: ResolvedTarget[] } {
+export function preflightAutomationTargets(db: DB, rule: { host_id: string; targets: string; action: AutomationAction; update_recreate: number }, selfGuard: SelfGuard = NOOP_SELF_GUARD): { problem?: string; resolved?: ResolvedTarget[] } {
   const host = db.prepare('SELECT id, name, status, orchestrator, conn_type FROM hosts WHERE id = ?').get(rule.host_id) as { id: string; name: string; status: string; orchestrator: string; conn_type: string } | undefined;
   if (!host) return { problem: 'Host no longer exists.' };
   if (host.orchestrator !== 'docker') return { problem: 'Host is not a Docker host.' };
@@ -47,6 +49,8 @@ export function preflightAutomationTargets(db: DB, rule: { host_id: string; targ
   for (const t of targets) {
     if (!isValidTargetName(t.name)) return { problem: `Invalid ${t.kind} target name.` };
   }
+  const selfProblem = selfTargetProblem(db, rule.host_id, targets, selfGuard);
+  if (selfProblem) return { problem: selfProblem };
   const overlap = targetOverlapProblem(db, rule.host_id, targets);
   if (overlap) return { problem: overlap };
   if (rule.update_recreate && rule.action !== 'update') return { problem: 'Recreate only applies to update rules.' };
@@ -103,6 +107,8 @@ export class AutomationEngine {
     if (this.activeRules.has(rule.id)) throw new ActionError('This automation is already running.', 409);
     if (this.activeHosts.has(rule.host_id)) throw new ActionError('Another automation is already running on this host.', 409);
     if (this.running >= AUTOMATION_MAX_CONCURRENT) throw new ActionError('Too many automation runs are active; try again shortly.', 409);
+    const selfProblem = selfTargetProblem(this.d.db, rule.host_id, parseTargets(rule.targets), this.d.selfGuard ?? NOOP_SELF_GUARD);
+    if (selfProblem) throw new ActionError(selfProblem, 409, SELF_GUARD_CODE);
     return this.launch(rule, 'manual', actor, now);
   }
 
@@ -203,7 +209,7 @@ export class AutomationEngine {
         let finished = false;
         try {
           progress.step('Preflight targets');
-          const pre = preflightAutomationTargets(db, rule);
+          const pre = preflightAutomationTargets(db, rule, this.d.selfGuard ?? NOOP_SELF_GUARD);
           if (pre.problem) {
             const msg = capMessage(pre.problem);
             results = results.map(r => ({ ...r, status: 'skipped' as const, message: msg }));

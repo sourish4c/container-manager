@@ -10,10 +10,11 @@ export interface Container {
   oomKilled: boolean; restartCount: number; restartPolicy: string; ports: string[]; volumes: string[]; networks: string[]; stack: string | null; service: string | null; tags: string[];
   cpu: number; memBytes: number; memLimit: number; startedAt: string; manualStop: boolean; trackedRunning: boolean;
   updateState: UpdateState | null; updateCheckedAt: number | null; updateError: string | null; localDigest: string | null; remoteDigest: string | null;
+  self: boolean;
 }
 export type UpdateState = 'up-to-date' | 'update-available' | 'recreate-needed' | 'pinned' | 'local' | 'unknown';
 export const hasUpdate = (c: { updateState: UpdateState | null }) => c.updateState === 'update-available' || c.updateState === 'recreate-needed';
-export interface Stack { key: string; hostId: string; hostName: string; name: string; containerIds: string[]; running: number; total: number; status: 'healthy' | 'degraded' | 'down'; tags: string[] }
+export interface Stack { key: string; hostId: string; hostName: string; name: string; containerIds: string[]; running: number; total: number; status: 'healthy' | 'degraded' | 'down'; tags: string[]; self: boolean }
 export interface AppState { hosts: Host[]; containers: Container[]; stacks: Stack[]; openIncidents: number; intervalSec: number; updatesCheckedAt: number | null; updatesChecking: boolean }
 export interface Incident {
   muted: boolean;

@@ -147,7 +147,7 @@ that was added, and anything you could not verify.
 
 The app has no TLS of its own. For anything beyond a trusted LAN, terminate TLS in Caddy, nginx or Traefik
 and set `CM_COOKIE_SECURE=true` and `CM_TRUST_PROXY=true`. Both compose files pass these, `CM_PUBLIC_URL`,
-`CM_POLL_INTERVAL_SEC`, `LOG_LEVEL` and `CM_BACKUP_ALLOW_ROOT` through from the host environment or `.env`
+`CM_POLL_INTERVAL_SEC`, `LOG_LEVEL`, `CM_BACKUP_ALLOW_ROOT` and `CM_SELF_CONTAINER_ID` through from the host environment or `.env`
 (`docker-compose.yml` for path B, `docker-compose.ghcr.yml` for path A), so put them in `.env` or the
 shell environment, or edit the `environment:` block.
 
@@ -224,6 +224,7 @@ in step 7 before starting the older image.
 | Kubernetes cluster not detected | no `kubectl`/`k3s` for the SSH user | give the user passwordless sudo, or add the cluster by kubeconfig |
 | Update checks show `unknown` | registry rate limit or private image | add registry credentials in **Settings**, or wait; the reason is shown in the UI |
 | Login loop after a deploy | `CM_COOKIE_SECURE=true` without HTTPS | set it back to `false` or reach the app over TLS |
+| UI shows no **This instance** badge; self-protection inactive | own container ID could not be detected (custom hostname/non-standard runtime) | set `CM_SELF_CONTAINER_ID` to the 12–64 hex container ID from `docker inspect --format '{{.Id}}' <container>` on the host (in `.env`) and restart |
 | Backup says `Protected system path` for a stack under `/root` | `/root` is protected by default | set `CM_BACKUP_ALLOW_ROOT=true` in the environment or `.env` and restart; other system paths stay blocked |
 | Disk filling up | logs and backups | the app prunes what it can; back up `data/backups` and remove old archives |
 

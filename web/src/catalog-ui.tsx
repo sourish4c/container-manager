@@ -211,7 +211,8 @@ function InstallDialog({ t, onClose }: { t: CatalogTemplate; onClose: () => void
   };
   const severe = preview?.findings.filter(f => f.severe) ?? [];
   const set = (key: string, value: string) => setValues({ ...values, [key]: value });
-  const nameOk = NAME_RE.test(name);
+  const selfName = (st.data?.stacks ?? []).some(s => s.hostId === hostId && s.self && s.name === name) || (st.data?.containers ?? []).some(c => c.hostId === hostId && c.self && c.name === name);
+  const nameOk = NAME_RE.test(name) && !selfName;
 
   const install = async () => {
     if (!hostId) { toast('Add a Docker host first'); return; }
@@ -244,7 +245,7 @@ function InstallDialog({ t, onClose }: { t: CatalogTemplate; onClose: () => void
       <div className="field">
         <label htmlFor="cat-name">Stack name</label>
         <input id="cat-name" className="input mono" value={name} onChange={e => setName(e.target.value)} spellCheck={false} />
-        <span className="sub">{nameOk ? `Creates ${name}/docker-compose.yml in the SSH user's home, exactly like New stack.` : 'Lowercase letters, digits, dashes or underscores, starting with a letter or digit.'}</span>
+        <span className="sub">{nameOk ? `Creates ${name}/docker-compose.yml in the SSH user's home, exactly like New stack.` : selfName ? 'That name belongs to this Container Manager instance; choose another name.' : 'Lowercase letters, digits, dashes or underscores, starting with a letter or digit.'}</span>
       </div>
 
       {t.variables.length > 0 && (

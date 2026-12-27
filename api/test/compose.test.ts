@@ -46,6 +46,8 @@ describe('compose files', () => {
     expect(build.environment.CM_TRUST_PROXY).toBe('${CM_TRUST_PROXY:-false}');
     expect(build.environment.LOG_LEVEL).toBe('${LOG_LEVEL:-info}');
     expect(build.environment.CM_BACKUP_ALLOW_ROOT).toBe('${CM_BACKUP_ALLOW_ROOT:-false}');
+    expect(build.environment.CM_SELF_CONTAINER_ID).toBe('${CM_SELF_CONTAINER_ID:-}');
+    expect(pull.environment.CM_SELF_CONTAINER_ID).toBe('${CM_SELF_CONTAINER_ID:-}');
     expect(build.environment.CM_PUBLIC_URL).toBe('${CM_PUBLIC_URL:-}');
     expect(build.environment.CM_PROJECT_URL).toBe('${CM_PROJECT_URL:-}');
     expect(build.environment.CM_UPDATE_URL).toBe('${CM_UPDATE_URL:-}');
