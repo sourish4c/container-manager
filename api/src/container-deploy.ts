@@ -141,6 +141,7 @@ export function toCompose(f: ContainerForm): string {
   const doc = Object.create(null) as Record<string, unknown>;
   doc.services = services;
   if (network && network !== 'host') {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(network)) throw new FormError('Network is not valid.');
     const networks = Object.create(null) as Record<string, unknown>;
     Object.defineProperty(networks, network, { value: { external: true }, enumerable: true, configurable: true, writable: true });
     doc.networks = networks;
