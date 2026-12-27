@@ -21,7 +21,7 @@ function ProgressModal({ jobId, onClose }: { jobId: string; onClose: () => void 
   const [now, setNow] = useState(Date.now());
   const q = useQuery({
     queryKey: ['job', jobId], queryFn: () => api<Job>(`/api/jobs/${jobId}`),
-    refetchInterval: q => (q.state.data && q.state.data.status !== 'running' ? false : 1000), retry: false,
+    refetchInterval: q => (q.state.status === 'error' || (q.state.data && q.state.data.status !== 'running') ? false : 1000), retry: false,
   });
   const job = q.data;
   const done = job && job.status !== 'running';
@@ -37,7 +37,7 @@ function ProgressModal({ jobId, onClose }: { jobId: string; onClose: () => void 
   }, [job, qc, toast]);
 
   return (
-    <Modal title={job?.title ?? 'Update'} onClose={onClose} wide footer={<button className={`btn ${done ? 'primary' : ''}`} onClick={onClose}>{done ? 'Close' : 'Hide (keeps running)'}</button>}>
+    <Modal title={job?.title ?? 'Update'} onClose={onClose} wide footer={<button className={`btn ${done || q.isError ? 'primary' : ''}`} onClick={onClose}>{done || q.isError ? 'Close' : 'Hide (keeps running)'}</button>}>
       {q.isError && <div className="notice" style={{ background: 'var(--red-soft)', color: 'var(--red)' }}>Lost track of this update ({(q.error as Error).message}). Check Events for the outcome.</div>}
       {!job && !q.isError && <div className="muted">Starting...</div>}
       {job && <>

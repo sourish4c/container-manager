@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from './api';
 import { HostFilter, useHostFilter } from './filters';
 import { AUDIT_CATEGORIES as CATEGORIES, type AuditCategory } from './audit-categories';
@@ -19,22 +20,48 @@ const TIME_RANGES: { label: string; hours?: number }[] = [
 export function AuditPage() {
   const hf = useHostFilter();
   const toast = useToast();
+  const [sp, setSp] = useSearchParams();
 
-  const [selectedCats, setSelectedCats] = useState<Category[]>([]);
-  const [selectedActor, setSelectedActor] = useState<string>('all');
-  const [rangeIndex, setRangeIndex] = useState<number>(0);
-  const [search, setSearch] = useState<string>('');
+  const catParam = sp.get('cat') ?? '';
+  const selectedCats = useMemo(
+    () => catParam.split(',').filter((c): c is Category => (CATEGORIES as readonly string[]).includes(c)),
+    [catParam],
+  );
+  const actorRaw = sp.get('actor') ?? 'all';
+  const selectedActor = actorRaw || 'all';
+  const rangeRaw = Number(sp.get('range') ?? 0);
+  const rangeIndex = Number.isInteger(rangeRaw) && rangeRaw >= 0 && rangeRaw < TIME_RANGES.length ? rangeRaw : 0;
+  const search = sp.get('q') ?? '';
+
+  const patchParams = (changes: Record<string, string | undefined>) => {
+    const n = new URLSearchParams(sp);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) n.set(k, v); else n.delete(k);
+    }
+    setSp(n, { replace: true });
+  };
+  const setSelectedCats = (cats: Category[]) => patchParams({ cat: cats.join(',') });
+  const toggleCategory = (cat: Category) => {
+    setSelectedCats(selectedCats.includes(cat) ? selectedCats.filter(c => c !== cat) : [...selectedCats, cat]);
+  };
+  const setSelectedActor = (value: string) => patchParams({ actor: value === 'all' ? '' : value });
+  const setRangeIndex = (value: number) => patchParams({ range: value === 0 ? '' : String(value) });
+  const setSearch = (value: string) => patchParams({ q: value });
+
   const [actors, setActors] = useState<string[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  const eventsReq = useRef(0);
+  const actorsReq = useRef(0);
 
-  // Load distinct actors list
-  useEffect(() => {
+  const loadActors = () => {
+    const req = ++actorsReq.current;
     api<string[]>('/api/audit/actors')
-      .then(list => setActors(list))
+      .then(list => { if (req === actorsReq.current) setActors(list); })
       .catch(() => undefined);
-  }, []);
+  };
+  useEffect(() => { loadActors(); }, []);
 
   const buildParams = (beforeId?: number) => {
     const params = new URLSearchParams();
@@ -64,44 +91,41 @@ export function AuditPage() {
   };
 
   const fetchEvents = (reset = true) => {
+    const req = ++eventsReq.current;
     const beforeId = reset ? undefined : events[events.length - 1]?.id;
     const params = buildParams(beforeId);
 
     setLoading(true);
     api<EventRow[]>(`/api/events?${params.toString()}`)
       .then(rows => {
+        if (req !== eventsReq.current) return;
         if (reset) {
           setEvents(rows);
+          loadActors();
         } else {
           setEvents(prev => [...prev, ...rows]);
         }
         setHasMore(rows.length === 50);
       })
       .catch(err => {
-        toast((err as Error).message);
+        if (req === eventsReq.current) toast((err as Error).message);
       })
       .finally(() => {
-        setLoading(false);
+        if (req === eventsReq.current) setLoading(false);
       });
   };
 
-  // Trigger query on filter change
+  // Trigger query on filter change; a newer request invalidates an older one.
   useEffect(() => {
     fetchEvents(true);
-  }, [hf.hostId, hf.tag, selectedCats, selectedActor, rangeIndex, search]);
-
-  const toggleCategory = (cat: Category) => {
-    setSelectedCats(prev =>
-      prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat]
-    );
-  };
+  }, [hf.hostId, hf.tag, catParam, selectedActor, rangeIndex, search]);
 
   const exportUrl = useMemo(() => {
     const params = buildParams();
     params.delete('limit');
     params.delete('before');
     return `/api/events/export.csv?${params.toString()}`;
-  }, [hf.hostId, hf.tag, selectedCats, selectedActor, rangeIndex, search]);
+  }, [hf.hostId, hf.tag, catParam, selectedActor, rangeIndex, search]);
 
   return (
     <>
@@ -194,7 +218,7 @@ export function AuditPage() {
                         </td>
                         <td>
                           {e.actor ? (
-                            <span className="badge blue" style={{ fontFamily: 'var(--mono)' }}>
+                            <span className="badge blue mono">
                               {e.actor}
                             </span>
                           ) : (

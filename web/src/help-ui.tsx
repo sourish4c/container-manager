@@ -14,11 +14,6 @@ export function HelpApiPage() {
     });
   };
 
-  const curlTokenExample = [
-    '# Authenticate automation and scripts using Bearer API token',
-    'curl -s -H "Authorization: Bearer cmt_<secret>" http://<HOST>:3100/api/state | jq',
-  ].join('\n');
-
   const curlAuthExample = [
     '# Option 1: Bearer API token (recommended for automation & scripts)',
     'curl -s -H "Authorization: Bearer cmt_<secret>" http://<HOST>:3100/api/state | jq',
@@ -76,37 +71,36 @@ export function HelpApiPage() {
       </div>
 
       <div className="tabs" role="tablist" aria-label="Help sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'docs'}
-          className={`tab ${activeTab === 'docs' ? 'active' : ''}`}
-          onClick={() => setActiveTab('docs')}
-        >
-          User Guide & Architecture
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'api'}
-          className={`tab ${activeTab === 'api' ? 'active' : ''}`}
-          onClick={() => setActiveTab('api')}
-        >
-          REST API Reference
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'cli'}
-          className={`tab ${activeTab === 'cli' ? 'active' : ''}`}
-          onClick={() => setActiveTab('cli')}
-        >
-          CLI & Automation
-        </button>
+        {([
+          ['docs', 'User Guide & Architecture'],
+          ['api', 'REST API Reference'],
+          ['cli', 'CLI & Automation'],
+        ] as const).map(([key, label], index, all) => (
+          <button
+            key={key}
+            id={`help-tab-${key}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === key}
+            aria-controls={`help-panel-${key}`}
+            tabIndex={activeTab === key ? 0 : -1}
+            className={`tab ${activeTab === key ? 'active' : ''}`}
+            onClick={() => setActiveTab(key)}
+            onKeyDown={e => {
+              if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+              e.preventDefault();
+              const next = all[(index + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length]![0];
+              setActiveTab(next);
+              document.getElementById(`help-tab-${next}`)?.focus();
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {activeTab === 'docs' && (
-        <div className="grid" style={{ gap: 16 }}>
+        <div className="grid" id="help-panel-docs" role="tabpanel" aria-labelledby="help-tab-docs" style={{ gap: 16 }}>
           {/* Architecture Overview */}
           <div className="card">
             <div className="card-h">
@@ -359,7 +353,7 @@ export function HelpApiPage() {
       )}
 
       {activeTab === 'api' && (
-        <div className="grid" style={{ gap: 16 }}>
+        <div className="grid" id="help-panel-api" role="tabpanel" aria-labelledby="help-tab-api" style={{ gap: 16 }}>
           {/* Authentication Card */}
           <div className="card">
             <div className="card-h">
@@ -448,7 +442,7 @@ export function HelpApiPage() {
                     <td>Create a new API token: <code>{`{"name": "...", "scope": "read"|"write", "expiresInDays": 90}`}</code> (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge amber">DELETE</span></td>
+                    <td><span className="badge red">DELETE</span></td>
                     <td className="mono">/api/tokens/:id</td>
                     <td>Revoke an API token by ID (session-only)</td>
                   </tr>
@@ -468,7 +462,7 @@ export function HelpApiPage() {
                     <td>Add a Docker host or a cluster (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge amber">PUT / DELETE</span></td>
+                    <td><span className="badge amber">PUT</span> / <span className="badge red">DELETE</span></td>
                     <td className="mono">/api/hosts/:id</td>
                     <td>Edit or remove a host (session-only)</td>
                   </tr>
@@ -483,17 +477,17 @@ export function HelpApiPage() {
                     <td>Host load and memory history (<code>?range=</code>)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">GET / POST</span></td>
+                    <td><span className="badge green">GET</span> / <span className="badge blue">POST</span></td>
                     <td className="mono">/api/mutes</td>
                     <td>List mutes and maintenance windows; add one</td>
                   </tr>
                   <tr>
-                    <td><span className="badge amber">DELETE</span></td>
+                    <td><span className="badge red">DELETE</span></td>
                     <td className="mono">/api/mutes/:id</td>
                     <td>Remove a mute or maintenance window</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">GET / PUT</span></td>
+                    <td><span className="badge green">GET</span> / <span className="badge amber">PUT</span></td>
                     <td className="mono">/api/registries</td>
                     <td>Registry credentials for update checks, one login per registry and optional scope (write is session-only)</td>
                   </tr>
@@ -523,7 +517,7 @@ export function HelpApiPage() {
                     <td>The About card: build, project links and facts about this instance (Node, uptime, data directory, database size, poll interval)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">GET / PUT</span></td>
+                    <td><span className="badge green">GET</span> / <span className="badge amber">PUT</span></td>
                     <td className="mono">/api/settings</td>
                     <td>Alert thresholds, rules, Slack and digest settings (write is session-only); <code>POST /api/settings/slack-test</code> sends a test (session-only)</td>
                   </tr>
@@ -603,42 +597,42 @@ export function HelpApiPage() {
                     <td>Interactive container shell WebSocket stream (<code>?shell=/bin/sh</code>; session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/stacks</td>
                     <td>Create a new compose stack from <code>{'{name, compose, env}'}</code> as a job (session only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/stacks/validate</td>
                     <td>Dry-run a compose file with <code>docker compose config -q</code>, with its ports and free-port suggestions (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/stacks/ports</td>
                     <td>Check the ports a compose file declares, without SSH or writing anything (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/containers</td>
                     <td>Create a single container from <code>{'{name, image, ports, env, mounts, ...}'}</code> as a job (session only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/images</td>
                     <td>Build an image from a Dockerfile as a job, optionally starting it (session only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/images/check</td>
                     <td>Check git, the build directory and folder writability before a build (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/containers/check</td>
                     <td>Check the name, the image on the host and the declared ports before creating (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/compose/fetch</td>
                     <td>Fetch a compose file from an http(s) URL or a GitHub blob link (session only)</td>
                   </tr>
@@ -648,7 +642,7 @@ export function HelpApiPage() {
                     <td>Backup centre: inventory, source inspection, snapshots, plans, runs and storage targets with tags (target credentials are never returned; all backup-centre routes are session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/backups/run, /api/backups/plans/:id/run, /api/backups/targets/:id/test</td>
                     <td>Start a stack/container/volume snapshot or a plan as a job, or test a backup target (session-only)</td>
                   </tr>
@@ -658,12 +652,12 @@ export function HelpApiPage() {
                     <td>Download a snapshot archive through the app (session only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/backups/snapshots/:id/verify, /api/backups/snapshots/:id/restore</td>
                     <td>Verify a snapshot checksum, or restore a stack/volume snapshot to a Docker host (session only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/backups/import, /api/backups/import/:id/finish</td>
                     <td>Import a snapshot archive in chunks and validate its manifest (session only)</td>
                   </tr>
@@ -683,12 +677,12 @@ export function HelpApiPage() {
                     <td>The curated app catalog (stacks and containers) plus custom stack, container and Dockerfile build templates with their variables and risk findings</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/catalog/preview</td>
                     <td>Render a template with <code>{'{templateId, name, values}'}</code>: compose file, masked .env, conflict and risk findings. No host is touched</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:hostId/catalog/install</td>
                     <td>Install a template as a job; <code>acceptRisky</code> is required for privileged or Docker socket templates (session only)</td>
                   </tr>
@@ -698,17 +692,17 @@ export function HelpApiPage() {
                     <td>One template with its full recipe (built-in or custom), for editing or duplicating</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/catalog/extract</td>
                     <td>Suggest variables from a compose file, ports, mounts and .env text for the Add app dialog</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/catalog/templates</td>
                     <td>Add a custom template to the catalog (session only); password variables never keep a default</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">PUT</span></td>
+                    <td><span className="badge amber">PUT</span></td>
                     <td className="mono">/api/catalog/templates/:id</td>
                     <td>Edit a custom template (session only; built-in templates answer 400)</td>
                   </tr>
@@ -718,7 +712,7 @@ export function HelpApiPage() {
                     <td>Delete a custom template, or hide a built-in one until restored (session only); installed stacks are not touched</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">POST</span></td>
+                    <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/catalog/templates/:id/restore</td>
                     <td>Bring a removed built-in template back to the catalog (session only)</td>
                   </tr>
@@ -798,7 +792,7 @@ export function HelpApiPage() {
                     <td>Send a test notification now (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge blue">POST / GET</span></td>
+                    <td><span className="badge blue">POST</span> / <span className="badge green">GET</span></td>
                     <td className="mono">/api/hosts/onboard, /api/hosts/onboard/:jobId, /api/onboard/:hostId</td>
                     <td>Install Docker on a new host as a job, read its log (both session-only), and the callback the generated script calls</td>
                   </tr>
@@ -868,7 +862,7 @@ export function HelpApiPage() {
                     <td>Download SQLite database backup snapshot (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">GET / POST</span></td>
+                    <td><span className="badge green">GET</span> / <span className="badge blue">POST</span></td>
                     <td className="mono">/api/backups, /api/backups/:name, /api/restore</td>
                     <td>List and download the daily copies; stage an uploaded database restore (session-only, raw bytes)</td>
                   </tr>
@@ -885,7 +879,7 @@ export function HelpApiPage() {
       )}
 
       {activeTab === 'cli' && (
-        <div className="grid" style={{ gap: 16 }}>
+        <div className="grid" id="help-panel-cli" role="tabpanel" aria-labelledby="help-tab-cli" style={{ gap: 16 }}>
           <div className="card">
             <div className="card-h">
               <h2>CLI Automation Recipes</h2>

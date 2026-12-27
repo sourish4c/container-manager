@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from './api';
 import type { NoteItem } from './types';
 import { Icon, useConfirm, useToast } from './ui';
@@ -258,9 +259,21 @@ export function NoteCard({
   );
 }
 
+const NOTE_SCOPES = ['all', 'global', 'host', 'stack', 'workload', 'container', 'orphaned'] as const;
+type NoteScopeFilter = (typeof NOTE_SCOPES)[number];
+
 export function GlobalNotesPage() {
-  const [q, setQ] = useState('');
-  const [scopeFilter, setScopeFilter] = useState<'all' | 'global' | 'host' | 'stack' | 'workload' | 'container' | 'orphaned'>('all');
+  const [sp, setSp] = useSearchParams();
+  const q = sp.get('q') ?? '';
+  const scopeRaw = sp.get('scope');
+  const scopeFilter: NoteScopeFilter = NOTE_SCOPES.includes(scopeRaw as NoteScopeFilter) ? (scopeRaw as NoteScopeFilter) : 'all';
+  const patchParams = (changes: Record<string, string | undefined>) => {
+    const n = new URLSearchParams(sp);
+    for (const [k, v] of Object.entries(changes)) { if (v) n.set(k, v); else n.delete(k); }
+    setSp(n, { replace: true });
+  };
+  const setQ = (value: string) => patchParams({ q: value });
+  const setScopeFilter = (value: NoteScopeFilter) => patchParams({ scope: value === 'all' ? '' : value });
   const [editingNote, setEditingNote] = useState<NoteItem | null | undefined>(undefined);
   const { data: notes = [], isLoading } = useNotes();
 

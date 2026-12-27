@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from './api';
 import { TemplateDialog } from './catalog-template-ui';
 import { useAppState } from './hooks';
@@ -28,11 +29,18 @@ export function CatalogPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const [text, setText] = useState('');
-  const [cat, setCat] = useState('all');
+  const [sp, setSp] = useSearchParams();
+  const text = sp.get('q') ?? '';
+  const cat = sp.get('cat') ?? 'all';
+  const removedView = sp.get('removed') === '1';
+  const patchParams = (changes: Record<string, string | undefined>) => {
+    const n = new URLSearchParams(sp);
+    for (const [k, v] of Object.entries(changes)) { if (v) n.set(k, v); else n.delete(k); }
+    setSp(n, { replace: true });
+  };
+  const setText = (value: string) => patchParams({ q: value });
   const [installing, setInstalling] = useState<CatalogTemplate | null>(null);
   const [form, setForm] = useState<{ detail: CatalogTemplate | null; duplicate: boolean } | null>(null);
-  const [removedView, setRemovedView] = useState(false);
   const list = q.data?.templates ?? [];
   const hidden = q.data?.hidden ?? [];
   const removedMode = removedView && hidden.length > 0;
@@ -86,9 +94,9 @@ export function CatalogPage() {
       <div className="cat-toolbar">
         <input className="input" style={{ maxWidth: 280 }} placeholder="Search templates" aria-label="Search templates" value={text} onChange={e => setText(e.target.value)} />
         <div className="chips">
-          <button className={`chip ${!removedMode && cat === 'all' ? 'on' : ''}`} onClick={() => { setRemovedView(false); setCat('all'); }}>All</button>
-          {cats.map(c => <button key={c} className={`chip ${!removedMode && cat === c ? 'on' : ''}`} onClick={() => { setRemovedView(false); setCat(c); }}>{c}</button>)}
-          {hidden.length > 0 && <button className={`chip ${removedMode ? 'on' : ''}`} onClick={() => setRemovedView(v => !v)}>Removed ({hidden.length})</button>}
+          <button className={`chip ${!removedMode && cat === 'all' ? 'on' : ''}`} onClick={() => patchParams({ cat: '', removed: '' })}>All</button>
+          {cats.map(c => <button key={c} className={`chip ${!removedMode && cat === c ? 'on' : ''}`} onClick={() => patchParams({ cat: c, removed: '' })}>{c}</button>)}
+          {hidden.length > 0 && <button className={`chip ${removedMode ? 'on' : ''}`} onClick={() => patchParams({ removed: removedMode ? '' : '1' })}>Removed ({hidden.length})</button>}
         </div>
       </div>
       {q.isLoading && <div className="loading">Loading the catalog...</div>}

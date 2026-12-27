@@ -93,7 +93,7 @@ async function waitForServer(): Promise<boolean> {
 }
 
 export function BackupCard() {
-  const q = useQuery({ queryKey: ['backups'], queryFn: () => api<BackupList>('/api/backups'), staleTime: 60_000 });
+  const q = useQuery({ queryKey: ['db-backups'], queryFn: () => api<BackupList>('/api/backups'), staleTime: 60_000 });
   const toast = useToast(); const confirm = useConfirm();
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -292,7 +292,7 @@ export function ApiTokensCard() {
                 </div>
               </div>
               <div className="sub" style={{ marginBottom: 6 }}>Ready-to-paste example:</div>
-              <pre className="mono" style={{ padding: 10, background: 'var(--surface2, rgba(0,0,0,0.2))', borderRadius: 4, overflowX: 'auto', fontSize: '0.85rem' }}>
+              <pre className="mono" aria-label="Example curl command using the token" style={{ padding: 10, background: 'var(--sunken)', borderRadius: 4, overflowX: 'auto', fontSize: '0.85rem' }}>
                 {`curl -H "Authorization: Bearer ${createdToken}" http://${host}${port}/api/state`}
               </pre>
             </div>
