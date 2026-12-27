@@ -492,14 +492,24 @@ export function HelpApiPage() {
                     <td>Registry credentials for update checks, one login per registry and optional scope (write is session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge red">DELETE</span> / <span className="badge blue">POST</span></td>
-                    <td className="mono">/api/registries/:registry, /api/registries/:registry/test</td>
-                    <td>Remove saved credentials, or re-verify them against the registry (<code>?scope=</code>; session-only)</td>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/registries/:registry</td>
+                    <td>Remove saved credentials for a registry (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/registries/:registry/test</td>
+                    <td>Re-verify saved registry credentials through the token endpoint (<code>?scope=</code>; session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/incidents</td>
-                    <td>Open and resolved incidents; resolve one with <code>POST /api/incidents/:id/resolve</code></td>
+                    <td>Open and resolved incidents</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/incidents/:id/resolve</td>
+                    <td>Resolve an open incident by hand</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -509,7 +519,12 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/version</td>
-                    <td>Build version, commit and update status; <code>POST /api/version/check</code> checks now</td>
+                    <td>Build version, commit and update status</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/version/check</td>
+                    <td>Ask the update feed for the latest release now</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -519,12 +534,22 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span> / <span className="badge amber">PUT</span></td>
                     <td className="mono">/api/settings</td>
-                    <td>Alert thresholds, rules, Slack and digest settings (write is session-only); <code>POST /api/settings/slack-test</code> sends a test (session-only)</td>
+                    <td>Alert thresholds, rules, Slack and digest settings (write is session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/settings/slack-test</td>
+                    <td>Send a Slack test message (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/updates/check</td>
-                    <td>Run an image update check now for containers and cluster workloads (<code>{`{"hostId": "..."}`}</code> optional); <code>POST /api/updates/digest</code> sends the digest (session-only)</td>
+                    <td>Run an image update check now for containers and cluster workloads (<code>{`{"hostId": "..."}`}</code> optional)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/updates/digest</td>
+                    <td>Send the daily update digest now (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -647,6 +672,41 @@ export function HelpApiPage() {
                     <td>Start a stack/container/volume snapshot or a plan as a job, or test a backup target (session-only)</td>
                   </tr>
                   <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/backups/plans</td>
+                    <td>Create a backup plan (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge amber">PUT</span></td>
+                    <td className="mono">/api/backups/plans/:id</td>
+                    <td>Edit a backup plan (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/backups/plans/:id</td>
+                    <td>Delete a backup plan (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/backups/targets</td>
+                    <td>Add a local, SFTP, SMB or S3 backup target (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge amber">PUT</span></td>
+                    <td className="mono">/api/backups/targets/:id</td>
+                    <td>Edit a backup target (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/backups/targets/:id</td>
+                    <td>Delete a backup target (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/backups/snapshots/:id</td>
+                    <td>Delete a snapshot from its target (session-only)</td>
+                  </tr>
+                  <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/backups/snapshots/:id/download</td>
                     <td>Download a snapshot archive through the app (session only)</td>
@@ -662,14 +722,24 @@ export function HelpApiPage() {
                     <td>Import a snapshot archive in chunks and validate its manifest (session only)</td>
                   </tr>
                   <tr>
+                    <td><span className="badge amber">PUT</span></td>
+                    <td className="mono">/api/backups/import/:id</td>
+                    <td>Upload one import chunk (at most 4 MB, <code>?offset=</code>; session-only)</td>
+                  </tr>
+                  <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/backups/keys</td>
                     <td>List optional encryption keys (metadata only; key material is never returned)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge blue">POST</span> / <span className="badge red">DELETE</span></td>
-                    <td className="mono">/api/backups/keys, /api/backups/keys/:id</td>
-                    <td>Create or delete an encryption key (session-only; delete is refused while a plan or snapshot uses it)</td>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/backups/keys</td>
+                    <td>Create an encryption key (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/backups/keys/:id</td>
+                    <td>Delete an unused encryption key (session-only; refused while a plan or snapshot uses it)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -733,8 +803,13 @@ export function HelpApiPage() {
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
-                    <td className="mono">/api/containers/:id/volumes/backups[/:file]</td>
-                    <td>List archives on the host, or download one (listing is allowed for tokens; downloading <code>/:file</code> is session-only)</td>
+                    <td className="mono">/api/containers/:id/volumes/backups</td>
+                    <td>List volume backup archives on the host (allowed for tokens)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/containers/:id/volumes/backups/:file</td>
+                    <td>Download one volume backup archive (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge red">DELETE</span></td>
@@ -792,9 +867,19 @@ export function HelpApiPage() {
                     <td>Send a test notification now (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge blue">POST</span> / <span className="badge green">GET</span></td>
-                    <td className="mono">/api/hosts/onboard, /api/hosts/onboard/:jobId, /api/onboard/:hostId</td>
-                    <td>Install Docker on a new host as a job, read its log (both session-only), and the callback the generated script calls</td>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/hosts/onboard</td>
+                    <td>Install Docker on a new host as a job (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/hosts/onboard/:jobId</td>
+                    <td>Read the onboarding job log (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/onboard/:hostId</td>
+                    <td>Callback the generated setup script calls with its <code>x-onboard-token</code> header</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
@@ -862,9 +947,19 @@ export function HelpApiPage() {
                     <td>Download SQLite database backup snapshot (session-only)</td>
                   </tr>
                   <tr>
-                    <td><span className="badge green">GET</span> / <span className="badge blue">POST</span></td>
-                    <td className="mono">/api/backups, /api/backups/:name, /api/restore</td>
-                    <td>List and download the daily copies; stage an uploaded database restore (session-only, raw bytes)</td>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/backups</td>
+                    <td>List the daily SQLite copies kept on the server</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/backups/:name</td>
+                    <td>Download one daily SQLite copy (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/restore</td>
+                    <td>Stage an uploaded database restore (session-only, raw bytes)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>

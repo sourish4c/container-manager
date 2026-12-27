@@ -25,6 +25,7 @@ export class Poller {
   private netAt = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
   private pruneTimer: NodeJS.Timeout | null = null;
+  private stopped = false;
   private inFlight = new Set<string>();
   private pendingPolls = new Set<Promise<void>>();
   private watcherRuns = new Set<Promise<void>>();
@@ -35,6 +36,7 @@ export class Poller {
 
   start(): void {
     if (this.timer) return;
+    this.stopped = false;
     this.timer = setInterval(() => this.tick(), 2000);
     this.timer.unref?.();
     this.tick();
@@ -44,6 +46,7 @@ export class Poller {
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     if (this.pruneTimer) clearInterval(this.pruneTimer);
@@ -71,6 +74,7 @@ export class Poller {
   forget(hostId: string): void { this.stopWatcher(hostId); this.detectedAt.delete(hostId); this.statsAt.delete(hostId); this.dfAt.delete(hostId); this.netAt.delete(hostId); this.apiClients.delete(hostId); this.pool.drop(hostId); }
 
   private tick(): void {
+    if (this.stopped) return;
     // Oldest-due first, at most MAX_CONCURRENT_POLLS at a time so a burst of due hosts does not open a burst of SSH handshakes. The rest stay due and start on a later tick.
     const due = this.db.prepare('SELECT id FROM hosts WHERE next_poll_at IS NULL OR next_poll_at <= ? ORDER BY COALESCE(next_poll_at, 0)').all(Date.now()) as { id: string }[];
     for (const { id } of due) {
@@ -80,7 +84,7 @@ export class Poller {
   }
 
   async pollHost(id: string): Promise<void> {
-    if (this.inFlight.has(id)) return;
+    if (this.stopped || this.inFlight.has(id)) return;
     this.inFlight.add(id);
     const work = this.pollHostOnce(id).finally(() => {
       this.inFlight.delete(id);
@@ -140,7 +144,7 @@ export class Poller {
         .run(orch, version, compose, Date.now(), Date.now() + this.nextInterval(id), wantStats ? load?.cpu ?? null : h0.host_cpu, wantStats ? load?.mem ?? null : h0.host_mem, rootDir,
           disk?.pct ?? null, disk?.used ?? null, disk?.total ?? null, disk?.mount ?? null, ddf ? JSON.stringify(ddf) : null, id);
       if (h0.onboard_cmd) this.db.prepare('UPDATE hosts SET onboard_token_hash = NULL, onboard_cmd = NULL WHERE id = ?').run(id); // onboarding finished
-      this.ensureWatcher(id);
+      if (!this.stopped) this.ensureWatcher(id);
       finish(true);
     } catch (e) {
       const msg = (e as Error).message || 'unknown error';
@@ -295,6 +299,7 @@ export class Poller {
 
   /* ---- docker events watchers ---- */
   private ensureWatcher(hostId: string): void {
+    if (this.stopped) return;
     const w = this.watchers.get(hostId);
     if (w && !w.stopped) return;
     this.watchers.set(hostId, { stopped: false, since: Math.floor(Date.now() / 1000), fails: 0, connected: false, seen: new Set() });

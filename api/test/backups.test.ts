@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import { config } from '../src/config.js';
@@ -16,14 +16,15 @@ import {
 import { smbQuote, smbRemote, smbScript } from '../src/backup-targets.js';
 import { backupOverview, serializePlan, createPlanRow, parsePlanInput } from '../src/backup-runs.js';
 import { encryptFile, decryptFile, sha256File } from '../src/backup-crypto.js';
-import { composeRestoreRisk, normalizeHostPath, validateSnapshotManifest } from '../src/backup-safety.js';
-import { ImportSessions } from '../src/backup-import.js';
-import { canonicalRequest, signature, stringToSign, sha256Hex, targetUrl } from '../src/backup-s3.js';
+import { composeInputRisk, composeNamedVolumeRefs, composeRestoreRisk, normalizeHostPath, validateSnapshotManifest } from '../src/backup-safety.js';
+import { IMPORT_CHUNK_BYTES, ImportSessions } from '../src/backup-import.js';
+import { rejectEscapingSymlinks, restoreBind, restoreVolume, type RestoreUndo } from '../src/backup-restore.js';
+import { canonicalRequest, s3Request, signature, stringToSign, sha256Hex, targetUrl } from '../src/backup-s3.js';
 import { parseCron, nextCronRun } from '../src/backup-plan.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import type { SshPool, HostRow } from '../src/ssh.js';
 
 let testTmpRoot = '';
@@ -201,6 +202,57 @@ describe('backup planning helpers', () => {
     expect(composeRestoreRisk(project({ volumes: [{ type: 'bind', source: '/home/ubuntu/final/stack/data', target: '/data' }] }), { imported: true, allowedRoot: '/home/ubuntu/restore/stack', finalRoot: '/home/ubuntu/final/stack' })).toBeNull();
   });
 
+  it('refuses imported Compose files that read host files, external secrets or foreign volumes', () => {
+    const imported = { imported: true, allowedRoot: '/home/ubuntu/restore/stack', finalRoot: '/home/ubuntu/final/stack', manifestVolumes: ['proj_data'] };
+    const base = (extra: Record<string, any> = {}, top: Record<string, any> = {}) => ({ name: 'proj', services: { web: { image: 'nginx:alpine', ...extra } }, ...top });
+    // Top-level secrets/configs file references outside the restored folder (or protected host files) are refused.
+    expect(composeRestoreRisk(base({}, { secrets: { key: { file: '/home/ubuntu/outside/key' } } }), imported)).toMatch(/outside the restored stack folder/);
+    expect(composeRestoreRisk(base({}, { configs: { cfg: { file: '/etc/hostname' } } }), imported)).toMatch(/protected host path/);
+    expect(composeRestoreRisk(base({}, { secrets: { key: { file: '/home/ubuntu/final/stack/key' } } }), imported)).toBeNull();
+    expect(composeRestoreRisk(base({}, { secrets: { key: { external: true } } }), imported)).toMatch(/external host resource/);
+    expect(composeRestoreRisk(base({}, { configs: { cfg: { environment: 'HOST_CONFIG' } } }), imported)).toMatch(/environment variable/);
+    // Raw Compose input keeps env_file visible; paths must stay inside the stack folder and avoid host secrets.
+    expect(composeInputRisk({ services: { web: { image: 'nginx', env_file: '/home/ubuntu/outside/env' } } }, imported)).toMatch(/outside the restored stack folder/);
+    expect(composeInputRisk({ services: { web: { image: 'nginx', env_file: [{ path: '../outside/env' }] } } }, imported)).toMatch(/escapes the restored stack folder/);
+    expect(composeInputRisk({ services: { web: { image: 'nginx', env_file: '/etc/shadow' } } }, imported)).toMatch(/protected host path/);
+    expect(composeInputRisk({ services: { web: { image: 'nginx', env_file: './secrets.env' } } }, imported)).toBeNull();
+    expect(composeRestoreRisk(base(), { ...imported, rawConfig: { services: { web: { image: 'nginx', env_file: './secrets.env' } } } })).toBeNull();
+    // Named volumes: external/fixed names outside the manifest, or any existing volume not in it, are refused.
+    expect(composeRestoreRisk(base({ volumes: [{ type: 'volume', source: 'otherstack_db', target: '/db' }] }, { volumes: { otherstack_db: { name: 'otherstack_db', external: true } } }), imported)).toMatch(/external volume otherstack_db/);
+    expect(composeRestoreRisk(base({ volumes: [{ type: 'volume', source: 'otherstack_db', target: '/db' }] }, { volumes: { otherstack_db: { name: 'otherstack_db', external: true } } }), { ...imported, manifestVolumes: ['otherstack_db'] })).toBeNull();
+    expect(composeRestoreRisk(base({ volumes: [{ type: 'volume', source: 'shared', target: '/shared' }] }, { volumes: { shared: { name: 'media_shared' } } }), imported)).toMatch(/fixed named volume media_shared/);
+    expect(composeRestoreRisk(base({ volumes: [{ type: 'volume', source: 'data', target: '/data' }] }, { volumes: { data: { name: 'proj_data' } } }), { ...imported, manifestVolumes: [], existingVolumes: ['proj_data'] })).toMatch(/existing volume proj_data/);
+    expect(composeRestoreRisk(base({ volumes: [{ type: 'volume', source: 'data', target: '/data' }] }, { volumes: { data: { name: 'proj_data' } } }), { ...imported, manifestVolumes: [] })).toBeNull();
+    expect(composeNamedVolumeRefs(base({ volumes: [{ type: 'volume', source: 'data', target: '/data' }] }, { volumes: { data: { name: 'proj_data' } } }))).toEqual([
+      { service: 'web', sourceKey: 'data', name: 'proj_data', external: false, customName: false },
+    ]);
+  });
+
+  it('rejects symlinks that escape the restored stack folder', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-symlink-'));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-symlink-out-'));
+    try {
+      const stack = path.join(dir, 'stack');
+      fs.mkdirSync(stack);
+      fs.writeFileSync(path.join(stack, 'inside.txt'), 'ok');
+      fs.writeFileSync(path.join(outside, 'secret.txt'), 'no');
+      fs.symlinkSync(outside, path.join(stack, 'escape'));
+      const fakeSsh = {
+        exec: async (cmd: string) => {
+          const r = spawnSync('sh', ['-c', cmd], { encoding: 'utf8' });
+          return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
+        },
+      } as unknown as Parameters<typeof rejectEscapingSymlinks>[0];
+      await expect(rejectEscapingSymlinks(fakeSsh, stack, 'stack folder')).rejects.toThrow(/symlink/);
+      fs.unlinkSync(path.join(stack, 'escape'));
+      fs.symlinkSync('inside.txt', path.join(stack, 'safe'));
+      await expect(rejectEscapingSymlinks(fakeSsh, stack, 'stack folder')).resolves.toBeUndefined();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it('cleans SMB paths and builds safe smbclient commands', () => {
     expect(cleanSubpath('/backups/container manager/')).toBe('backups/container manager');
     expect(cleanSubpath('../escape')).toBeNull();
@@ -369,6 +421,8 @@ describe('phase 2 API additions', () => {
       const start = await server.inject({ method: 'POST', url: '/api/backups/import', cookies, headers: H, payload: { filename: 'snap.tar.gz', targetId: t.json().id } });
       expect(start.statusCode, start.body).toBe(201);
       const { importId } = start.json();
+      const tooLarge = await server.inject({ method: 'PUT', url: `/api/backups/import/${importId}?offset=0`, cookies, headers: { ...H, 'content-type': 'application/octet-stream' }, payload: Buffer.alloc(IMPORT_CHUNK_BYTES + 1, 1) });
+      expect(tooLarge.statusCode).toBe(413);
       const chunk = bytes.subarray(0, Math.ceil(bytes.length / 2));
       const rest = bytes.subarray(chunk.length);
       const up1 = await server.inject({ method: 'PUT', url: `/api/backups/import/${importId}?offset=0`, cookies, headers: { ...H, 'content-type': 'application/octet-stream' }, payload: chunk });
@@ -695,5 +749,101 @@ describe('snapshot download', () => {
       const row = db.prepare('SELECT verified_at, verify_error FROM backup_snapshots WHERE id = ?').get('dl1') as { verified_at: number | null; verify_error: string | null };
       expect(row).toEqual({ verified_at: null, verify_error: null });
     } finally { await server.close(); }
+  });
+});
+
+describe('restore rollback across resources and S3 guards', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps old volumes until commit and rolls back earlier volumes on a later failure', async () => {
+    const vols = new Map<string, string[]>([['v1', ['old1']], ['v2', ['old2']]]);
+    const callVolume = (cmd: string) => {
+      let m = cmd.match(/^docker volume inspect '([^']+)'/);
+      if (m) return { code: 0, stdout: vols.has(m[1]!) ? 'yes\n' : '', stderr: '' };
+      m = cmd.match(/^docker volume create '([^']+)'/);
+      if (m) { vols.set(m[1]!, []); return { code: 0, stdout: '', stderr: '' }; }
+      m = cmd.match(/^docker run --rm -v '([^']+)':\/dest -v '([^']+)':\/src\.tar:ro alpine tar -xf \/src\.tar -C \/dest/);
+      if (m) { vols.set(m[1]!, [`new:${m[2]}`]); return { code: 0, stdout: '', stderr: '' }; }
+      m = cmd.match(/^docker run --rm -v '([^']+)':\/from:ro -v '([^']+)':\/to /);
+      if (m) {
+        if (m[2] === 'v2' && m[1]!.startsWith('cm-restore-new-')) return { code: 1, stdout: '', stderr: 'simulated copy failure' };
+        if (!vols.has(m[1]!)) return { code: 1, stdout: '', stderr: 'missing source volume' };
+        vols.set(m[2]!, [...vols.get(m[1]!)!]);
+        return { code: 0, stdout: '', stderr: '' };
+      }
+      m = cmd.match(/^docker run --rm -v '([^']+)':\/dest alpine sh -c 'find \/dest/);
+      if (m) { vols.set(m[1]!, []); return { code: 0, stdout: '', stderr: '' }; }
+      m = cmd.match(/^docker volume rm '([^']+)'/);
+      if (m) { const had = vols.delete(m[1]!); return { code: had ? 0 : 1, stdout: '', stderr: had ? '' : 'no such volume' }; }
+      return { code: 1, stdout: '', stderr: `unexpected command: ${cmd}` };
+    };
+    const fakeSsh = { exec: async (cmd: string) => callVolume(cmd) } as unknown as Parameters<typeof restoreVolume>[0];
+    const u1 = await restoreVolume(fakeSsh, { type: 'volume', name: 'v1', file: 'volumes/v1.tar' } as never, '/work', true);
+    expect(vols.get('v1')).toEqual(['new:/work/volumes/v1.tar']);
+    const old1 = [...vols.keys()].find(k => k.startsWith('cm-restore-old-'))!;
+    expect(vols.get(old1)).toEqual(['old1']);
+    const undos: RestoreUndo[] = [u1];
+    await expect(restoreVolume(fakeSsh, { type: 'volume', name: 'v2', file: 'volumes/v2.tar' } as never, '/work', true)).rejects.toThrow(/Could not copy volume .* to v2/);
+    expect(vols.get('v2')).toEqual(['old2']);
+    expect(vols.get('v1')).toEqual(['new:/work/volumes/v1.tar']);
+    for (const undo of [...undos].reverse()) await undo.rollback();
+    expect(vols.get('v1')).toEqual(['old1']);
+    expect([...vols.keys()].filter(k => k.startsWith('cm-restore-'))).toEqual([]);
+    vols.set('v3', ['old3']);
+    const u3 = await restoreVolume(fakeSsh, { type: 'volume', name: 'v3', file: 'volumes/v3.tar' } as never, '/work', true);
+    expect(vols.get('v3')).toEqual(['new:/work/volumes/v3.tar']);
+    const old3 = [...vols.keys()].find(k => k.startsWith('cm-restore-old-') && k !== old1)!;
+    await u3.commit();
+    expect(vols.has(old3)).toBe(false);
+    expect(vols.get('v3')).toEqual(['new:/work/volumes/v3.tar']);
+  });
+
+  it('keeps old bind contents until commit and restores them on rollback', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-bind-'));
+    try {
+      const work = path.join(dir, 'work');
+      fs.mkdirSync(path.join(work, 'binds'), { recursive: true });
+      const src = path.join(work, 'src');
+      fs.mkdirSync(src);
+      fs.writeFileSync(path.join(src, 'new.txt'), 'new');
+      execFileSync('tar', ['-cf', path.join(work, 'binds', 'b1.tar'), '-C', src, '.']);
+      const target = path.join(dir, 'target');
+      fs.mkdirSync(target);
+      fs.writeFileSync(path.join(target, 'old.txt'), 'old');
+      const fakeSsh = {
+        exec: async (cmd: string) => {
+          const r = spawnSync('sh', ['-c', cmd], { encoding: 'utf8' });
+          return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
+        },
+      } as unknown as Parameters<typeof restoreBind>[0];
+      const v = { type: 'bind', name: target, source: target, file: 'binds/b1.tar' } as never;
+      const p = { step() {}, log() {} } as never;
+      const undo = await restoreBind(fakeSsh, v, work, true, [], p, false, dir);
+      expect(undo).not.toBeNull();
+      expect(fs.readFileSync(path.join(target, 'new.txt'), 'utf8')).toBe('new');
+      expect(fs.existsSync(path.join(target, 'old.txt'))).toBe(false);
+      expect(fs.readdirSync(dir).filter(n => n.startsWith('target.cm-old-'))).toHaveLength(1);
+      await undo!.rollback();
+      expect(fs.readFileSync(path.join(target, 'old.txt'), 'utf8')).toBe('old');
+      expect(fs.existsSync(path.join(target, 'new.txt'))).toBe(false);
+      expect(fs.readdirSync(dir).filter(n => n.startsWith('target.cm-old-'))).toEqual([]);
+      const undo2 = await restoreBind(fakeSsh, v, work, true, [], p, false, dir);
+      expect(undo2).not.toBeNull();
+      await undo2!.commit();
+      expect(fs.readdirSync(dir).filter(n => n.startsWith('target.cm-old-'))).toEqual([]);
+      expect(fs.readFileSync(path.join(target, 'new.txt'), 'utf8')).toBe('new');
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('refuses metadata S3 endpoints and disables redirects on requests', async () => {
+    const cfg = { endpoint: 'https://169.254.169.254', region: 'us-east-1', bucket: 'b', accessKeyId: 'a', secretAccessKey: 's' };
+    await expect(s3Request(cfg, 'GET', 'x')).rejects.toThrow(/refused/);
+    let redirect: RequestRedirect | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init?: RequestInit) => {
+      redirect = init?.redirect;
+      return new Response('', { status: 200 });
+    }));
+    await s3Request({ ...cfg, endpoint: 'https://203.0.113.10' }, 'GET', 'x');
+    expect(redirect).toBe('error');
   });
 });

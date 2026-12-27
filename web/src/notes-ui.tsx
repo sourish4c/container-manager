@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from './api';
 import type { NoteItem } from './types';
-import { Icon, useConfirm, useToast } from './ui';
+import { ErrorNotice, Icon, useConfirm, useToast } from './ui';
 
 export function useNotes(scope?: string, targetId?: string | null) {
   return useQuery({
@@ -275,7 +275,9 @@ export function GlobalNotesPage() {
   const setQ = (value: string) => patchParams({ q: value });
   const setScopeFilter = (value: NoteScopeFilter) => patchParams({ scope: value === 'all' ? '' : value });
   const [editingNote, setEditingNote] = useState<NoteItem | null | undefined>(undefined);
-  const { data: notes = [], isLoading } = useNotes();
+  const notesQ = useNotes();
+  const notes = notesQ.data ?? [];
+  const isLoading = notesQ.isLoading;
 
   const counts = {
     all: notes.length,
@@ -396,7 +398,9 @@ export function GlobalNotesPage() {
         </div>
       </div>
 
-      {isLoading ? (
+      {notesQ.isError ? (
+        <ErrorNotice message={(notesQ.error as Error | null)?.message} onRetry={() => void notesQ.refetch()} />
+      ) : isLoading ? (
         <div className="card"><div className="empty">Loading notes...</div></div>
       ) : filtered.length === 0 ? (
         <div className="card">

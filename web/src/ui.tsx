@@ -75,13 +75,7 @@ export async function copyText(text: string): Promise<boolean> {
   } catch { return false; }
 }
 
-/**
- * A small copy button for a short value such as a host address.
- *
- * It sits inside rows and cards that are themselves clickable, so it stops the click from reaching them, and it is a
- * real button with a label so it works from the keyboard. A failed copy (clipboard blocked in a non-secure context)
- * says so instead of failing silently.
- */
+/** Shows a failed query inline with a retry action instead of an empty view. */
 export function ErrorNotice({ message, onRetry }: { message?: string; onRetry?: () => void }) {
   return (
     <div className="card">
@@ -94,6 +88,13 @@ export function ErrorNotice({ message, onRetry }: { message?: string; onRetry?: 
   );
 }
 
+/**
+ * A small copy button for a short value such as a host address.
+ *
+ * It sits inside rows and cards that are themselves clickable, so it stops the click from reaching them, and it is a
+ * real button with a label so it works from the keyboard. A failed copy (clipboard blocked in a non-secure context)
+ * says so instead of failing silently.
+ */
 export function CopyValue({ value, label }: { value: string; label: string }) {
   const toast = useToast();
   return (

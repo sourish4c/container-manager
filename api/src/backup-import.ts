@@ -91,6 +91,8 @@ export async function importArchive(db: DB, pool: SshPool, args: { file: string;
   return { snapshotId, runId };
 }
 
+export const IMPORT_CHUNK_BYTES = 4 * 1024 * 1024;
+
 /** Creates the temp file used by the chunked upload; caller removes the directory. */
 export function importTempFile(): { dir: string; file: string } {
   const dir = makeTempDir('cm-bk-import-');

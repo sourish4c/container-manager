@@ -124,12 +124,34 @@ describe('project page', () => {
     expect(missing).toEqual([]);
   });
 
-  it('lists every API endpoint in the in-app Help reference', () => {
+  it('lists every API operation with its method in the in-app Help reference', () => {
     const spec = readFileSync(join(root, 'openapi.yaml'), 'utf8');
     const help = readFileSync(join(root, 'web/src/help-ui.tsx'), 'utf8');
-    const paths = [...spec.matchAll(/^  (\/api\/\S+):$/gm)].map(m => m[1].replace(/\{/g, ':').replace(/\}/g, ''));
-    expect(paths.length).toBeGreaterThan(100);
-    expect(paths.filter(p => !help.includes(p))).toEqual([]);
+    const expected = new Set<string>();
+    let path = '';
+    for (const line of spec.split('\n')) {
+      const p = line.match(/^ {2}(\/api\/\S+):$/);
+      if (p) { path = p[1].replace(/\{/g, ':').replace(/\}/g, ''); continue; }
+      const op = line.match(/^ {4}(get|post|put|delete|patch):$/);
+      if (op && path) expected.add(`${op[1].toUpperCase()} ${path}`);
+    }
+    expect(expected.size).toBe(132);
+    // Every row is a set of method badges and endpoint paths; WS rows are the GET WebSocket upgrades.
+    const found = new Set<string>();
+    for (const row of help.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
+      const cells = [...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1]);
+      if (cells.length < 3 || !cells[1]!.includes('/api/')) continue;
+      const methods = [...cells[0]!.matchAll(/<span className="badge (?:green|blue|amber|red|plain)">(GET|POST|PUT|DELETE|PATCH|WS)<\/span>/g)]
+        .map(m => m[1] === 'WS' ? 'GET' : m[1]!);
+      const cell = cells[1]!;
+      const paths = [...cell.matchAll(/\/api\/[A-Za-z0-9_:/.-]+/g)].map(m => m[0]);
+      expect(cell, `Help row ${cell}`).not.toMatch(/[\[\]]/); // bracket shorthand would hide real endpoint paths
+      expect(methods.length, `Help row ${cell}`).toBeGreaterThan(0);
+      expect(paths.length, `Help row ${cell}`).toBeGreaterThan(0);
+      for (const method of methods) for (const endpoint of paths) found.add(`${method} ${endpoint}`);
+    }
+    expect([...expected].filter(op => !found.has(op)).sort()).toEqual([]);
+    expect([...found].filter(op => !expected.has(op)).sort()).toEqual([]);
   });
 });
 
@@ -206,5 +228,7 @@ describe('polish documentation wording', () => {
     const deploy = readFileSync(join(root, 'DEPLOY.md'), 'utf8');
     expect(deploy).toContain('the six verification rows in section 5');
     expect(deploy).not.toContain('the five verification rows');
+    expect(deploy).toContain('CM_TAG=<version> docker compose -f docker-compose.ghcr.yml pull');
+    expect(deploy).toContain('CM_TAG=<version> docker compose -f docker-compose.ghcr.yml up -d');
   });
 });

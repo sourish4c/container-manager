@@ -78,6 +78,13 @@ describe('the OpenAPI description', () => {
     return ends.length ? rest.slice(0, Math.min(...ends)) : rest;
   };
 
+  it('describes the onboarding callback token header', () => {
+    const op = operation('post', '/api/onboard/{hostId}');
+    expect(op).toContain('name: x-onboard-token');
+    expect(op).toContain('in: header');
+    expect(op).toContain('required: true');
+  });
+
   it('describes backup-centre JSON routes as JSON, and only real downloads as files', () => {
     expect(operation('get', '/api/backups/targets')).toContain("$ref: '#/components/responses/Json'");
     expect(operation('get', '/api/backups/targets')).not.toContain('SQLite file');

@@ -1,6 +1,6 @@
 {
   "name": "container-manager-api",
-  "version": "0.33.6",
+  "version": "0.33.7",
   "private": true,
   "description": "Container Manager API: Fastify server, SSH transport, polling, alerts and the SQLite store.",
   "license": "MIT",
@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^26.6.12",
+    "@types/node": "^22.20.8",
     "@types/ssh2": "^1.15.6",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

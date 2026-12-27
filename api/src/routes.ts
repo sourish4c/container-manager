@@ -63,7 +63,7 @@ import {
 import { OBJECT_KEY_RE, validateOptions, validateSource } from './backup-plan.js';
 import { createKey, deleteKey, getKeyRow, keyInUse, keyMaterialById, listKeyRows, serializeKey } from './backup-keys.js';
 import { decryptFile, sha256File } from './backup-crypto.js';
-import { importArchive, ImportSessions } from './backup-import.js';
+import { importArchive, ImportSessions, IMPORT_CHUNK_BYTES } from './backup-import.js';
 import { executeRestore } from './backup-restore.js';
 import { makeTempDir } from './temp-dir.js';
 import { SECURITY_HEADERS, applySecurityHeaders } from './http-security.js';
@@ -1940,9 +1940,9 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const originalName = String(b?.filename ?? 'snapshot.tar.gz');
     if (!/\.(tar\.gz|tgz)$/i.test(originalName)) bad('Upload a .tar.gz snapshot archive.');
     const session = backupImports.create(target.id, req.actor);
-    return reply.code(201).send({ importId: session.id, chunkSize: 4 * 1024 * 1024 });
+    return reply.code(201).send({ importId: session.id, chunkSize: IMPORT_CHUNK_BYTES });
   });
-  app.put('/api/backups/import/:id', async (req, reply) => {
+  app.put('/api/backups/import/:id', { bodyLimit: IMPORT_CHUNK_BYTES }, async (req, reply) => {
     const id = (req.params as any).id;
     const state = backupImports.get(id);
     if (!state) bad('Import not found or expired', 404);
@@ -1951,7 +1951,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const body = req.body;
     if (!Buffer.isBuffer(body) || !body.length) bad('Send the file chunk as application/octet-stream.');
     if (state.offset + body.length > 5 * 1024 * 1024 * 1024) bad('Snapshot is larger than 5 GB.');
-    fs.appendFileSync(state.file, body);
+    await fs.promises.appendFile(state.file, body);
     state.offset += body.length;
     state.updatedAt = Date.now();
     return { ok: true, received: state.offset };

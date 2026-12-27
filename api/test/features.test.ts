@@ -155,20 +155,20 @@ describe('registry credentials', () => {
     vi.stubGlobal('fetch', vi.fn(async (u: URL | string, init?: RequestInit) => {
       const url = String(u); const auth = new Headers(init?.headers).get('authorization');
       calls.push({ url, auth, method: init?.method ?? 'GET' });
-      if (url.startsWith('https://auth.example/token')) return auth?.startsWith('Basic ') ? new Response(JSON.stringify({ token: 'T' })) : new Response('', { status: 401 });
+      if (url.startsWith('https://203.0.113.20/token')) return auth?.startsWith('Basic ') ? new Response(JSON.stringify({ token: 'T' })) : new Response('', { status: 401 });
       if (auth === 'Bearer T') return new Response(null, { status: 200, headers: { 'docker-content-digest': 'sha256:abc' } });
-      return new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="https://auth.example/token",service="r"' } });
+      return new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="https://203.0.113.20/token",service="r"' } });
     }));
-    expect(await headDigest(parseRef('reg.example/team/app:1'), { username: 'u', password: 'p' })).toBe('sha256:abc');
-    expect(calls.find(c => c.url.startsWith('https://auth.example'))?.auth).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
+    expect(await headDigest(parseRef('203.0.113.10/team/app:1'), { username: 'u', password: 'p' })).toBe('sha256:abc');
+    expect(calls.find(c => c.url.startsWith('https://203.0.113.20'))?.auth).toBe(`Basic ${Buffer.from('u:p').toString('base64')}`);
   });
   it('reports private image without creds and rejected creds with wrong ones', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (u: URL | string) => String(u).startsWith('https://auth.example')
+    vi.stubGlobal('fetch', vi.fn(async (u: URL | string) => String(u).startsWith('https://203.0.113.20')
       ? new Response('', { status: 401 })
-      : new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="https://auth.example/token",service="r"' } })));
-    await expect(headDigest(parseRef('reg.example/team/app:1'))).rejects.toThrow(/needs credentials/);
-    await expect(headDigest(parseRef('reg.example/team/app:1'), { username: 'u', password: 'bad' })).rejects.toThrow(/rejected/);
-    await expect(testCreds('reg.example', { username: 'u', password: 'bad' })).rejects.toThrow(/rejected/);
+      : new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="https://203.0.113.20/token",service="r"' } })));
+    await expect(headDigest(parseRef('203.0.113.10/team/app:1'))).rejects.toThrow(/needs credentials/);
+    await expect(headDigest(parseRef('203.0.113.10/team/app:1'), { username: 'u', password: 'bad' })).rejects.toThrow(/rejected/);
+    await expect(testCreds('203.0.113.10', { username: 'u', password: 'bad' })).rejects.toThrow(/rejected/);
   });
 });
 

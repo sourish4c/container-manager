@@ -299,11 +299,16 @@ function build() {
       out.push(`      summary: ${yamlString(summary)}`);
       if (publicRoute) out.push('      security: []');
       if (asyncPost) out.push('      x-async: "May return 202 {jobId}; follow GET /api/jobs/{id}"');
-      if (/:\w+/.test(path)) {
+      const parameters = [];
+      for (const p of path.match(/:([A-Za-z]+)/g) ?? []) {
+        parameters.push(`        - { name: ${p.slice(1)}, in: path, required: true, schema: { type: string } }`);
+      }
+      if (method === 'post' && path === '/api/onboard/:hostId') {
+        parameters.push("        - { name: x-onboard-token, in: header, required: true, schema: { type: string }, description: 'Per-host onboarding token from the generated setup script' }");
+      }
+      if (parameters.length) {
         out.push('      parameters:');
-        for (const p of path.match(/:[A-Za-z]+/g) ?? []) {
-          out.push(`        - { name: ${p.slice(1)}, in: path, required: true, schema: { type: string } }`);
-        }
+        out.push(...parameters);
       }
       out.push('      responses:');
       if (asyncPost) {

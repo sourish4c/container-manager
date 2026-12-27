@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, apiUpload, healthOk } from './api';
 import { useSettings } from './hooks';
-import { ago, CopyValue, copyText, fmtBytes, Icon, Modal, useConfirm, useToast } from './ui';
+import { ago, CopyValue, copyText, ErrorNotice, fmtBytes, Icon, Modal, useConfirm, useToast } from './ui';
 
 import type { AboutInfo, ApiTokenItem, BackupList, OkResult, PasswordChangeResult, SessionsResult, TokenCreated, VersionInfo } from './types';
 /* ---------- version and updates ---------- */
@@ -30,6 +30,7 @@ export function AboutCard() {
     onSuccess: v => { qc.setQueryData(['version'], v); toast(v.updateAvailable ? `Update available: ${v.latest}` : 'You are on the latest version'); },
     onError: (e: Error) => toast(e.message),
   });
+  if (q.isError) return <ErrorNotice message={(q.error as Error | null)?.message} onRetry={() => void q.refetch()} />;
   const v = q.data; const a = about.data; const l = a?.links ?? null; const r = a?.runtime;
   const link = (label: string, href: string | null | undefined, value: string) => (href
     ? <div className="about-l"><span className="faint">{label}</span>

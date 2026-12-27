@@ -48,6 +48,19 @@ describe('server and web lists agree', () => {
     expect([...names].filter(n => !keys.has(n))).toEqual([]);
   });
 
+  it('keeps the stack expand button separate from its interactive actions', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+    const pages = readFileSync(join(root, 'web/src/pages.tsx'), 'utf8');
+    const start = pages.indexOf('className="card-h stack-h"');
+    const end = pages.indexOf('<StackActions stackKey={s.key} />', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const header = pages.slice(start, end);
+    expect(header).not.toContain('role="button"');
+    expect(header).toContain('<button type="button" className="sh-toggle"');
+    expect(header).toContain('aria-expanded={isOpen}');
+    expect(header).toContain('aria-controls={bodyId}');
+  });
+
   it('validates full semver tags before publishing images or releases', () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
     const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
@@ -64,7 +77,9 @@ describe('server and web lists agree', () => {
     const release = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
     const security = readFileSync(join(root, 'SECURITY.md'), 'utf8');
     expect(release).not.toContain('certificate-identity-regexp');
-    expect(release).toContain('refs/tags/%s');
+    expect(release).toContain('release.yml@%s');
+    expect(release).toContain('"$GITHUB_REF"');
+    expect(release).not.toContain('release.yml@refs/tags/%s');
     expect(release).toContain("github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))");
     expect(security).not.toContain('certificate-identity-regexp');
     expect(security).toContain('release.yml@refs/tags/vX.Y.Z');
