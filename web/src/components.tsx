@@ -369,7 +369,7 @@ export function StackActions({ stackKey }: { stackKey: string }) {
   };
   return (
     <>
-    <div className="row-actions" onClick={e => e.stopPropagation()} role="group" aria-label={`Stack ${s.name} actions`} aria-describedby={self ? SELF_NOTICE_ID(s.key) : undefined}>
+    <div className="row-actions" onClick={e => e.stopPropagation()} role="group" aria-label={`Stack ${s.name} actions`}>
       {s.running === 0 && <button className="btn sm" disabled={m.isPending || self} title={self ? 'Container Manager cannot manage its own stack' : undefined} onClick={() => go('start')}><Icon n="play" s={12} />Start</button>}
       <button className="btn sm" disabled={m.isPending || self} title={self ? 'Container Manager cannot manage its own stack' : undefined} onClick={() => go('restart')}><Icon n="restart" s={13} />Restart</button>
       <ComposeButton hostId={s.hostId} stack={s.name} />

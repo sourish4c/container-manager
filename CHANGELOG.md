@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.4
+
+- **Stack self-warning polish:** removed the always-visible **Self-update blocked** notice from the Container Manager stack card; the warning now appears only when the stack's **Update** button is pressed (blocked-update modal). The **Contains this instance** badge and disabled lifecycle buttons remain visible, matching the container panel behaviour.
+- No API changes; 613 tests in 37 files.
+
 ## 0.34.3
 
 - **Self-protection guardrail:** Container Manager now detects its own container and refuses destructive actions against itself and its Compose stack with `409` and error code `self_update_blocked`, instead of stopping itself and leaving the UI offline. This covers start/stop/restart/update, Compose save-and-redeploy, backup restores of self stacks/volumes, pausing for volume backups, GC removal, stack/container/catalog name collisions and automation targets. Validate/save-only Compose edits and live backups remain allowed.
