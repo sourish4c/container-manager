@@ -21,10 +21,10 @@ installed on the hosts it manages. It only needs SSH access to them.
 - Container image: `ghcr.io/sourish4c/container-manager:latest` (amd64 and arm64)
 - New to it? **[DEPLOY.md](DEPLOY.md)** is the step-by-step deployment runbook, written for a human or an AI agent
 
-> **Status:** v1 works end to end against real hosts (discovery, actions, Slack alerts, image update
-> checks and workload updates have all been run on live Docker hosts and a live k3s cluster). It is young
-> software: read [Limitations](#limitations) and the [security model](docs/security.md) before exposing it
-> beyond a trusted network.
+> **Status:** The core workflows work end to end against real hosts (discovery, actions, Slack alerts,
+> image update checks and workload updates have all been run on live Docker hosts and a live k3s cluster).
+> It is young software: read [Limitations](#limitations) and the [security model](docs/security.md) before
+> exposing it beyond a trusted network.
 
 ![Overview page of Container Manager, light theme](docs/overview-light.png)
 
@@ -232,7 +232,7 @@ flowchart LR
 
 **Hosts you manage**
 
-- Linux with `sshd` and Docker Engine. Developed and tested against Ubuntu hosts running Docker Engine 29.x with Compose 5.x. Other recent versions should work but are untested.
+- Linux with `sshd` and Docker Engine. Developed and tested against Ubuntu hosts running Docker Engine 29.x with Compose v2.x. Other recent versions should work but are untested.
 - An SSH user that can run `docker` without `sudo` (member of the `docker` group).
 - Docker Compose v2 (`docker compose`) or v1 (`docker-compose`) if you want stack updates. Compose files must be readable by that SSH user at the paths recorded in the container labels.
 
@@ -250,7 +250,7 @@ The published image is multi-arch (linux/amd64 and linux/arm64) and needs no bui
 ```bash
 mkdir container-manager && cd container-manager
 
-# 1. Fetch the compose file and the secret generator (encryption key, session secret, admin password, SSH keypair)
+# 1. Fetch the compose file and the secret generator (encryption key, admin password, SSH keypair)
 curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/docker-compose.ghcr.yml
 curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/scripts/init-secrets.sh
 bash init-secrets.sh
@@ -268,7 +268,7 @@ the common cases: as root it gives both folders to uid/gid 1000, and for a non-1
 `data/` to the same values.
 
 `docker-compose.ghcr.yml` and `docker-compose.yml` carry the same hardening (read-only root, `cap_drop: ALL`,
-384 MB memory limit, the five secrets); a test fails if they drift.
+384 MB memory limit, the four secrets); a test fails if they drift.
 
 Release assets are signed: every release carries a `SHA256SUMS` with a keyless signature from the release
 workflow and a provenance attestation per asset. [SECURITY.md](SECURITY.md#verifying-a-release) has the two
@@ -321,7 +321,6 @@ All settings are environment variables. Any secret can also be supplied as a fil
 | Variable | Default | Purpose |
 |---|---|---|
 | `CM_ENCRYPTION_KEY` / `_FILE` | required | Key material for encrypting host passwords and the Slack webhook |
-| `CM_SESSION_SECRET` / `_FILE` | required | Signs login session cookies |
 | `CM_ADMIN_PASSWORD` / `_FILE` | required | The single admin password |
 | `CM_SSH_KEY_FILE` | `/run/secrets/cm_ssh_key` | Private key used for key-based host logins |
 | `CM_SSH_PUB_FILE` | `/run/secrets/cm_ssh_key.pub` | Public key shown in the Add host dialog |

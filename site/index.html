@@ -185,14 +185,14 @@
       <div class="steps">
         <ol>
           <li>
-            <h3>Clone and create the secrets</h3>
+            <h3>Download the compose file and create secrets</h3>
 <pre><code>mkdir container-manager &amp;&amp; cd container-manager
 curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/docker-compose.ghcr.yml
 curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/scripts/init-secrets.sh
 bash init-secrets.sh</code></pre>
           </li>
           <li>
-            <h3>Build and start</h3>
+            <h3>Start the published image</h3>
 <pre><code>docker compose -f docker-compose.ghcr.yml up -d</code></pre>
             <p class="faint small" style="margin:12px 0 6px">Pin a release with <code>CM_TAG=&lt;version&gt;</code>. To build from source instead, clone the repository and run <code>docker compose up -d --build</code>.</p>
           </li>

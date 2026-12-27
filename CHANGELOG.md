@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.6
+
+- **Frontend polish:** replaced undefined CSS variables with theme classes/tokens; host-detail stack group rows span all columns; the multiline port-template action only appears for a single usable line; “Use free port” shows the port it will choose; database backup files use a distinct query key; audit fetches ignore stale responses and refresh actors; debounced stack/container checks ignore stale replies; job progress stops polling on error; Ports, Networks, Audit, Notes and Catalog filters persist in the URL; the search combobox exposes its active option; Help tabs support keyboard arrows and consistent method badges, and the token example is labelled.
+- **Backend and resource hygiene:** the daily digest retries later the same day after an hour-boundary failure; webhook failure counts update atomically under concurrency; snapshot downloads verify the checksum without marking it verified (only Verify records it); expired tokens no longer count toward the 25-token cap; login-attempt, token-touch and per-host poller caches are pruned; the unused `CM_SESSION_SECRET` requirement/generation was removed; a real hostname was removed from a test fixture.
+- **Release, packaging and docs:** OpenAPI marks `/api/session` and the onboarding callback as public; release dispatch input reaches the shell through an environment variable; the deploy helper detects untracked/dirty files and quotes the install directory safely; the Docker healthcheck follows `CM_PORT` and apt packages are pinned; fixed sleeps in tests were replaced with deterministic waits and workflow/script/shutdown coverage was added; README requirements/status, site install headings/API wording/sitemap contact, DEPLOY verification count, and backup/digest wording were corrected.
+- No API shape changes; 564 tests in 35 files.
+
 ## 0.33.5
 
 - **HTTP limits and security headers:** 413 and 415 client errors no longer become 500; the JSON body limit is 4 MB so a 256 KB compose file plus `.env` fits after JSON escaping; responses send Content-Security-Policy, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` and HSTS. The theme bootstrap moved to `/theme.js` so the script policy is self-only.
