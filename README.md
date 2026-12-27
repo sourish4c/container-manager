@@ -18,6 +18,7 @@ installed on the hosts it manages. It only needs SSH access to them.
 
 - Website and demo: **[sourish4c.github.io/container-manager](https://sourish4c.github.io/container-manager/)**
   (the [demo](https://sourish4c.github.io/container-manager/demo/) runs with sample data and no backend)
+- Instagram: **[@container.manager](https://www.instagram.com/container.manager/)**
 - Container image: `ghcr.io/sourish4c/container-manager:latest` (amd64 and arm64)
 - New to it? **[DEPLOY.md](DEPLOY.md)** is the step-by-step deployment runbook, written for a human or an AI agent
 
