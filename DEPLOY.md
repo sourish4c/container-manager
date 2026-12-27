@@ -198,7 +198,7 @@ Check the footer: the version must match the release you pulled or built.
 
 ```bash
 CM_TAG=<version> docker compose -f docker-compose.ghcr.yml pull   # the version you want to return to
-docker compose -f docker-compose.ghcr.yml up -d
+CM_TAG=<version> docker compose -f docker-compose.ghcr.yml up -d
 ```
 
 ### Path B — build from source

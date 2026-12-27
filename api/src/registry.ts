@@ -1,5 +1,5 @@
 /* Read-only registry lookups: ask the registry which manifest digest a tag points at (HEAD request, no layers pulled). */
-import { urlHostProblem } from './network-guard.js';
+import { resolvedHostProblem, defaultLookup, urlHostProblem, type HostLookup } from './network-guard.js';
 export interface ImageRef { registry: string; repo: string; tag: string | null; digest: string | null }
 
 export function parseRef(input: string): ImageRef {
@@ -57,21 +57,23 @@ const registryHost = (r: string) => (r === 'docker.io' ? 'registry-1.docker.io' 
 const basic = (c: RegistryCreds) => `Basic ${Buffer.from(`${c.username}:${c.password}`).toString('base64')}`;
 
 /** Verify credentials against the registry's token endpoint (or Basic auth) without touching any image. */
-export async function testCreds(registry: string, creds: RegistryCreds, timeoutMs = 12000): Promise<void> {
-  const url = `https://${registryHost(registry)}/v2/`;
-  const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+export async function testCreds(registry: string, creds: RegistryCreds, timeoutMs = 12000, lookup?: HostLookup): Promise<void> {
+  const host = registryHost(registry);
+  if (await resolvedHostProblem(host, { allowLoopback: false }, lookup ?? defaultLookup)) throw new RegistryError('registry host is not allowed');
+  const url = `https://${host}/v2/`;
+  const r = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
   if (r.ok) return;
   if (r.status !== 401) throw new RegistryError(`registry returned ${r.status}`);
   const wa = r.headers.get('www-authenticate') ?? '';
   const ch = parseChallenge(wa);
   if (!ch) {
-    const b = await fetch(url, { headers: { authorization: basic(creds) }, signal: AbortSignal.timeout(timeoutMs) });
+    const b = await fetch(url, { headers: { authorization: basic(creds) }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
     if (!b.ok) throw new RegistryError(b.status === 401 || b.status === 403 ? 'credentials rejected' : `registry returned ${b.status}`);
     return;
   }
-  const tu = safeTokenRealm(ch.realm);
+  const tu = await safeTokenRealm(ch.realm, lookup);
   if (ch.service) tu.searchParams.set('service', ch.service);
-  const tr = await fetch(tu, { headers: { authorization: basic(creds) }, signal: AbortSignal.timeout(timeoutMs) });
+  const tr = await fetch(tu, { headers: { authorization: basic(creds) }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
   if (!tr.ok) throw new RegistryError(tr.status === 401 || tr.status === 403 ? 'credentials rejected' : `token request failed (${tr.status})`);
 }
 
@@ -82,32 +84,34 @@ function parseChallenge(h: string): { realm: string; service?: string; scope?: s
   return f.realm ? { realm: f.realm, service: f.service, scope: f.scope } : null;
 }
 
-function safeTokenRealm(raw: string): URL {
+async function safeTokenRealm(raw: string, lookup?: HostLookup): Promise<URL> {
   let u: URL;
   try { u = new URL(raw); } catch { throw new RegistryError('registry returned an invalid token endpoint'); }
   if (u.protocol !== 'https:') throw new RegistryError('registry token endpoint must use https');
   if (u.username || u.password) throw new RegistryError('registry token endpoint must not contain credentials');
   if (urlHostProblem(u.hostname, { allowLoopback: false })) throw new RegistryError('registry token endpoint host is not allowed');
+  if (await resolvedHostProblem(u.hostname, { allowLoopback: false }, lookup ?? defaultLookup)) throw new RegistryError('registry token endpoint host is not allowed');
   return u;
 }
 
 /** Digest the registry currently serves for ref's tag. Anonymous unless creds are given. */
-export async function headDigest(ref: ImageRef, creds?: RegistryCreds, timeoutMs = 12000): Promise<string> {
+export async function headDigest(ref: ImageRef, creds?: RegistryCreds, timeoutMs = 12000, lookup?: HostLookup): Promise<string> {
   if (!ref.tag) throw new RegistryError('no tag');
   if (ref.registry === 'localhost' || ref.registry.startsWith('localhost:')) throw new RegistryError('local registry');
   const host = ref.registry === 'docker.io' ? 'registry-1.docker.io' : ref.registry;
+  if (await resolvedHostProblem(host, { allowLoopback: false }, lookup ?? defaultLookup)) throw new RegistryError('registry host is not allowed');
   const url = `https://${host}/v2/${ref.repo}/manifests/${ref.tag}`;
-  const call = (auth?: string) => fetch(url, { method: 'HEAD', headers: { accept: ACCEPT, ...(auth ? { authorization: auth } : {}) }, redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });
+  const call = (auth?: string) => fetch(url, { method: 'HEAD', headers: { accept: ACCEPT, ...(auth ? { authorization: auth } : {}) }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
   const denied = creds ? 'credentials rejected or no access to this image' : 'private image (needs credentials)';
   let r = await call();
   if (r.status === 401) {
     const wa = r.headers.get('www-authenticate') ?? '';
     const ch = parseChallenge(wa);
     if (ch) {
-      const tu = safeTokenRealm(ch.realm);
+      const tu = await safeTokenRealm(ch.realm, lookup);
       if (ch.service) tu.searchParams.set('service', ch.service);
       tu.searchParams.set('scope', ch.scope ?? `repository:${ref.repo}:pull`);
-      const tr = await fetch(tu, { headers: creds ? { authorization: basic(creds) } : {}, signal: AbortSignal.timeout(timeoutMs) });
+      const tr = await fetch(tu, { headers: creds ? { authorization: basic(creds) } : {}, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
       if (!tr.ok) throw new RegistryError(tr.status === 401 || tr.status === 403 ? denied : `token request failed (${tr.status})`);
       const tj = (await tr.json()) as { token?: string; access_token?: string };
       const token = tj.token ?? tj.access_token;

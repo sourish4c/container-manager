@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.33.7
+
+- **Restore safety:** imported stack restores now refuse `secrets`/`configs` files and `env_file` references outside the restored stack folder, symlinks that resolve out of it, external secrets/configs, and external, fixed-name or already-existing named volumes that are not in the snapshot manifest. Replaced volumes and bind mounts keep their old copies until the whole stack restore commits, and roll back together if a later step or Compose start fails.
+- **Network guards:** registry credentials/token endpoints, image digest lookups and S3 requests resolve hostnames and refuse loopback, link-local and metadata answers; registry and S3 requests no longer follow redirects.
+- **Import limits:** `PUT /api/backups/import/:id` now has a route-level 4 MB body limit matching the advertised chunk size (the global raw-body parser is 4 MB too), and writes chunks asynchronously instead of blocking the event loop.
+- **In-app Help and deployment docs:** the Help REST table lists every backup plan/target/snapshot/import operation and method, with an exact method+path parity test; the published-image rollback guide passes `CM_TAG` to both `pull` and `up -d`.
+- **Polish:** aligned `@types/node` with Node 22; manual `workflow_dispatch` release notes print the actual signing ref; the poller will not restart watchers after shutdown starts; stack card expand/collapse is a separate button from its action buttons; catalog, notes, incidents, events and About query failures show retry notices; structured `x-onboard-token` header parameter in OpenAPI; the onboarding callback docs name the required header; a real server boot/static/shutdown test; trimmed public docs/site/GitHub files from the Docker build context and remote deploy sync; misplaced JSDoc in `ui.tsx` moved.
+- No API shape changes; 574 tests in 35 files.
+
 ## 0.33.6
 
 - **Frontend polish:** replaced undefined CSS variables with theme classes/tokens; host-detail stack group rows span all columns; the multiline port-template action only appears for a single usable line; “Use free port” shows the port it will choose; database backup files use a distinct query key; audit fetches ignore stale responses and refresh actors; debounced stack/container checks ignore stale replies; job progress stops polling on error; Ports, Networks, Audit, Notes and Catalog filters persist in the URL; the search combobox exposes its active option; Help tabs support keyboard arrows and consistent method badges, and the token example is labelled.

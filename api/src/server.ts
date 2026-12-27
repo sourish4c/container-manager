@@ -50,7 +50,7 @@ app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body,
   try { done(null, JSON.parse(body as string)); } catch (e) { (e as { statusCode?: number }).statusCode = 400; done(e as Error, undefined); }
 });
 // Database restore uploads arrive as raw bytes; the route sets its own size limit.
-app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 64 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_JSON_BODY_BYTES }, (_req, body, done) => done(null, body));
 await app.register(compress, { threshold: 1024 }); // SSE routes hijack the raw response, so streams stay uncompressed
 await app.register(cookie);
 await app.register(websocket);

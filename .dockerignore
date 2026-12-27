@@ -17,3 +17,10 @@ AGENTS.md
 .deploy.env
 PUBLISHING.md
 gaps.md
+.github
+docs
+CHANGELOG.md
+CONTRIBUTING.md
+SECURITY.md
+openapi.yaml
+docker-compose.ghcr.yml

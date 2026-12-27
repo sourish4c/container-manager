@@ -135,8 +135,9 @@ snapshot uses them. Passphrase-protected keys are not part of this version.
 
 Add an **S3-compatible** target with endpoint URL, region, bucket, optional prefix, access key id, secret access
 key (and optional session token), and path-style/VirtualHost addressing. Requests are signed with SigV4 in the app
-(`node:crypto` + `fetch`); uploads use single PUT up to 5 GB. Link-local/loopback endpoints are refused. Credentials
-are encrypted at rest and never returned by the API. Uploads over 5 GB are refused with a clear error.
+(`node:crypto` + `fetch`); uploads use single PUT up to 5 GB. Endpoint hostnames are resolved and link-local,
+metadata and loopback addresses are refused; redirects are not followed. Credentials are encrypted at rest and never
+returned by the API. Uploads over 5 GB are refused with a clear error.
 
 ## Cron schedules
 
@@ -169,8 +170,11 @@ job:
   are restored to their recorded host paths on normal snapshots; imported snapshots stay inside the restored stack
   folder and skip other bind mounts with a warning. Before a restored stack starts, its Compose file is validated and
   refused if it asks for privileged mode, host namespaces, added capabilities, host devices, system or Docker-socket
-  mounts, or an image build during an imported restore. Replace stages the new stack folder and volumes first, clears
-  the old contents, and restores the previous stack folder if a later step fails.
+  mounts, or an image build during an imported restore. Imported snapshots also refuse `secrets`/`configs` files
+  and `env_file` references outside the stack folder, symlinks that resolve out of it, external secrets/configs, and
+  external, fixed-name or already existing named volumes not included in the snapshot manifest. Replace stages the
+  new stack folder and volumes first, keeps the previous stack folder and old volume/bind copies until the stack
+  starts, and restores all of them if a later step fails.
 - **Volume**: creates the named volume (or requires Replace if it exists) and extracts its archive.
 - **Container** snapshots do not carry a Compose file and are not restored automatically; download the archive and
   follow `RESTORE.md`.

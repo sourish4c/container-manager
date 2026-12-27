@@ -15,11 +15,12 @@ import { getKeyRow, keyMaterialById } from './backup-keys.js';
 import { decryptFile } from './backup-crypto.js';
 import { readManifestFromArchive, type SnapshotManifest } from './backup-import.js';
 import { safeSlug, isProtectedPath, isWithin } from './backup-plan.js';
-import { composeRestoreRisk, normalizeHostPath } from './backup-safety.js';
+import { composeInputRisk, composeNamedVolumeRefs, composeRestoreRisk, normalizeHostPath } from './backup-safety.js';
 import { makeTempDir } from './temp-dir.js';
 
 export interface RestoreOptions { hostId: string; dir?: string; replace?: boolean }
 export interface RestoreResult { message: string; warnings: string[] }
+export interface RestoreUndo { rollback(): Promise<void>; commit(): Promise<void> }
 
 const safeHome = async (s: SshSession): Promise<string> => {
   const r = await s.exec('printf %s "$HOME"', 10000);
@@ -60,6 +61,26 @@ async function preflightRestoreTargets(s: SshSession, manifest: SnapshotManifest
   }
 }
 
+/** An imported stack folder must not carry symlinks that resolve outside its own root (binds, env_file, app data). */
+export async function rejectEscapingSymlinks(s: SshSession, root: string, label: string): Promise<void> {
+  const script = 'root=$(readlink -f -- "$1" 2>/dev/null || printf %s "$1"); shift; for link do real=$(readlink -f -- "$link" 2>/dev/null || true); case "$real" in "$root"|"$root"/*) ;; *) printf "%s\\n" "$link"; exit 1;; esac; done';
+  const r = await s.exec(`find ${sq(root)} -type l -exec sh -c ${sq(script)} sh ${sq(root)} {} +`, 120000);
+  if (r.code !== 0) {
+    const bad = (r.stdout || r.stderr || '').trim().split('\n')[0]?.slice(0, 180);
+    throw new Error(`The restored ${label} contains a symlink that escapes its folder${bad ? `: ${bad}` : ''}.`);
+  }
+}
+
+async function rollbackRestores(s: SshSession, undos: RestoreUndo[]): Promise<void> {
+  for (const undo of [...undos].reverse()) await undo.rollback().catch(() => undefined);
+  undos.length = 0;
+}
+
+async function commitRestores(undos: RestoreUndo[]): Promise<void> {
+  for (const undo of undos) await undo.commit().catch(() => undefined);
+  undos.length = 0;
+}
+
 /** Downloads a snapshot and removes target encryption so restore can use plain tar contents. */
 async function fetchPlain(db: DB, pool: SshPool, row: any, dir: string): Promise<string> {
   const target = getTargetRow(db, row.target_id);
@@ -73,7 +94,6 @@ async function fetchPlain(db: DB, pool: SshPool, row: any, dir: string): Promise
   await decryptFile(stored, plain, keyMaterialById(db, key.id));
   return plain;
 }
-
 
 /** Restores a stack/volume snapshot. The caller wraps this in a JobStore job. */
 export async function executeRestore(db: DB, pool: SshPool, poller: Poller, monitor: Monitor, args: { snapshotId: string; hostId: string; dir?: string; replace?: boolean; actor: string; p: Progress }): Promise<RestoreResult> {
@@ -107,7 +127,8 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
       p.step(`Restoring volume ${manifest.source.name}`);
       const v = manifest.volumes?.find(x => x.type === 'volume' && x.name === manifest.source.name);
       if (!v || !v.file) throw new Error('The volume archive is missing from this snapshot.');
-      await restoreVolume(s, v, workDir, replace);
+      const undo = await restoreVolume(s, v, workDir, replace);
+      await commitRestores([undo]);
       p.step('Refreshing host state');
       await poller.pollHost(host.id).catch(() => undefined);
       monitor.logEvent(host.id, 'action', manifest.source.name, `volume ${manifest.source.name} restored from snapshot by ${actor} (UI)`, { actor, category: 'backup' });
@@ -131,18 +152,35 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
     const probeDir = `${workDir}/stack-probe`;
     const probeExtract = await s.exec(`mkdir -p ${sq(probeDir)} && chmod 700 ${sq(probeDir)} && tar -xf ${sq(folderFile)} -C ${sq(probeDir)}`, 600000);
     if (probeExtract.code !== 0) throw new Error(`Could not inspect the restored stack folder: ${(probeExtract.stderr || 'failed').slice(0, 200)}`);
+    if (imported) await rejectEscapingSymlinks(s, probeDir, 'stack folder');
     p.step('Validating the restored Compose file');
+    // Inspect the raw input first: this keeps env_file paths visible and avoids reading host files while rendering.
+    const rawCfg = await s.exec(`cd ${sq(probeDir)} && ${compose} -p ${sq(stackName)} config --no-normalize --no-path-resolution --no-interpolate --no-env-resolution`, 60000);
+    if (rawCfg.code !== 0) throw new Error(`The restored Compose file is not valid: ${(rawCfg.stderr || rawCfg.stdout || 'failed').slice(-240)}`);
+    let rawProject: unknown;
+    try { rawProject = parse(rawCfg.stdout); } catch { throw new Error('The restored Compose file did not produce readable raw configuration.'); }
+    const inputRisk = composeInputRisk(rawProject, { imported, allowedRoot: probeDir, finalRoot: restoreDir });
+    if (inputRisk) throw new Error(`Restored stack refused: ${inputRisk}`);
     const cfg = await s.exec(`cd ${sq(probeDir)} && ${compose} -p ${sq(stackName)} config`, 60000);
     if (cfg.code !== 0) throw new Error(`The restored Compose file is not valid: ${(cfg.stderr || cfg.stdout || 'failed').slice(-240)}`);
     let project: unknown;
     try { project = parse(cfg.stdout); } catch { throw new Error('The restored Compose file did not produce readable configuration.'); }
-    const risk = composeRestoreRisk(project, { imported, allowedRoot: probeDir, finalRoot: restoreDir });
+    const manifestVolumes = (manifest.volumes ?? []).filter(v => v.type === 'volume' && v.file && v.name).map(v => v.name);
+    const existingVolumes: string[] = [];
+    if (imported) {
+      for (const ref of composeNamedVolumeRefs(project)) {
+        if (!manifestVolumes.includes(ref.name) && await volumeExists(s, ref.name)) existingVolumes.push(ref.name);
+      }
+    }
+    const risk = composeRestoreRisk(project, { imported, allowedRoot: probeDir, finalRoot: restoreDir, rawConfig: rawProject, manifestVolumes, existingVolumes });
     if (risk) throw new Error(`Restored stack refused: ${risk}`);
     await preflightRestoreTargets(s, manifest, replace, imported, restoreDir);
 
     let stackBackup: string | null = null;
     let stackCreated = false;
     let stoppedOld = false;
+    let startedNew = false;
+    const undos: RestoreUndo[] = [];
     try {
       if (dirExists && replace) {
         p.step('Stopping the stack being replaced');
@@ -158,17 +196,22 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
       stackCreated = !dirExists;
       const untar = await s.exec(`tar -xf ${sq(folderFile)} -C ${sq(restoreDir)}`, 600000);
       if (untar.code !== 0) throw new Error(`Could not restore the stack folder: ${(untar.stderr || 'failed').slice(0, 200)}`);
+      if (imported) await rejectEscapingSymlinks(s, restoreDir, 'restored stack folder');
 
       p.step('Restoring volumes and bind mounts');
       for (const v of manifest.volumes ?? []) {
         if (!v.file) continue;
-        if (v.type === 'volume') await restoreVolume(s, v, workDir, replace);
-        else await restoreBind(s, v, workDir, replace, warnings, p, imported, restoreDir);
+        if (v.type === 'volume') undos.push(await restoreVolume(s, v, workDir, replace));
+        else {
+          const undo = await restoreBind(s, v, workDir, replace, warnings, p, imported, restoreDir);
+          if (undo) undos.push(undo);
+        }
       }
 
       p.step('Starting the restored stack');
       const up = await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} up -d 2>&1`, 900000);
       if (up.code !== 0) throw new Error(`Could not start the restored stack: ${(up.stdout || up.stderr || 'failed').slice(-300)}`);
+      startedNew = true;
 
       // Database dumps need the containers to be up. The service name is in the manifest.
       for (const d of manifest.databases ?? []) {
@@ -194,6 +237,7 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
         if (res.code !== 0) warnings.push(`Database restore for ${d.service} failed: ${(res.stdout || res.stderr || '').trim().slice(-180)}`);
       }
 
+      await commitRestores(undos);
       if (stackBackup) await s.exec(`rm -rf -- ${sq(stackBackup)}`, 120000).catch(() => undefined);
       stackBackup = null;
       p.step('Refreshing host state');
@@ -201,6 +245,8 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
       monitor.logEvent(host.id, 'action', stackName, `stack ${stackName} restored from snapshot by ${actor} (UI)`, { actor, category: 'backup' });
       return { message: `Stack ${stackName} restored to ${restoreDir} on ${host.name}${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`, warnings };
     } catch (err) {
+      if (startedNew) await s.exec(`cd ${sq(restoreDir)} && ${compose} -p ${sq(stackName)} down --remove-orphans 2>&1`, 300000).catch(() => undefined);
+      await rollbackRestores(s, undos);
       if (stackBackup) {
         await s.exec(`rm -rf -- ${sq(restoreDir)}`, 120000).catch(() => undefined);
         const restored = await s.exec(`mv -- ${sq(stackBackup)} ${sq(restoreDir)}`, 60000).catch(() => null);
@@ -227,7 +273,8 @@ async function copyVolume(s: SshSession, from: string, to: string): Promise<void
   if (r.code !== 0) throw new Error(`Could not copy volume ${from} to ${to}: ${(r.stderr || r.stdout || 'failed').slice(-180)}`);
 }
 
-async function restoreVolume(s: SshSession, v: NonNullable<SnapshotManifest['volumes']>[number], workDir: string, replace: boolean | undefined): Promise<void> {
+/** Restores one named volume and returns an undo handle; the old copy is kept until the whole restore commits. */
+export async function restoreVolume(s: SshSession, v: NonNullable<SnapshotManifest['volumes']>[number], workDir: string, replace: boolean | undefined): Promise<RestoreUndo> {
   if (!v.file || !v.file.startsWith('volumes/') || v.file.split('/').length !== 2 || v.file.includes('..')) throw new Error('The volume archive path is invalid.');
   const present = await volumeExists(s, v.name);
   if (present && !replace) throw new Error(`Volume ${v.name} already exists. Enable Replace to write into it.`);
@@ -236,6 +283,7 @@ async function restoreVolume(s: SshSession, v: NonNullable<SnapshotManifest['vol
   const oldVol = `cm-restore-old-${suffix}`;
   let createdNew = false;
   let createdOld = false;
+  let keepOld = false;
   try {
     const createNew = await s.exec(`docker volume create ${sq(newVol)}`, 60000);
     if (createNew.code !== 0) throw new Error(`Could not create staging volume for ${v.name}: ${(createNew.stderr || 'failed').slice(0, 160)}`);
@@ -254,25 +302,38 @@ async function restoreVolume(s: SshSession, v: NonNullable<SnapshotManifest['vol
         await copyVolume(s, oldVol, v.name).catch(() => undefined);
         throw err;
       }
-    } else {
-      const create = await s.exec(`docker volume create ${sq(v.name)}`, 60000);
-      if (create.code !== 0) throw new Error(`Could not create volume ${v.name}: ${(create.stderr || 'failed').slice(0, 160)}`);
-      try { await copyVolume(s, newVol, v.name); }
-      catch (err) {
-        await s.exec(`docker volume rm ${sq(v.name)}`, 60000).catch(() => undefined);
-        throw err;
-      }
+      keepOld = true;
+      return {
+        rollback: async () => {
+          await clearVolume(s, v.name).catch(() => undefined);
+          await copyVolume(s, oldVol, v.name).catch(() => undefined);
+          await s.exec(`docker volume rm ${sq(oldVol)}`, 60000).catch(() => undefined);
+        },
+        commit: async () => { await s.exec(`docker volume rm ${sq(oldVol)}`, 60000).catch(() => undefined); },
+      };
     }
+    const create = await s.exec(`docker volume create ${sq(v.name)}`, 60000);
+    if (create.code !== 0) throw new Error(`Could not create volume ${v.name}: ${(create.stderr || 'failed').slice(0, 160)}`);
+    try { await copyVolume(s, newVol, v.name); }
+    catch (err) {
+      await s.exec(`docker volume rm ${sq(v.name)}`, 60000).catch(() => undefined);
+      throw err;
+    }
+    return {
+      rollback: async () => { await s.exec(`docker volume rm ${sq(v.name)}`, 60000).catch(() => undefined); },
+      commit: async () => undefined,
+    };
   } finally {
     if (createdNew) await s.exec(`docker volume rm ${sq(newVol)}`, 60000).catch(() => undefined);
-    if (createdOld) await s.exec(`docker volume rm ${sq(oldVol)}`, 60000).catch(() => undefined);
+    if (createdOld && !keepOld) await s.exec(`docker volume rm ${sq(oldVol)}`, 60000).catch(() => undefined);
   }
 }
 
-async function restoreBind(s: SshSession, v: NonNullable<SnapshotManifest['volumes']>[number], workDir: string, replace: boolean | undefined, warnings: string[], p: Progress, imported: boolean, stackDir: string): Promise<void> {
+/** Restores one bind mount and returns an undo handle; the old path stays in place until the whole restore commits. */
+export async function restoreBind(s: SshSession, v: NonNullable<SnapshotManifest['volumes']>[number], workDir: string, replace: boolean | undefined, warnings: string[], p: Progress, imported: boolean, stackDir: string): Promise<RestoreUndo | null> {
   const target = normalizeHostPath(v.source || v.name);
-  if (!target || isProtectedPath(target)) { warnings.push(`Bind mount ${v.source || v.name} was not restored automatically (protected or unsafe path).`); return; }
-  if (imported && !isWithin(target, stackDir)) { warnings.push(`Bind mount ${target} was skipped because imported restores stay inside the restored stack folder.`); return; }
+  if (!target || isProtectedPath(target)) { warnings.push(`Bind mount ${v.source || v.name} was not restored automatically (protected or unsafe path).`); return null; }
+  if (imported && !isWithin(target, stackDir)) { warnings.push(`Bind mount ${target} was skipped because imported restores stay inside the restored stack folder.`); return null; }
   if (!v.file || !v.file.startsWith('binds/') || v.file.split('/').length !== 2 || v.file.includes('..')) throw new Error('The bind archive path is invalid.');
   const present = await exists(s, target);
   if (present && !replace) throw new Error(`Bind mount ${target} already exists. Enable Replace to overwrite it.`);
@@ -306,7 +367,17 @@ async function restoreBind(s: SshSession, v: NonNullable<SnapshotManifest['volum
       const extract = await s.exec(`tar -xf ${sq(archive)} -C ${sq(target)}`, 900000);
       if (extract.code !== 0) throw new Error(`Could not restore bind mount ${target}: ${(extract.stderr || 'failed').slice(0, 160)}`);
     }
-    if (movedOld) { await s.exec(`rm -rf -- ${sq(backup)}`, 60000).catch(() => undefined); movedOld = false; }
+    return {
+      rollback: async () => {
+        if (present) {
+          await s.exec(`rm -rf -- ${sq(target)}`, 60000).catch(() => undefined);
+          await s.exec(`mv -- ${sq(backup)} ${sq(target)}`, 60000).catch(() => undefined);
+        } else await s.exec(`rm -rf -- ${sq(target)}`, 60000).catch(() => undefined);
+      },
+      commit: async () => {
+        if (present) await s.exec(`rm -rf -- ${sq(backup)}`, 60000).catch(() => undefined);
+      },
+    };
   } catch (err) {
     if (movedOld) {
       await s.exec(`rm -rf -- ${sq(target)}`, 60000).catch(() => undefined);

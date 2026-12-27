@@ -30,6 +30,8 @@ rsync -az --delete -s \
   --exclude docker-compose.yml --exclude secrets --exclude data --exclude .env --exclude README.md --exclude scripts \
   --exclude site \
   --exclude AGENTS.md --exclude .gitignore --exclude .deploy.env --exclude PUBLISHING.md --exclude gaps.md \
+  --exclude .github --exclude docs --exclude CHANGELOG.md --exclude CONTRIBUTING.md --exclude SECURITY.md \
+  --exclude openapi.yaml --exclude docker-compose.ghcr.yml \
   ./ "$HOST:$DIR/src/"
 sed 's#context: \.$#context: ./src#' docker-compose.yml | ssh "$HOST" "cat > $DIR_Q/compose.yaml"
 

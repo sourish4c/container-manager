@@ -11,6 +11,7 @@ What is in place:
 - Single admin password, stored as a salted scrypt hash in the database and compared in constant time; login and password changes are rate limited (5 failures per 15 minutes per IP).
 - Session cookie is `HttpOnly` and `SameSite=Strict`, with a custom CSRF header required on every state-changing request. Sessions are database rows holding only a SHA-256 of the cookie secret: logging out or changing the password revokes them for real, and the idle-free 7-day expiry removes expired rows as it goes.
 - Webhook URLs and headers are AES-256-GCM encrypted, never returned by the API, and delivery cannot be aimed at cloud metadata addresses (link-local `169.254.0.0/16` is refused, redirects are not followed).
+- Registry credentials, token endpoints and S3-compatible target requests resolve hostnames and refuse loopback, link-local and metadata answers; registry and S3 requests do not follow redirects.
 - Scoped API tokens (`cmt_...`) with SHA-256 storage at rest, constant-time verification, per-IP rate limiting on failed token authentication, and session-only gating for administrative operations.
 - Audit trail for administrative actions retained for 180 days with actor tracking and formula-injection-safe CSV export.
 - Host SSH keys are pinned on first connect (trust on first use); a changed key is rejected, the host page explains why, and you can reset the pin from the UI once you know the change is legitimate.

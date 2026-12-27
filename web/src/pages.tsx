@@ -252,18 +252,26 @@ export function Stacks() {
           const members = containers.filter(c => s.containerIds.includes(c.id));
           const upd = members.filter(hasUpdate).length;
           const isOpen = open[s.key] ?? (stackName !== '' || s.status !== 'healthy' || upd > 0);
+          const bodyId = `stack-body-${s.key.replace(/[^A-Za-z0-9_-]/g, '-')}`;
+          const toggle = () => setOpen(o => ({ ...o, [s.key]: !isOpen }));
           return (
             <div key={s.key} className="card">
-              <div className="card-h stack-h" style={{ cursor: 'pointer' }} tabIndex={0} role="button" aria-expanded={isOpen} onClick={() => setOpen(o => ({ ...o, [s.key]: !isOpen }))} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(o => ({ ...o, [s.key]: !isOpen })); } }}>
+              <div className="card-h stack-h">
                 <div className="sh-name">
-                  <span style={{ transform: `rotate(${isOpen ? 90 : 0}deg)`, display: 'inline-flex', transition: '.12s' }}><Icon n="chev" s={14} /></span>
-                  <div><div className="name">{s.name}</div><div className="sub">{s.hostName}{addrOf(s.hostId) && <> <span className="mono">{addrOf(s.hostId)}</span><CopyValue value={addrOf(s.hostId)} label={`Copy the address of ${s.hostName}`} /></>} · {s.running}/{s.total} services running</div>{s.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={s.tags} /></div>}</div>
+                  <button type="button" className="sh-toggle" aria-expanded={isOpen} aria-controls={bodyId} aria-label={`${isOpen ? 'Collapse' : 'Expand'} stack ${s.name}`} onClick={toggle}>
+                    <span style={{ transform: `rotate(${isOpen ? 90 : 0}deg)`, display: 'inline-flex', transition: '.12s' }}><Icon n="chev" s={14} /></span>
+                    <span className="name">{s.name}</span>
+                  </button>
+                  <div className="sh-meta">
+                    <div className="sub">{s.hostName}{addrOf(s.hostId) && <> <span className="mono">{addrOf(s.hostId)}</span><CopyValue value={addrOf(s.hostId)} label={`Copy the address of ${s.hostName}`} /></>} · {s.running}/{s.total} services running</div>
+                    {s.tags.length > 0 && <div className="tags" style={{ marginTop: 4 }}><TagChips tags={s.tags} /></div>}
+                  </div>
                 </div>
                 <div className="sh-status"><StackBadge s={s} /></div>
                 <div className="sh-update">{upd > 0 && <span className="badge accent">{upd} update{upd === 1 ? '' : 's'}</span>}</div>
                 <div className="sh-actions"><StackActions stackKey={s.key} /></div>
               </div>
-              {isOpen && <div className="tbl-wrap"><table className="ctable">
+              {isOpen && <div id={bodyId} className="tbl-wrap"><table className="ctable">
                 <thead><tr><th>Service</th><th className="c-status">Status</th><th className="c-update">Update</th><th className="c-host">Host</th><th>Stack</th><th>Ports</th><th>Volumes</th><th className="r">Memory</th><th>Uptime</th><th className="r">Actions</th></tr></thead>
                 <tbody><ContainerRows list={members} showHost /></tbody></table></div>}
             </div>);
@@ -346,8 +354,10 @@ export function Alerts() {
       {s && hooks.isSuccess && !s.slackConfigured && enabledHooks === 0 && <div className="banner">No Slack webhook or enabled webhook channel configured. Incidents are recorded here but nothing is sent. Add a channel in <Link to="/settings">Settings</Link>.</div>}
       <div className="row" style={{ marginBottom: 12 }}><div className="chips">
         {(['open', 'resolved', 'all'] as const).map(k => <button key={k} className={`chip ${f === k ? 'on' : ''}`} onClick={() => setF(k)}>{k[0]!.toUpperCase() + k.slice(1)}</button>)}</div></div>
-      <div className="card" style={{ marginBottom: 14 }}>
-        {inc.data?.length ? inc.data.map(i => <IncidentItem key={i.id} i={i} onResolve={id => resolve.mutate(id)} />) : <div className="empty">No incidents.</div>}</div>
+      {inc.isError ? <ErrorNotice message={(inc.error as Error | null)?.message} onRetry={() => void inc.refetch()} /> : (
+        <div className="card" style={{ marginBottom: 14 }}>
+          {inc.data?.length ? inc.data.map(i => <IncidentItem key={i.id} i={i} onResolve={id => resolve.mutate(id)} />) : <div className="empty">No incidents.</div>}</div>
+      )}
       <MutesCard />
       <div className="card"><div className="card-h"><h2>Detection rules</h2></div><div className="tbl-wrap"><table>
         <thead><tr><th>Rule</th><th>Fires when</th><th>Notification</th></tr></thead>
@@ -365,7 +375,9 @@ export function Events() {
       <div className="page-head"><div><h1>Events</h1><p>Docker events, alerts and UI actions. Kept for 30 days.</p></div><div className="spacer" />
         <HostFilter f={hf} />
       </div>
-      <div className="card"><div className="timeline">{ev.data?.length ? ev.data.map(e => <EventItem key={e.id} e={e} />) : <div className="empty">{hf.active ? 'No events match this filter.' : 'No events yet.'}</div>}</div></div>
+      {ev.isError ? <ErrorNotice message={(ev.error as Error | null)?.message} onRetry={() => void ev.refetch()} /> : (
+        <div className="card"><div className="timeline">{ev.data?.length ? ev.data.map(e => <EventItem key={e.id} e={e} />) : <div className="empty">{hf.active ? 'No events match this filter.' : 'No events yet.'}</div>}</div></div>
+      )}
     </>
   );
 }

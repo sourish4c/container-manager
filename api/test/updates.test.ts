@@ -60,29 +60,41 @@ describe('headDigest', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('follows the anonymous bearer token flow', async () => {
     const calls: string[] = [];
+    const redirects: Array<RequestRedirect | undefined> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string | URL, init?: RequestInit) => {
-      const u = String(url); calls.push(`${init?.method ?? 'GET'} ${u.split('?')[0]}`);
-      if (u.startsWith('https://auth.example/token')) return new Response(JSON.stringify({ token: 't1' }), { status: 200 });
+      const u = String(url); calls.push(`${init?.method ?? 'GET'} ${u.split('?')[0]}`); redirects.push(init?.redirect);
+      if (u.startsWith('https://203.0.113.20/token')) return new Response(JSON.stringify({ token: 't1' }), { status: 200 });
       const auth = (init?.headers as Record<string, string> | undefined)?.authorization;
-      if (!auth) return new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="https://auth.example/token",service="reg",scope="repository:x/y:pull"' } });
+      if (!auth) return new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="https://203.0.113.20/token",service="reg",scope="repository:x/y:pull"' } });
       return new Response(null, { status: 200, headers: { 'docker-content-digest': 'sha256:feed' } });
     }));
-    expect(await headDigest(parseRef('reg.example/x/y:1'))).toBe('sha256:feed');
-    expect(calls).toEqual(['HEAD https://reg.example/v2/x/y/manifests/1', 'GET https://auth.example/token', 'HEAD https://reg.example/v2/x/y/manifests/1']);
+    expect(await headDigest(parseRef('203.0.113.10/x/y:1'))).toBe('sha256:feed');
+    expect(calls).toEqual(['HEAD https://203.0.113.10/v2/x/y/manifests/1', 'GET https://203.0.113.20/token', 'HEAD https://203.0.113.10/v2/x/y/manifests/1']);
+    expect(redirects).toEqual(['error', 'error', 'error']);
   });
   it('refuses a token realm that points at a metadata or insecure host', async () => {
     let tokenCalls = 0;
     vi.stubGlobal('fetch', vi.fn(async (url: string | URL) => {
-      if (String(url).startsWith('https://reg.example/')) return new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="http://169.254.169.254/token",service="r"' } });
+      if (String(url).startsWith('https://203.0.113.10/')) return new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="http://169.254.169.254/token",service="r"' } });
       tokenCalls++; return new Response('{}');
     }));
-    await expect(headDigest(parseRef('reg.example/a/b:1'), { username: 'u', password: 'p' })).rejects.toThrow(/token endpoint/);
+    await expect(headDigest(parseRef('203.0.113.10/a/b:1'), { username: 'u', password: 'p' })).rejects.toThrow(/token endpoint/);
+    expect(tokenCalls).toBe(0);
+  });
+  it('refuses a token realm hostname whose DNS answer is a metadata address', async () => {
+    let tokenCalls = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL) => {
+      if (String(url).startsWith('https://203.0.113.10/')) return new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer realm="https://auth.example/token",service="r"' } });
+      tokenCalls++; return new Response('{}');
+    }));
+    const lookup = async () => [{ address: '169.254.169.254', family: 4 }];
+    await expect(headDigest(parseRef('203.0.113.10/a/b:1'), undefined, 12000, lookup)).rejects.toThrow(/token endpoint/);
     expect(tokenCalls).toBe(0);
   });
   it('reports private, missing and rate-limited images', async () => {
     for (const [status, msg] of [[403, /private/], [404, /not found/], [429, /rate limit/]] as const) {
       vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status })));
-      await expect(headDigest(parseRef('reg.example/a/b:1'))).rejects.toThrow(msg);
+      await expect(headDigest(parseRef('203.0.113.10/a/b:1'))).rejects.toThrow(msg);
     }
   });
 });

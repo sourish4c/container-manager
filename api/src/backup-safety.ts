@@ -1,4 +1,5 @@
 /** Validation helpers for untrusted snapshot manifests and restored Compose files. */
+import path from 'node:path';
 import { isProtectedPath, isWithin } from './backup-plan.js';
 import { normalizeHostPath } from './util.js';
 export { normalizeHostPath };
@@ -75,7 +76,17 @@ export function validateSnapshotManifest(input: unknown): string | null {
   return null;
 }
 
-export interface ComposeRiskOptions { imported: boolean; allowedRoot?: string; finalRoot?: string }
+export interface ComposeRiskOptions {
+  imported: boolean;
+  allowedRoot?: string;
+  finalRoot?: string;
+  /** Raw Compose output that still carries `env_file` paths (`--no-normalize --no-path-resolution --no-interpolate --no-env-resolution`). */
+  rawConfig?: unknown;
+  /** Docker named volumes actually included in the snapshot manifest. */
+  manifestVolumes?: string[];
+  /** Named volumes that already exist on the destination host. */
+  existingVolumes?: Iterable<string>;
+}
 
 function shortVolumeSource(raw: string): string | null {
   if (!raw.startsWith('/') && !raw.startsWith('.') && !raw.startsWith('~')) return null; // named volume
@@ -84,12 +95,168 @@ function shortVolumeSource(raw: string): string | null {
   return source;
 }
 
-/** Refuses restored Compose projects that request host-level privileges or write outside safe paths. */
+function allowedRootsOf(opts: ComposeRiskOptions): string[] {
+  return [opts.allowedRoot, opts.finalRoot]
+    .map(root => root ? normalizeHostPath(root) ?? null : null)
+    .filter((root): root is string => !!root);
+}
+
+/** Checks a Compose file/env_file/secret/config path against the restored stack roots and protected host paths. */
+function composePathProblem(raw: unknown, roots: string[], imported: boolean, label: string): string | null {
+  if (typeof raw !== 'string' || !raw.trim() || raw.length > 1000 || CONTROL_RE.test(raw) || raw.includes('\\')) {
+    return `${label} has an unsafe path.`;
+  }
+  if (raw.startsWith('~/')) return `${label} must stay inside the restored stack folder, not use ~.`;
+  if (raw.startsWith('/')) {
+    const norm = normalizeHostPath(raw);
+    if (!norm) return `${label} has an unsafe path: ${raw.slice(0, 80)}.`;
+    if (isProtectedPath(norm)) return `${label} reads a protected host path: ${norm}.`;
+    if (imported && roots.length > 0 && !roots.some(root => isWithin(norm, root))) {
+      return `${label} reads a host path outside the restored stack folder: ${norm}.`;
+    }
+    return null;
+  }
+  // A relative path in a raw config is resolved against each possible project directory (probe and final restore folders).
+  const normalized = path.posix.normalize(raw);
+  if (!normalized || normalized === '.' || normalized === '..' || normalized.startsWith('../') || normalized.startsWith('/')) {
+    return `${label} escapes the restored stack folder: ${raw.slice(0, 80)}.`;
+  }
+  for (const root of roots) {
+    const candidate = normalizeHostPath(`${root}/${normalized}`);
+    if (!candidate || !isWithin(candidate, root)) return `${label} escapes the restored stack folder: ${raw.slice(0, 80)}.`;
+    if (isProtectedPath(candidate)) return `${label} reads a protected host path: ${candidate}.`;
+  }
+  return null;
+}
+
+function envFilePaths(raw: unknown): { paths: string[]; problem?: string } {
+  if (typeof raw === 'string') return { paths: [raw] };
+  if (Array.isArray(raw)) {
+    const out: string[] = [];
+    for (const item of raw) {
+      if (typeof item === 'string') out.push(item);
+      else if (item && typeof item === 'object' && typeof (item as any).path === 'string') out.push((item as any).path);
+      else return { paths: [], problem: 'invalid entry' };
+    }
+    return { paths: out };
+  }
+  if (raw && typeof raw === 'object' && typeof (raw as any).path === 'string') return { paths: [(raw as any).path] };
+  return { paths: [], problem: 'invalid entry' };
+}
+
+function checkEnvFiles(config: unknown, roots: string[], opts: ComposeRiskOptions): string | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
+  const services = (config as Record<string, any>).services;
+  if (!services || typeof services !== 'object' || Array.isArray(services)) return null;
+  for (const [name, rawService] of Object.entries(services)) {
+    if (!rawService || typeof rawService !== 'object') continue;
+    const s = rawService as Record<string, any>;
+    if (s.env_file === undefined) continue;
+    const parsed = envFilePaths(s.env_file);
+    if (parsed.problem) return `Service ${name} has an invalid env_file entry.`;
+    for (const file of parsed.paths) {
+      const bad = composePathProblem(file, roots, opts.imported, `Service ${name} env_file`);
+      if (bad) return bad;
+    }
+  }
+  return null;
+}
+
+function checkSecretConfigFiles(config: unknown, roots: string[], opts: ComposeRiskOptions): string | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
+  const c = config as Record<string, any>;
+  for (const [section, noun] of [['secrets', 'secret'], ['configs', 'config']] as const) {
+    const entries = c[section];
+    if (!entries || typeof entries !== 'object' || Array.isArray(entries)) continue;
+    for (const [key, raw] of Object.entries(entries)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const entry = raw as Record<string, any>;
+      if (entry.file !== undefined) {
+        const bad = composePathProblem(entry.file, roots, opts.imported, `Top-level ${noun} ${key}`);
+        if (bad) return bad;
+      }
+      if (opts.imported && entry.external === true) return `Top-level ${noun} ${key} is an external host resource, not part of this snapshot.`;
+      if (opts.imported && entry.environment !== undefined) return `Top-level ${noun} ${key} reads an environment variable; imported restores must use files inside the stack folder.`;
+    }
+  }
+  return null;
+}
+
+export interface NamedVolumeRef {
+  service: string;
+  sourceKey: string;
+  /** Actual Docker volume name the Compose project would mount. */
+  name: string;
+  external: boolean;
+  /** A fixed `name:` that differs from the project's default prefix, so it can point at another stack's volume. */
+  customName: boolean;
+}
+
+/** The named Docker volumes a normalized Compose project mounts, including their actual Docker names. */
+export function composeNamedVolumeRefs(config: unknown): NamedVolumeRef[] {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return [];
+  const root = config as Record<string, any>;
+  const services = root.services;
+  if (!services || typeof services !== 'object' || Array.isArray(services)) return [];
+  const top = root.volumes && typeof root.volumes === 'object' && !Array.isArray(root.volumes) ? root.volumes as Record<string, any> : {};
+  const project = typeof root.name === 'string' && root.name ? root.name : '';
+  const out: NamedVolumeRef[] = [];
+  for (const [service, rawService] of Object.entries(services)) {
+    if (!rawService || typeof rawService !== 'object') continue;
+    const volumes = Array.isArray((rawService as Record<string, any>).volumes) ? (rawService as Record<string, any>).volumes as unknown[] : [];
+    for (const raw of volumes) {
+      let type = '', source = '';
+      if (typeof raw === 'string') {
+        const first = raw.split(':')[0] ?? '';
+        if (!first || first.startsWith('/') || first.startsWith('.') || first.startsWith('~')) continue;
+        type = 'volume'; source = first;
+      } else if (raw && typeof raw === 'object') {
+        const v = raw as Record<string, any>;
+        type = typeof v.type === 'string' ? v.type : '';
+        source = typeof v.source === 'string' ? v.source : '';
+      }
+      if (type !== 'volume' || !source) continue;
+      const entry = top[source] && typeof top[source] === 'object' ? top[source] as Record<string, any> : undefined;
+      const explicit = typeof entry?.name === 'string' && entry.name ? entry.name : '';
+      const defaultName = project ? `${project}_${source}` : source;
+      const name = explicit || defaultName;
+      out.push({ service, sourceKey: source, name, external: entry?.external === true, customName: !!explicit && (!project || explicit !== defaultName) });
+    }
+  }
+  return out;
+}
+
+/** Checks only the file references that Compose would read while rendering config (`env_file`, secrets, configs). */
+export function composeInputRisk(config: unknown, opts: ComposeRiskOptions): string | null {
+  const roots = allowedRootsOf(opts);
+  for (const candidate of [config, opts.rawConfig]) {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+    const secretProblem = checkSecretConfigFiles(candidate, roots, opts);
+    if (secretProblem) return secretProblem;
+    const envProblem = checkEnvFiles(candidate, roots, opts);
+    if (envProblem) return envProblem;
+  }
+  return null;
+}
+
+/** Refuses restored Compose projects that request host-level privileges or read outside safe paths. */
 export function composeRestoreRisk(config: unknown, opts: ComposeRiskOptions): string | null {
   if (!config || typeof config !== 'object' || Array.isArray(config)) return 'The Compose file did not produce a valid configuration.';
   const services = (config as Record<string, any>).services;
   if (!services || typeof services !== 'object' || Array.isArray(services) || Object.keys(services).length === 0) return 'The Compose file has no services.';
-  const allowedRoots = [opts.allowedRoot, opts.finalRoot].map(root => root ? normalizeHostPath(root) ?? null : null).filter((root): root is string => !!root);
+  const roots = allowedRootsOf(opts);
+  const inputRisk = composeInputRisk(config, opts);
+  if (inputRisk) return inputRisk;
+  if (opts.imported) {
+    const included = new Set(opts.manifestVolumes ?? []);
+    const existing = opts.existingVolumes ? new Set(opts.existingVolumes) : null;
+    for (const ref of composeNamedVolumeRefs(config)) {
+      if (included.has(ref.name)) continue;
+      if (ref.external) return `Service ${ref.service} mounts external volume ${ref.name}, which is not included in this snapshot.`;
+      if (ref.customName) return `Service ${ref.service} mounts fixed named volume ${ref.name}, which is not included in this snapshot.`;
+      if (existing?.has(ref.name)) return `Service ${ref.service} would mount existing volume ${ref.name}, which is not included in this snapshot.`;
+    }
+  }
   for (const [name, rawService] of Object.entries(services)) {
     if (!rawService || typeof rawService !== 'object') return `Service ${name} is invalid.`;
     const s = rawService as Record<string, any>;
@@ -115,7 +282,7 @@ export function composeRestoreRisk(config: unknown, opts: ComposeRiskOptions): s
       const target = source.startsWith('~/') ? null : normalizeHostPath(source);
       if (!target) return `Service ${name} binds an unsafe host path: ${source}.`;
       if (isProtectedPath(target)) return `Service ${name} binds a protected host path: ${target}.`;
-      if (opts.imported && !allowedRoots.some(root => isWithin(target, root))) return `Service ${name} binds a host path outside the restored stack folder: ${target}.`;
+      if (opts.imported && !roots.some(root => isWithin(target, root))) return `Service ${name} binds a host path outside the restored stack folder: ${target}.`;
     }
   }
   return null;

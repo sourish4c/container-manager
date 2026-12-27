@@ -208,7 +208,10 @@ table.ctable .bar { width: 48px; }
    980px, the Host column carries the host's address under its name); below that the header stays a plain flex row, so its
    "host · n/m services running" line does not wrap. The threshold is viewport based because the sidebar width is: 1470 with
    the menu open, 1340 when it is collapsed. */
-.card-h.stack-h .sh-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.card-h.stack-h .sh-name { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.card-h.stack-h .sh-toggle { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.card-h.stack-h .sh-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.card-h.stack-h .sh-meta { margin-left: 24px; min-width: 0; }
 .card-h.stack-h .sh-status, .card-h.stack-h .sh-update { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
 .card-h.stack-h .sh-actions { margin-left: auto; }
 /* the stack actions gained a Notes button; wrap instead of pushing the row sideways on a narrow window */

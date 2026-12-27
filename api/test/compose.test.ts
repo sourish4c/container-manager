@@ -54,7 +54,7 @@ describe('compose files', () => {
 
   it('keeps private local notes out of the image and includes LICENSE', () => {
     const ignore = readFileSync(resolve(root, '.dockerignore'), 'utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    for (const name of ['.deploy.env', 'PLAN.md', 'AGENTS.md', 'PUBLISHING.md', 'gaps.md', 'secrets', 'data']) expect(ignore).toContain(name);
+    for (const name of ['.deploy.env', 'PLAN.md', 'AGENTS.md', 'PUBLISHING.md', 'gaps.md', 'secrets', 'data', '.github', 'docs', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'openapi.yaml']) expect(ignore).toContain(name);
     expect(ignore).not.toContain('LICENSE');
     const dockerfile = readFileSync(resolve(root, 'Dockerfile'), 'utf8');
     expect(dockerfile).toMatch(/COPY LICENSE \.\/LICENSE/);
@@ -63,6 +63,7 @@ describe('compose files', () => {
     expect(deploy).toContain('--exclude .deploy.env');
     expect(deploy).toContain('--exclude PUBLISHING.md');
     expect(deploy).toContain('--exclude gaps.md');
+    for (const name of ['.github', 'docs', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'openapi.yaml']) expect(deploy).toContain(`--exclude ${name}`);
     expect(deploy).toContain('git status --porcelain');
     expect(deploy).not.toContain('git diff --quiet HEAD');
     expect(deploy).toContain("printf '%q'");

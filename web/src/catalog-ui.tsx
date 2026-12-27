@@ -5,7 +5,7 @@ import { api } from './api';
 import { TemplateDialog } from './catalog-template-ui';
 import { useAppState } from './hooks';
 import { showJob } from './update-progress';
-import { copyText, Icon, Modal, useConfirm, useToast } from './ui';
+import { copyText, ErrorNotice, Icon, Modal, useConfirm, useToast } from './ui';
 import type { CatalogList, CatalogPreview, CatalogTemplate, CatalogVariable, StackPorts } from './types';
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -100,7 +100,8 @@ export function CatalogPage() {
         </div>
       </div>
       {q.isLoading && <div className="loading">Loading the catalog...</div>}
-      {!q.isLoading && shown.length > 0 && (
+      {q.isError && <ErrorNotice message={(q.error as Error | null)?.message} onRetry={() => void q.refetch()} />}
+      {!q.isLoading && !q.isError && shown.length > 0 && (
         <div className="cat-grid">
           {shown.map(t => removedMode
             ? <CatalogCard key={t.id} t={t} removed onInstall={() => undefined} onDuplicate={() => undefined} onRestore={() => void restore(t)} />
@@ -113,7 +114,7 @@ export function CatalogPage() {
             ))}
         </div>
       )}
-      {!q.isLoading && !shown.length && <div className="card"><div className="empty">{removedMode ? 'No removed template matches this search.' : 'No template matches this search.'}</div></div>}
+      {!q.isLoading && !q.isError && !shown.length && <div className="card"><div className="empty">{removedMode ? 'No removed template matches this search.' : 'No template matches this search.'}</div></div>}
       {installing && <InstallDialog t={installing} onClose={() => setInstalling(null)} />}
       {form && (
         <TemplateDialog

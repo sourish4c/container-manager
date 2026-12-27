@@ -16,7 +16,7 @@ Scoped API tokens use `Authorization: Bearer cmt_...`: a `read` token can only u
 | `GET /api/state` | Hosts, containers (with update status and tags), stacks (with tags), open incident count |
 | `POST /api/hosts/test`, `POST /api/hosts`, `PUT /api/hosts/:id`, `DELETE /api/hosts/:id` | Test, add, edit and remove hosts (session-only) |
 | `POST /api/hosts/onboard`, `GET /api/hosts/onboard/:jobId` | Install Docker on a new host (job with live log; job log is session-only) or write `~/add-host.sh` |
-| `POST /api/onboard/:hostId`, `POST /api/hosts/:id/refresh`, `GET /api/ssh/publickey` | Callback the generated setup script uses (`x-onboard-token`), poll a host now (session-only), and the shared SSH public key shown by the Add-host dialog |
+| `POST /api/onboard/:hostId`, `POST /api/hosts/:id/refresh`, `GET /api/ssh/publickey` | Callback the generated setup script uses (requires the `x-onboard-token` header), poll a host now (session-only), and the shared SSH public key shown by the Add-host dialog |
 | `GET /api/overview`, `GET /api/history/fleet?range=` | Dashboard extras: crash counts and uptime, fleet CPU and memory trend |
 | `GET /api/kube`, `GET /api/kube/:hostId`, `POST /api/kube/:hostId/workloads/:ns/:kind/:name/action`, `DELETE /api/kube/:hostId/pods/:ns/:pod`, `GET /api/kube/:hostId/pods/:ns/:pod/logs` | Cluster snapshot, restart, scale or update a workload (update as a job), delete a pod (session-only), pod logs |
 | `GET/PUT /api/stacks/:hostId/:name/compose` | Read and edit (`validate`, `save`, `redeploy`) a stack's compose files (session-only); add `"async": true` to a redeploy to get `202 {jobId}` and follow it in the progress window |

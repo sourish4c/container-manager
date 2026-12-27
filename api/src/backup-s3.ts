@@ -69,6 +69,7 @@ export async function s3Request(cfg: S3Config, method: string, key: string, opts
   headers.authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${scope}, SignedHeaders=${signed.join(';')}, Signature=${sig}`;
   const init: RequestInit & { duplex?: 'half' } = { method, headers, body: opts.body ? (Buffer.isBuffer(opts.body) ? opts.body : Readable.toWeb(opts.body) as any) : undefined };
   if (opts.body && !Buffer.isBuffer(opts.body)) init.duplex = 'half';
+  init.redirect = 'error';
   const res = await fetch(url, init);
   if (opts.expect && !opts.expect.includes(res.status)) {
     const text = await res.text().catch(() => '');

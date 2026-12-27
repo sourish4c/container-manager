@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import fs from 'node:fs';
+import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { dirname, join } from 'node:path';
@@ -135,4 +136,73 @@ describe('poller per-host maps', () => {
     expect(dropped).toEqual(['h1']);
     db.close();
   });
+});
+
+describe('poller shutdown guard', () => {
+  it('does not start polling or watchers after stop()', async () => {
+    const db = { prepare: () => { throw new Error('database must not be read after stop'); } };
+    const poller = new Poller(db as never, {} as never, { logEvent() {}, schedule() {} } as never);
+    poller.stop();
+    await poller.pollHost('h1');
+    expect((poller as unknown as { watchers: Map<string, unknown> }).watchers.size).toBe(0);
+    expect((poller as unknown as { inFlight: Set<string> }).inFlight.size).toBe(0);
+  });
+});
+
+describe('real server boot and shutdown', () => {
+  it('serves static files with security headers and exits cleanly on SIGTERM', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-server-test-'));
+    const web = path.join(dir, 'web');
+    fs.mkdirSync(web);
+    fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>Container Manager</title>');
+    fs.writeFileSync(path.join(dir, 'ssh_key'), 'test-key');
+    fs.writeFileSync(path.join(dir, 'ssh_key.pub'), 'ssh-ed25519 AAAA test');
+    const child = spawn(join(root, 'api', 'node_modules', '.bin', 'tsx'), ['src/server.ts'], {
+      cwd: join(root, 'api'),
+      env: {
+        ...process.env,
+        CM_DATA_DIR: dir,
+        CM_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64'),
+        CM_ADMIN_PASSWORD: 'test-password',
+        CM_SSH_KEY_FILE: path.join(dir, 'ssh_key'),
+        CM_SSH_PUB_FILE: path.join(dir, 'ssh_key.pub'),
+        CM_WEB_DIR: web,
+        CM_PORT: '0',
+        CM_BIND: '127.0.0.1',
+        LOG_LEVEL: 'info',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    const exited = new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', code => resolve(code));
+    });
+    try {
+      const address = await new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`server did not start: ${output.slice(-600)}`)), 10000);
+        const onData = (chunk: Buffer) => {
+          output += chunk.toString('utf8');
+          const m = output.match(/Server listening at (http:\/\/127\.0\.0\.1:\d+)/);
+          if (m) { clearTimeout(timer); resolve(m[1]!); }
+        };
+        child.stdout.on('data', onData);
+        child.stderr.on('data', onData);
+      });
+      const health = await fetch(`${address}/api/health`);
+      expect(health.status).toBe(200);
+      expect(await health.json()).toEqual({ ok: true });
+      expect((await fetch(`${address}/api/state`)).status).toBe(401);
+      const page = await fetch(`${address}/`);
+      expect(page.status).toBe(200);
+      expect(page.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect(await page.text()).toContain('<title>Container Manager</title>');
+      child.kill('SIGTERM');
+      expect(await exited).toBe(0);
+    } finally {
+      if (child.exitCode === null) child.kill('SIGKILL');
+      await exited.catch(() => undefined);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15000);
 });
