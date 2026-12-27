@@ -143,11 +143,11 @@ describe('project page', () => {
       if (cells.length < 3 || !cells[1]!.includes('/api/')) continue;
       const methods = [...cells[0]!.matchAll(/<span className="badge (?:green|blue|amber|red|plain)">(GET|POST|PUT|DELETE|PATCH|WS)<\/span>/g)]
         .map(m => m[1] === 'WS' ? 'GET' : m[1]!);
-      const text = cells[1]!.replace(/<[^>]+>/g, '');
-      const paths = [...text.matchAll(/\/api\/[A-Za-z0-9_:/.-]+/g)].map(m => m[0]);
-      expect(text, `Help row ${text}`).not.toMatch(/[\[\]]/); // bracket shorthand would hide real endpoint paths
-      expect(methods.length, `Help row ${text}`).toBeGreaterThan(0);
-      expect(paths.length, `Help row ${text}`).toBeGreaterThan(0);
+      const cell = cells[1]!;
+      const paths = [...cell.matchAll(/\/api\/[A-Za-z0-9_:/.-]+/g)].map(m => m[0]);
+      expect(cell, `Help row ${cell}`).not.toMatch(/[\[\]]/); // bracket shorthand would hide real endpoint paths
+      expect(methods.length, `Help row ${cell}`).toBeGreaterThan(0);
+      expect(paths.length, `Help row ${cell}`).toBeGreaterThan(0);
       for (const method of methods) for (const endpoint of paths) found.add(`${method} ${endpoint}`);
     }
     expect([...expected].filter(op => !found.has(op)).sort()).toEqual([]);
