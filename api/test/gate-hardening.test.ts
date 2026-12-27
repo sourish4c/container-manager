@@ -28,7 +28,7 @@ function makeApp() {
 describe('percent-encoded paths cannot get around the gate', () => {
   it('no login: every encoding of an API path is refused', async () => {
     const { app } = makeApp();
-    for (const url of ['/api/state', '/api/%73tate', '/%61pi/state', '/%61%70%69/state', '/%41pi/state'.replace('%41', '%61'), '/api/%73tate?x=1', '/%61pi/tokens', '/%61pi/backup']) {
+    for (const url of ['/api/state', '/api/%73tate', '/%61pi/state', '/%61%70%69/state', '/%61pi/state', '/api/%73tate?x=1', '/%61pi/tokens', '/%61pi/backup']) {
       const r = await app.inject({ method: 'GET', url });
       expect(r.statusCode, url).toBe(401);
     }

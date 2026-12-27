@@ -1,5 +1,4 @@
 import { Client, type ConnectConfig, type ClientChannel } from 'ssh2';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';

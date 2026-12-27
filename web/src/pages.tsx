@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from './api';
-import { AddHostModal, CheckUpdatesButton, ContainerRows, ContainerTable, EventItem, StackActions, StackTag, stackPath } from './components';
+import { AddHostModal, CheckUpdatesButton, ContainerRows, ContainerTable, EventItem, StackActions, stackPath } from './components';
 import { ScopedNotesSection } from './notes-ui';
 import { HostFilter, ItemTagFilter, TagChips, useHostFilter, useItemTag } from './filters';
 import { KubeView } from './kube-ui';
@@ -367,7 +367,6 @@ export function Alerts() {
 }
 
 export function Events() {
-  const st = useAppState();
   const hf = useHostFilter();
   const ev = useEvents(200, hf.hostId || undefined, hf.tag || undefined);
   return (

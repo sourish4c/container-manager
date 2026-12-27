@@ -15,9 +15,45 @@ export function repoUrlProblem(raw: string): string | null {
   return null;
 }
 
-/** Masks a password embedded in a URL before it can reach a job log or recipe. */
+/** Removes trailing `/` characters without a backtracking regular expression. */
+export function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return value.slice(0, end);
+}
+
+/** Masks a password embedded in a URL before it can reach a job log or recipe. Linear scan; no backtracking regex. */
 export function maskRepoUrl(raw: string): string {
-  return raw.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:)[^\s@/]+@/i, '$1***@');
+  let schemeAt = -1;
+  for (let i = raw.indexOf('://'); i > 0; i = raw.indexOf('://', i + 1)) {
+    let s = i;
+    while (s > 0) {
+      const code = raw.charCodeAt(s - 1);
+      const ok = (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 43 || code === 45 || code === 46;
+      if (!ok) break;
+      s--;
+    }
+    if (s < i) {
+      const first = raw.charCodeAt(s);
+      if ((first >= 65 && first <= 90) || (first >= 97 && first <= 122)) { schemeAt = s; break; }
+    }
+  }
+  if (schemeAt < 0) return raw;
+  const authStart = raw.indexOf('://', schemeAt) + 3;
+  let authEnd = authStart;
+  while (authEnd < raw.length) {
+    const c = raw[authEnd]!;
+    if (c === '/' || c === '?' || c === '#' || /\s/.test(c)) break;
+    authEnd++;
+  }
+  const auth = raw.slice(authStart, authEnd);
+  const at = auth.indexOf('@');
+  if (at <= 0) return raw;
+  const colon = auth.indexOf(':');
+  if (colon <= 0 || colon >= at) return raw;
+  const password = auth.slice(colon + 1, at);
+  if (!password) return raw;
+  return `${raw.slice(0, authStart)}${auth.slice(0, colon)}:***${raw.slice(authStart + at)}`;
 }
 
 /** Collapse // and /./ and reject traversal segments or control characters in host paths. */

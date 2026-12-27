@@ -39,7 +39,7 @@ const local = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, m
 
 describe('backup planning helpers', () => {
   it('names snapshots safely and matches the stored object key pattern', () => {
-    const f = snapshotFilename('stack', 'My App / prod', local(2026, 1, 5, 12, 34, 56));
+    const f = snapshotFilename('stack', 'My App / prod', local(2026, 1, 5, 12, 34));
     expect(f).toMatch(SNAPSHOT_FILE_RE);
     const key = snapshotObjectKey('nas-one', f);
     expect(key).toMatch(OBJECT_KEY_RE);
@@ -381,7 +381,7 @@ describe('backup targets API', () => {
 
 describe('phase 2 API additions', () => {
   it('creates encryption keys, refuses deleting one in use, and accepts S3 targets', async () => {
-    const { server, db, cookies } = await seedApp();
+    const { server, cookies } = await seedApp();
     const k = await server.inject({ method: 'POST', url: '/api/backups/keys', cookies, headers: H, payload: { name: 'Lab key' } });
     expect(k.statusCode, k.body).toBe(201);
     expect(k.json()).toMatchObject({ name: 'Lab key', plans: 0, snapshots: 0 });
@@ -448,6 +448,16 @@ describe('phase 2 API additions', () => {
     expect(updated.statusCode, updated.body).toBe(200);
     expect(updated.json().enabled).toBe(false);
     await server.close();
+  });
+
+  it('downloads a database backup from the configured temp root', async () => {
+    const { server, cookies } = await seedApp();
+    try {
+      const res = await server.inject({ method: 'GET', url: '/api/backup', cookies });
+      expect(res.statusCode, res.body.slice(0, 200)).toBe(200);
+      expect(res.headers['content-type']).toContain('application/vnd.sqlite3');
+      expect(res.rawPayload.length).toBeGreaterThan(0);
+    } finally { await server.close(); }
   });
 
   it('closes a live SSE stream before server shutdown resolves', async () => {
@@ -562,7 +572,7 @@ describe('backup plans and overview API', () => {
   });
 
   it('inspects a stack over SSH and finds volumes, bind mounts, stack folder and database engine', async () => {
-    const { db, cookies, server } = await seedApp();
+    const { db, server } = await seedApp();
     db.prepare("UPDATE containers SET stack = 'media', service = 'db', working_dir = '/srv/media' WHERE id = 'h1/db'").run();
     const inspect = (name: string, image: string, mounts: any[], env: string[] = []) => JSON.stringify([{ Name: `/${name}`, Image: 'sha256:abc', State: { Running: true }, Config: { Image: image, Env: env, Labels: { 'project.working_dir': '/srv/media' } }, Mounts: mounts }]);
     const fakeSsh = {

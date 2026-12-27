@@ -234,7 +234,7 @@ export class OnboardJobs {
       await new Promise<void>(resolve => {
         const timer = setTimeout(() => { this.say(job, 'Timed out after 20 minutes, stopping.'); handle?.close(); }, MAX_MS);
         let handle: { close(): void } | undefined;
-        void s.stream(`${sudo}bash ${file} </dev/null 2>&1; rc=$?; rm -f ${file}; exit $rc`,
+        void s.stream(`${sudo}bash ${sq(file)} </dev/null 2>&1; rc=$?; rm -f ${sq(file)}; exit $rc`,
           chunk => this.say(job, chunk), (c, err) => { code = c; if (err) this.say(job, err.message); clearTimeout(timer); resolve(); }).then(h => { handle = h; });
       });
       if (code !== 0) throw new Error(`The install script exited with code ${code}. See the log above.`);
@@ -268,3 +268,21 @@ export const tokenMatches = (token: string, hash: string | null): boolean => {
   const b = Buffer.from(hash);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
+
+// Public onboarding callbacks are token-authenticated but still cheap to brute-force/DoS; bound each IP.
+const ONBOARD_WINDOW_MS = 5 * 60_000;
+const ONBOARD_MAX_ATTEMPTS = 60;
+const onboardAttempts = new Map<string, { n: number; first: number }>();
+export function onboardBlocked(ip: string, now = Date.now()): boolean {
+  const a = onboardAttempts.get(ip);
+  if (!a) return false;
+  if (now - a.first > ONBOARD_WINDOW_MS) { onboardAttempts.delete(ip); return false; }
+  return a.n >= ONBOARD_MAX_ATTEMPTS;
+}
+export function onboardAttempt(ip: string, now = Date.now()): void {
+  const a = onboardAttempts.get(ip);
+  if (!a || now - a.first > ONBOARD_WINDOW_MS) {
+    onboardAttempts.set(ip, { n: 1, first: now });
+    if (onboardAttempts.size > 1000) for (const [key, val] of onboardAttempts) if (now - val.first > ONBOARD_WINDOW_MS) onboardAttempts.delete(key);
+  } else a.n++;
+}

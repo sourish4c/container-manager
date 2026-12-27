@@ -88,11 +88,6 @@ export function normalize(j: any): Snapshot {
     return { containerPort: cp, proto: pr };
   };
 
-  const cleanIp = (ip: string | undefined): string => {
-    if (!ip || ip === '0.0.0.0' || ip === '::') return '';
-    return ip;
-  };
-
   // 1. Active entries from NetworkSettings.Ports (j.ports)
   // Docker lists 0.0.0.0 and :: separately for the same port; merge into one entry with hostIp: ''
   for (const [priv, binds] of Object.entries<any>(j.ports ?? {})) {
@@ -309,7 +304,7 @@ export function assertId(id: string): string {
 export async function containerAction(s: SshSession, id: string, action: 'start' | 'stop' | 'restart'): Promise<void> {
   assertId(id);
   const flag = action === 'start' ? '' : '-t 30 ';
-  const r = await s.exec(`docker ${action} ${flag}${id}`, 90000);
+  const r = await s.exec(`docker ${action} ${flag}${sq(id)}`, 90000);
   if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().slice(0, 400));
 }
 
@@ -321,13 +316,13 @@ export async function inspectRaw(s: SshSession, ref: string): Promise<any> {
 
 export async function logs(s: SshSession, id: string, tail: number): Promise<string> {
   assertId(id);
-  const r = await s.exec(`docker logs --tail ${Math.min(Math.max(tail, 1), 2000)} --timestamps ${id} 2>&1`, 30000);
+  const r = await s.exec(`docker logs --tail ${Math.min(Math.max(tail, 1), 2000)} --timestamps ${sq(id)} 2>&1`, 30000);
   return r.stdout;
 }
 
 export function logStream(s: SshSession, id: string, tail: number, onData: (c: string) => void, onClose: () => void): Promise<StreamHandle> {
   assertId(id);
-  return s.stream(`docker logs -f --tail ${Math.min(Math.max(tail, 0), 500)} --timestamps ${id} 2>&1`, onData, () => onClose());
+  return s.stream(`docker logs -f --tail ${Math.min(Math.max(tail, 0), 500)} --timestamps ${sq(id)} 2>&1`, onData, () => onClose());
 }
 
 export function eventsStream(s: SshSession, sinceSec: number, onEvent: (e: DockerEvent) => void, onClose: (err?: Error) => void): Promise<StreamHandle> {

@@ -10,7 +10,7 @@ import {
 } from './webhooks.js';
 import { config } from './config.js';
 import { decrypt, encrypt } from './crypto.js';
-import { makePlan, newToken, OnboardJobs, parseProbe, PROBE_SCRIPT, buildScript, tokenMatches } from './onboard.js';
+import { makePlan, newToken, OnboardJobs, onboardAttempt, onboardBlocked, parseProbe, PROBE_SCRIPT, buildScript, tokenMatches } from './onboard.js';
 import { loadDigest, saveDigest, sendDigest } from './digest.js';
 import { RANGES, STEPS, type History } from './history.js';
 import { addMute, isMuted, listMutes, removeMute, type MuteScope } from './mutes.js';
@@ -453,7 +453,10 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     return { status: j!.status, lines: j!.lines.slice(since), next: j!.lines.length, error: j!.error ?? null, hostId: j!.hostId ?? null };
   });
 
-  app.post('/api/onboard/:hostId', async req => {
+  app.post('/api/onboard/:hostId', async (req, reply) => {
+    const ipAddr = ip(req);
+    if (onboardBlocked(ipAddr)) return reply.code(429).send({ error: 'Too many onboarding attempts. Try again later.' });
+    onboardAttempt(ipAddr);
     const id = (req.params as any).hostId as string;
     const h = getHost(db, id);
     if (!h || !tokenMatches(String(req.headers['x-onboard-token'] ?? ''), h.onboard_token_hash)) return { ok: false }; // same answer for unknown host and bad token
@@ -1520,7 +1523,10 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   /* ---- backup and restore ---- */
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})/, '$1-');
   const sendFile = (reply: FastifyReply, file: string, name: string, cleanupDir?: string) => {
-    const stream = fs.createReadStream(file);
+    const resolved = path.resolve(file);
+    const roots = [config.dataDir, config.tmpDir].map(root => path.resolve(root));
+    if (!roots.some(root => resolved === root || resolved.startsWith(`${root}${path.sep}`))) throw new ActionError('Invalid download path', 400);
+    const stream = fs.createReadStream(resolved);
     if (cleanupDir) {
       const cleanup = () => fs.rmSync(cleanupDir, { recursive: true, force: true });
       stream.on('close', cleanup);

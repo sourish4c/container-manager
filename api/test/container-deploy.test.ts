@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db.js';
 import { Actions } from '../src/actions.js';
+import { maskRepoUrl, stripTrailingSlashes } from '../src/util.js';
+import { mountBasename } from '../src/volumes.js';
 import {
   buildCommand, buildPreview, checkForm, cloneCommand, contextDir, dirProbe, hostDirs, parseBuildArgs,
   parseDirProbe, parseEnv, parseMounts, parsePorts, runForBuild, runPreview, toCompose, validateBuild,
@@ -157,6 +159,22 @@ describe('container deploy: the Dockerfile build form', () => {
   it('builds in the subfolder when one is given', () => {
     expect(contextDir(build())).toBe('/srv/builds/media-app');
     expect(contextDir(build({ subdir: 'site/' }))).toBe('/srv/builds/media-app/site');
+  });
+
+  it('handles long trailing slash runs without regex backtracking and masks URL passwords linearly', () => {
+    const long = `/srv/builds/media-app${'/'.repeat(100_000)}`;
+    expect(stripTrailingSlashes(long)).toBe('/srv/builds/media-app');
+    expect(mountBasename(long)).toBe('media-app');
+    expect(maskRepoUrl('https://user:secret@example.com/repo.git')).toBe('https://user:***@example.com/repo.git');
+    expect(maskRepoUrl('ssh://git@example.com/repo.git')).toBe('ssh://git@example.com/repo.git');
+  });
+
+  it('does not allow prototype keys in generated compose documents', () => {
+    expect(() => checkForm(form({ name: '__proto__' }))).toThrow();
+    const y = toCompose(form({ name: 'web', network: 'media_default' }));
+    expect(y).toContain('web:');
+    expect(y).toContain('external: true');
+    expect(({} as any).polluted).toBeUndefined();
   });
 
   it('quotes the clone and the build, and masks build arg values in the preview', () => {

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useVersion } from './maintenance-ui';
 import { UpdateJobHost } from './update-progress';
 import { GlobalSearch } from './search-ui';
@@ -58,14 +58,13 @@ const TITLES: Record<string, string> = { overview: 'Overview', alerts: 'Alerts',
 function Shell() {
   useLiveUpdates();
   const qc = useQueryClient();
-  const loc = useLocation(); const nav = useNavigate();
+  const loc = useLocation();
   const [adding, setAdding] = useState(false);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('cm-side') === '1'; } catch { return false; } });
   const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null);
   const toggleSide = () => setCollapsed(c => { const n = !c; try { localStorage.setItem('cm-side', n ? '1' : '0'); } catch { /* ignore */ } return n; });
   const [theme, setTheme] = useState(() => document.documentElement.getAttribute('data-theme') ?? 'dark');
   const open = useIncidents('open');
-  const st = useAppState();
   const page = loc.pathname.split('/')[1] || 'overview';
   const sub = loc.pathname.split('/')[2];
   const toggle = () => { const n = theme === 'dark' ? 'light' : 'dark'; setTheme(n); document.documentElement.setAttribute('data-theme', n); try { localStorage.setItem('cm-theme', n); } catch { /* ignore */ } };

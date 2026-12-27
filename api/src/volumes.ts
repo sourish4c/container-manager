@@ -1,7 +1,7 @@
 import type { HostRow, SshPool } from './ssh.js';
 import type { Progress } from './jobs.js';
 import { ActionError } from './actions.js';
-import { sq } from './util.js';
+import { sq, stripTrailingSlashes } from './util.js';
 
 export interface VolumeInfo {
   name: string;
@@ -23,7 +23,7 @@ export const safeContainerName = (n: string) => n.replace(/[^a-zA-Z0-9_-]/g, '_'
 export const mountTarget = (v: VolumeInfo): string => (v.type === 'volume' ? v.name : v.source);
 
 /** Last path segment of a host path, used as the name a single-file bind mount is archived under. */
-export const mountBasename = (p: string): string => p.replace(/\/+$/, '').split('/').pop() || 'source';
+export const mountBasename = (p: string): string => stripTrailingSlashes(p).split('/').pop() || 'source';
 
 /**
  * How one mount is presented to the archiving container. A directory (or a named volume) is mounted at

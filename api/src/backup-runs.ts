@@ -239,7 +239,6 @@ export function backupOverview(db: DB, now = Date.now()) {
   for (const plan of plans) for (const s of parseItems(plan)) {
     const k = sourceKey(s); planByKey.set(k, [...(planByKey.get(k) ?? []), plan.name]);
   }
-  const planNames = new Map(plans.map(p => [p.id, p.name]));
   const targetNames = new Map(listTargetRows(db).map(t => [t.id, t.name]));
   const snaps = db.prepare('SELECT * FROM backup_snapshots ORDER BY created_at DESC').all() as SnapshotRow[];
   const snapByKey = new Map<string, { last: SnapshotRow; count: number }>();
