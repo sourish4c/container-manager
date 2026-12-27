@@ -276,6 +276,11 @@ export function deleteAutomationRow(db: DB, id: string): void {
   db.prepare('DELETE FROM automations WHERE id = ?').run(id);
 }
 
+/** Remove every rule owned by a removed host; run history stays as an audit snapshot. */
+export function deleteAutomationsForHost(db: DB, hostId: string): number {
+  return db.prepare('DELETE FROM automations WHERE host_id = ?').run(hostId).changes;
+}
+
 export function serializeAutomationRun(row: AutomationRunRow) {
   return {
     id: row.id, automationId: row.automation_id, automationName: row.automation_name, trigger: row.trigger,

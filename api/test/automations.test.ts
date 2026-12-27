@@ -10,7 +10,7 @@ import { Actions } from '../src/actions.js';
 import { AutomationEngine, preflightAutomationTargets } from '../src/automation-engine.js';
 import {
   parseAutomationInput, previewAutomationSchedule, validateAutomationSchedule, recoverInterruptedAutomationRuns, pruneAutomationRuns,
-  createAutomationRow, getAutomationRow, serializeAutomation,
+  createAutomationRow, getAutomationRow,
 } from '../src/automations.js';
 import { nextRunAt } from '../src/schedule.js';
 import {

@@ -70,7 +70,7 @@ import { SECURITY_HEADERS, applySecurityHeaders } from './http-security.js';
 import { drainWithin } from './shutdown.js';
 import { AutomationEngine } from './automation-engine.js';
 import {
-  createAutomationRow, deleteAutomationRow, getAutomationRow, listAutomationRows, listAutomationRuns, parseAutomationInput,
+  createAutomationRow, deleteAutomationRow, deleteAutomationsForHost, getAutomationRow, listAutomationRows, listAutomationRuns, parseAutomationInput,
   parseRunQuery, previewAutomationSchedule, pruneAutomationRuns, recoverInterruptedAutomationRuns, serializeAutomation,
   updateAutomationRow,
 } from './automations.js';
@@ -477,7 +477,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     // Notes and entity tags belong to the host they describe, so they go with it. Global notes are kept.
     deleteNotesForHost(db, id);
     deleteEntityTagsForHost(db, id);
-    const removedAutomations = db.prepare('DELETE FROM automations WHERE host_id = ?').run(id).changes;
+    const removedAutomations = deleteAutomationsForHost(db, id);
     history.forgetHost(id);
     monitor.logEvent(id, 'action', h!.name, `host removed by ${req.actor} (${viaOf(req.actor)})${removedAutomations ? `; ${removedAutomations} automation rule${removedAutomations === 1 ? '' : 's'} removed` : ''}`, { actor: req.actor, category: 'edit' });
     bus.changed();

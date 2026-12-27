@@ -8,7 +8,7 @@ import type { Updates } from './updates.js';
 import { bus } from './bus.js';
 import { redactLog } from './util.js';
 import {
-  AUTOMATION_MAX_MESSAGE, AUTOMATION_MAX_TARGETS, parseTargets, parseAutomationInput, getAutomationRow, scheduleOfRow,
+  AUTOMATION_MAX_MESSAGE, AUTOMATION_MAX_TARGETS, parseTargets, getAutomationRow, scheduleOfRow,
   targetOverlapProblem, isValidTargetName, pruneAutomationRuns,
   type AutomationAction, type AutomationRow, type AutomationTarget, type AutomationTargetResult,
 } from './automations.js';
