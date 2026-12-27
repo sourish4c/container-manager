@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.1
+
+- **Security scanning cleanup:** replaced backtracking trailing-slash and URL-masking regular expressions with linear helpers; added a containment guard before serving downloaded backup files; built generated Compose documents with null-prototype maps and guarded dynamic demo page lookup; fixed the About page's GHCR host check; rate-limited the public onboarding callback to 60 attempts per IP per 5 minutes.
+- **Code hygiene:** removed unused imports, variables and dead helpers across API, web, tests and demo; added regression tests for safe long paths, URL masking, prototype-key inputs, onboarding limiter and database backup download.
+- No API shape changes; 598 tests in 36 files.
+
 ## 0.34.0
 
 - **Schedule automations (V1):** new Automations page under Operations and session-only API for scheduling `start`, `stop`, `restart` or `update` actions for one or more stacks and containers on one Docker host. Rules support hourly, daily, weekly and five-field cron schedules in the server timezone, a single shared action per rule (stack update with optional recreate), a server-backed next-run preview and a manual Run now action.

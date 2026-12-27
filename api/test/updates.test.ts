@@ -120,7 +120,6 @@ describe('workloadUpdateState', () => {
 });
 
 describe('cluster image decisions', () => {
-  const pinned = (c: string) => 'sha256:' + c.repeat(64);
   const digest = (c: string) => 'sha256:' + c.repeat(64);
   it('compares the node digest with the registry digest without a container image id', () => {
     expect(decide({ ref: 'louislam/uptime-kuma:2.5.5', localDigests: [digest('a')], localId: 'pulled', containerImageId: null, remoteDigest: digest('a'), remoteError: null }).state).toBe('up-to-date');

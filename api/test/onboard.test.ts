@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildScript, distroOf, makePlan, newToken, parseProbe, PROBE_SCRIPT, tokenMatches, type Probe } from '../src/onboard.js';
+import { buildScript, distroOf, makePlan, newToken, onboardAttempt, onboardBlocked, parseProbe, PROBE_SCRIPT, tokenMatches, type Probe } from '../src/onboard.js';
 import { checkContent, parseStackFiles, sha256 } from '../src/compose.js';
 
 const probe = (o: Partial<Probe> = {}): Probe => ({
@@ -90,6 +90,19 @@ describe('onboarding token', () => {
     expect(tokenMatches(token + 'x', hash)).toBe(false);
     expect(tokenMatches('', hash)).toBe(false);
     expect(tokenMatches(token, null)).toBe(false);
+  });
+});
+
+describe('onboarding callback limiter', () => {
+  it('allows a bounded number of attempts per IP and resets after the window', () => {
+    const ip = '198.51.100.77';
+    const t = 1_000_000;
+    expect(onboardBlocked(ip, t)).toBe(false);
+    for (let i = 0; i < 60; i++) onboardAttempt(ip, t + i);
+    expect(onboardBlocked(ip, t + 60)).toBe(true);
+    expect(onboardBlocked(ip, t + 5 * 60_000 + 1)).toBe(false);
+    onboardAttempt(ip, t + 5 * 60_000 + 2);
+    expect(onboardBlocked(ip, t + 5 * 60_000 + 3)).toBe(false);
   });
 });
 

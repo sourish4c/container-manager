@@ -115,7 +115,7 @@ export function findConflicts(hostId: string, entries: PortEntry[]): Conflict[] 
     grouped.get(key)!.push(e);
   }
 
-  for (const [key, list] of grouped.entries()) {
+  for (const list of grouped.values()) {
     if (list.length < 2) continue;
 
     // Compare each pair in the group

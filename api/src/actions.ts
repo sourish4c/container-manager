@@ -11,7 +11,7 @@ import {
 } from './stack-deploy.js';
 import {
   buildCommand, buildPreview, checkForm, cloneCommand, contextDir, dirProbe, dockerfilePath, formDirs, hostDirs,
-  isRepoCommand, mkdirCommand, parseBuildArgs, parseDirProbe, parseMounts, parsePorts, pullCommand,
+  isRepoCommand, mkdirCommand, parseDirProbe, parseMounts, parsePorts, pullCommand,
   runPreview, toCompose, validateBuild, type BuildForm, type ContainerForm,
 } from './container-deploy.js';
 import { ComposeError, parseStackFiles, readFiles, saveFile, type ComposeFile, type SaveMode, type SaveResult } from './compose.js';
@@ -19,7 +19,7 @@ import { DNS_RE, isKind, KINDS, KubeError, pinImagePatch, pinnedImage, RECREATIN
 import { NO_PROGRESS, type Progress } from './jobs.js';
 import { buildCreateArgs, extraNetworks, renderCreate, UnsupportedConfig } from './runargs.js';
 import type { HostRow, SshPool, SshSession } from './ssh.js';
-import { maskRepoUrl, redactLog, SAFE_NAME_RE, sleep, sq, viaOf } from './util.js';
+import { maskRepoUrl, redactLog, SAFE_NAME_RE, sleep, sq, stripTrailingSlashes, viaOf } from './util.js';
 import { PULL_ATTEMPTS, RECREATE_STEP, servicesToRecreate, unknownFlag, upArgs, type MemberImage } from './stackargs.js';
 
 export class ActionError extends Error {
@@ -133,11 +133,11 @@ export class Actions {
       if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().slice(-300));
       return r.stdout.trim();
     };
-    await run(`docker stop -t 30 ${c.container_id}`, 90000);
-    await run(`docker rename ${c.container_id} ${sq(tmp)}`);
+    await run(`docker stop -t 30 ${sq(c.container_id)}`, 90000);
+    await run(`docker rename ${sq(c.container_id)} ${sq(tmp)}`);
     let newId = '';
     const rollback = async (why: string): Promise<never> => {
-      if (newId) await s.exec(`docker rm -f ${newId}`, 30000).catch(() => undefined);
+      if (newId) await s.exec(`docker rm -f ${sq(newId)}`, 30000).catch(() => undefined);
       await s.exec(`docker rm -f ${sq(c.name)} 2>/dev/null; docker rename ${sq(tmp)} ${sq(c.name)} && docker start ${sq(c.name)}`, 60000).catch(() => undefined);
       throw new ActionError(`Update failed and was rolled back: ${why}`, 500);
     };
@@ -385,7 +385,7 @@ export class Actions {
       if (opts.pull) {
         progress.step('Pulling the image (docker compose pull)');
         progress.log(`docker compose -p ${name} pull`);
-        const pull = await s.exec(`cd $HOME/${STACKS_ROOT}/${name} && docker compose -p ${sq(name)} pull 2>&1; echo "__exit=$?"`, 600000);
+        const pull = await s.exec(`cd $HOME/${STACKS_ROOT}/${sq(name)} && docker compose -p ${sq(name)} pull 2>&1; echo "__exit=$?"`, 600000);
         const pullExit = Number(/__exit=(\d+)/.exec(pull.stdout)?.[1] ?? pull.code);
         for (const line of pull.stdout.replace(/__exit=\d+\s*$/, '').trim().split(/\r?\n/)) if (line.trim()) progress.log(line);
         if (pullExit !== 0) throw new ActionError(`Could not pull the image: ${pull.stdout.slice(-400)}`, 502);
@@ -418,7 +418,7 @@ export class Actions {
   /** Creates a container from the dialog form: a one-service compose file, so it stays editable and updatable. */
   async containerCreate(hostId: string, f: ContainerForm, actor: string, progress: { step: (s: string) => void; log: (s: string) => void } = NO_PROGRESS, opts: { auditMessage?: string } = {}): Promise<string> {
     checkForm(f);
-    const { h, s } = this.session(hostId);
+    const { s } = this.session(hostId);
     const compose = toCompose(f);
     const mounts = parseMounts(f.mounts);
     if (f.createDirs) {
@@ -483,7 +483,7 @@ export class Actions {
     validateBuild(f);
     const { s } = this.session(hostId);
     const git = (await s.exec('git --version >/dev/null 2>&1; echo "__exit=$?"', 15000)).stdout.includes('__exit=0');
-    const dir = f.dir.replace(/\/+$/, '');
+    const dir = stripTrailingSlashes(f.dir);
     const exists = (await s.exec(`[ -d ${sq(dir)} ] && echo yes || echo no`, 15000)).stdout.trim() === 'yes';
     const isRepo = exists ? (await s.exec(isRepoCommand(dir), 15000)).stdout.includes('__exit=0') : false;
     const dirs = [...new Set([...formDirs(runMounts), dir])];
@@ -501,7 +501,7 @@ export class Actions {
   async buildImage(hostId: string, f: BuildForm, actor: string, run: ContainerForm | null, progress: { step: (s: string) => void; log: (s: string) => void } = NO_PROGRESS): Promise<string> {
     validateBuild(f);
     const { h, s } = this.session(hostId);
-    const dir = f.dir.replace(/\/+$/, '');
+    const dir = stripTrailingSlashes(f.dir);
     const out = (r: { stdout: string; stderr: string; code: number }) => `${r.stdout}${r.stderr}`.trim().slice(-900);
 
     progress.step('Checking the host');

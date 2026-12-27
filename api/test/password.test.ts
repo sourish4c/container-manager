@@ -114,7 +114,8 @@ describe('sessions in the database', () => {
 
   it('deleteSession removes only the matching cookie; deleteOtherSessions keeps one', () => {
     const db = openDb(':memory:');
-    const a = createSession(db), b = createSession(db), c = createSession(db);
+    const a = createSession(db), b = createSession(db);
+    createSession(db);
     expect(deleteSession(db, 'garbage')).toBe(0);
     expect(countSessions(db)).toBe(3);
     expect(deleteSession(db, b.token)).toBe(1);

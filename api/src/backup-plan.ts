@@ -187,15 +187,6 @@ export function selectRetention(items: RetentionItem[], policy: RetentionPolicy)
   const keep = new Set<string>();
   const latest = Math.max(0, policy.latest ?? 0);
   for (const it of sorted.slice(0, latest)) keep.add(it.id);
-  const bucket = (keyFn: (d: Date) => string, limit: number) => {
-    if (limit <= 0) return;
-    const seen = new Map<string, number>();
-    for (const it of sorted) {
-      const k = keyFn(new Date(it.createdAt));
-      const n = seen.get(k) ?? 0;
-      if (n < limit) { keep.add(it.id); seen.set(k, n + 1); }
-    }
-  };
   // Newest N distinct days/weeks/months each contribute one snapshot per bucket; caps limit total buckets kept.
   const byDay = new Map<string, string>(); const byWeek = new Map<string, string>(); const byMonth = new Map<string, string>();
   for (const it of sorted) {

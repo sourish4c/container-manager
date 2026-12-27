@@ -63,7 +63,7 @@ export function AboutCard() {
             {link('Repository', l.repo, 'GitHub')}
             {link('Website', l.site, 'Project site')}
             {link('Documentation', l.docs, 'Guides and runbook')}
-            {link('Container image', l.image?.startsWith('ghcr.io') ? `https://github.com/${l.repo.replace('https://github.com/', '')}/pkgs/container/${l.repo.split('/').pop()}` : null, l.image ?? '')}
+            {link('Container image', l.image && /^ghcr\.io\//.test(l.image) ? `https://github.com/${l.repo.replace('https://github.com/', '')}/pkgs/container/${l.repo.split('/').pop()}` : null, l.image ?? '')}
             {link('Security policy', l.security, 'How to report')}
           </div>
         </>}

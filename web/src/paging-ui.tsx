@@ -11,7 +11,6 @@ import {
   parsePage,
   rangeLabel,
 } from './paging';
-import { Icon } from './ui';
 
 const STORAGE_KEY = 'cm-page-size';
 

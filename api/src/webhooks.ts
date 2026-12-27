@@ -71,7 +71,6 @@ export interface WebhookInput {
   enabled: boolean;
 }
 
-const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 const mask = (url: string): string => {
   try {
     const u = new URL(url);

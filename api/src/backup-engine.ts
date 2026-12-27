@@ -1,6 +1,5 @@
 /** Inspect backup sources and execute a portable stack/container/volume snapshot as a job. */
 import crypto from 'node:crypto';
-import path from 'node:path';
 import { ActionError } from './actions.js';
 import type { DB } from './db.js';
 import type { HostRow, SshPool, SshSession } from './ssh.js';
@@ -30,8 +29,6 @@ export interface SourceInspection {
   defaultTargetId: string | null;
   running: string[];
 }
-
-const SAFE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/;
 
 function hostOf(db: DB, id: string): HostRow {
   const h = db.prepare('SELECT * FROM hosts WHERE id = ?').get(id) as HostRow | undefined;
@@ -150,13 +147,11 @@ function restoreGuide(manifest: any): string {
 
 async function dumpDatabase(s: SshSession, c: InspectedContainer, engine: DbInfo['engine'], outPath: string, errPath: string, p: Progress): Promise<{ ok: boolean; warning?: string }> {
   let script = '';
-  let ext = '.sql';
   if (engine === 'postgres') {
     script = 'PGPASSWORD="${POSTGRES_PASSWORD:-}" pg_dump -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" --clean --if-exists';
   } else if (engine === 'mariadb' || engine === 'mysql') {
     script = 'if [ -n "$MARIADB_ROOT_PASSWORD" ]; then export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"; elif [ -n "$MYSQL_ROOT_PASSWORD" ]; then export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; fi; if command -v mariadb-dump >/dev/null 2>&1; then D=mariadb-dump; else D=mysqldump; fi; "$D" -uroot --single-transaction --routines --triggers --all-databases';
   } else if (engine === 'redis') {
-    ext = '.rdb';
     script = 'if [ -n "$REDIS_PASSWORD" ]; then export REDISCLI_AUTH="$REDIS_PASSWORD"; fi; redis-cli --no-auth-warning SAVE >/dev/null 2>&1 || exit 1; DIR=$(redis-cli --no-auth-warning CONFIG GET dir | sed -n 2p); [ -n "$DIR" ] || exit 1; cat "$DIR/dump.rdb"';
   } else return { ok: false, warning: `Unsupported database engine ${engine}.` };
   p.step(`Dumping ${c.service}`);
@@ -294,7 +289,6 @@ export async function executeSourceBackup(db: DB, pool: SshPool, args: ExecuteAr
         vi++;
         const dir = v.type === 'volume' ? 'volumes' : 'binds';
         const file = `${v.type === 'volume' ? 'v' : 'b'}${String(vi).padStart(2, '0')}-${safeSlug(v.type === 'volume' ? v.name : mountBasename(v.source)).slice(0, 48)}.tar`;
-        const dest = `${staging}/${dir}/${file}`;
         const targetValue = v.type === 'volume' ? v.name : v.source;
         const probe = v.type === 'bind' ? await s.exec(`test -f ${sq(targetValue)} && echo file`, 10000) : undefined;
         const spec = archiveSpec(targetValue, probe?.stdout.trim() === 'file');

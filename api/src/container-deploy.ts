@@ -1,6 +1,6 @@
 import { stringify } from 'yaml';
 import { parseRef } from './registry.js';
-import { normalizeHostPath, repoUrlProblem } from './util.js';
+import { normalizeHostPath, repoUrlProblem, stripTrailingSlashes } from './util.js';
 
 export const CONTAINER_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/;
 export const MAX_FIELD_BYTES = 64 * 1024;
@@ -135,8 +135,15 @@ export function toCompose(f: ContainerForm): string {
   if (value(f.command).trim()) svc.command = value(f.command).trim();
   if (network === 'host') svc.network_mode = 'host';
   else if (network) { svc.networks = [network]; }
-  const doc: Record<string, unknown> = { services: { [f.name]: svc } };
-  if (network && network !== 'host') doc.networks = { [network]: { external: true } };
+  const services = Object.create(null) as Record<string, unknown>;
+  services[f.name] = svc;
+  const doc = Object.create(null) as Record<string, unknown>;
+  doc.services = services;
+  if (network && network !== 'host') {
+    const networks = Object.create(null) as Record<string, unknown>;
+    networks[network] = { external: true };
+    doc.networks = networks;
+  }
   return stringify(doc, { lineWidth: 0 });
 }
 
@@ -223,8 +230,9 @@ export function parseBuildArgs(text: string): Record<string, string> {
 
 /** Directory the build runs in: the build directory, or its subfolder. */
 export const contextDir = (f: BuildForm): string => {
-  const sub = value(f.subdir).trim().replace(/\/+$/, '');
-  return sub ? `${f.dir.replace(/\/+$/, '')}/${sub}` : f.dir.replace(/\/+$/, '');
+  const sub = stripTrailingSlashes(value(f.subdir).trim());
+  const dir = stripTrailingSlashes(f.dir);
+  return sub ? `${dir}/${sub}` : dir;
 };
 
 const q = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -240,7 +248,7 @@ export const isRepoCommand = (dir: string): string => `git -C ${q(dir)} rev-pars
 
 /** Path to the Dockerfile used for this build (pasted, or the configured relative path). */
 export function dockerfilePath(f: BuildForm): string {
-  if (f.dockerfileMode === 'paste') return `${f.dir.replace(/\/+$/, '')}/Dockerfile.container-manager`;
+  if (f.dockerfileMode === 'paste') return `${stripTrailingSlashes(f.dir)}/Dockerfile.container-manager`;
   const name = value(f.dockerfile).trim() || 'Dockerfile';
   return `${contextDir(f)}/${name}`;
 }

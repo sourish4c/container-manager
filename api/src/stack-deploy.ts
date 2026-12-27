@@ -71,11 +71,6 @@ const num = (s: string): [number, number] => {
 };
 const protoOf = (v: unknown): Proto => (v === 'udp' ? 'udp' : v === 'sctp' ? 'sctp' : 'tcp');
 
-/** Raw source slice of a scalar node, quotes included. */
-function rawOf(text: string, range: [number, number, number] | null | undefined): string {
-  return range ? text.slice(range[0], range[2]) : '';
-}
-
 /** Absolute start of `token` inside the node's raw source, falling back to the node start. */
 function tokenAt(text: string, range: [number, number, number], token: string): number {
   const raw = text.slice(range[0], range[2]);

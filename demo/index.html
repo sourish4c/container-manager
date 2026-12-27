@@ -848,11 +848,11 @@ function pageSettings() {
 
   <section class="sec" id="s-about"><div class="sec-head"><h2>About</h2><p>This build, the instance it runs on, and where the project lives.</p></div>
   <div class="sec-grid"><div class="sec-col"><div class="card"><div class="card-h"><div class="spacer"></div><span class="badge green">on the latest release</span></div><div class="card-b">
-    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.34.0</span></dd>
+    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.34.1</span></dd>
       <dt>Build</dt><dd><span class="mono">demo</span> <span class="sub">2026-12-27</span></dd>
-      <dt>Latest</dt><dd><span class="mono">v0.34.0</span> <span class="sub">checked 3 h ago</span></dd></dl>
+      <dt>Latest</dt><dd><span class="mono">v0.34.1</span> <span class="sub">checked 3 h ago</span></dd></dl>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-action="noop">${ic('restart', 14)}Check now</button>
-      <button class="btn" data-action="noop">What changed in 0.34.0</button><button class="btn" data-action="noop">All releases</button></div>
+      <button class="btn" data-action="noop">What changed in 0.34.1</button><button class="btn" data-action="noop">All releases</button></div>
     <div class="about-sec">Project</div>
     <div class="about-links">${link('Repository', 'GitHub')}${link('Website', 'Project site')}${link('Documentation', 'Guides and runbook')}${link('Container image', 'ghcr.io/sourish4c/container-manager')}${link('Security policy', 'How to report')}</div>
     <div class="about-sec">This instance</div>
@@ -988,13 +988,13 @@ function render() {
   renderChrome();
   const r = route();
   const pages = { overview: pageOverview, hosts: () => pageHosts(r.arg), stacks: pageStacks, containers: pageContainers, alerts: pageAlerts, events: pageEvents, audit: pageAudit, networks: pageNetworks, ports: pagePorts, clusters: pageClusters, workloads: pageWorkloads, catalog: pageCatalog, backups: () => pageBackups(r.arg), automations: pageAutomations, settings: pageSettings };
-  $('content').innerHTML = (pages[r.page] || pageOverview)();
+  const page = Object.prototype.hasOwnProperty.call(pages, r.page) ? pages[r.page] : pageOverview;
+  $('content').innerHTML = page();
   if (state.panel) renderPanel();
 }
 
 /* ---------- container panel ---------- */
 function logsFor(c) {
-  const t = (s, cls) => `<span class="t">${s}</span> ` + (cls ? `<span class="${cls}">` : '') + '';
   const L = [];
   if (c.state === 'restarting') {
     ['14:40:12', '14:40:34', '14:40:57', '14:41:08'].forEach(s => { L.push(`<span class="t">${s}</span> INFO  loading model clip-vit-b32`); L.push(`<span class="t">${s}</span> <span class="w">WARN</span>  memory usage 1020 MiB / 1024 MiB`); L.push(`<span class="t">${s}</span> <span class="e">ERROR MemoryError: unable to allocate 1.2 GiB</span>`); L.push(`<span class="t">${s}</span> <span class="e">Killed (exit 137)</span>`); });
@@ -1070,7 +1070,6 @@ COPY site/ /usr/share/nginx/html/
 let cMode = 'image';
 
 function containerPreview() {
-  const host = $('nc-host') ? $('nc-host').value : 'nas-01';
   const image = $('nc-image') ? $('nc-image').value.trim() || 'nginx:alpine' : 'nginx:alpine';
   const name = $('nc-name') ? $('nc-name').value.trim() || 'web' : 'web';
   const port = $('nc-port') ? $('nc-port').value.trim() || '8088:80' : '8088:80';

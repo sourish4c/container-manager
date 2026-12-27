@@ -11,7 +11,6 @@ import {
   type ContainerDbRow,
   type PortEntry,
 } from '../src/ports.js';
-import { openDb } from '../src/db.js';
 import { registerRoutes } from '../src/routes.js';
 import { createSession } from '../src/auth.js';
 

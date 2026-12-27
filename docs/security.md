@@ -8,7 +8,7 @@ Container Manager holds SSH access to hosts where the SSH user is in the `docker
 
 What is in place:
 
-- Single admin password, stored as a salted scrypt hash in the database and compared in constant time; login and password changes are rate limited (5 failures per 15 minutes per IP).
+- Single admin password, stored as a salted scrypt hash in the database and compared in constant time; login and password changes are rate limited (5 failures per 15 minutes per IP). The public onboarding callback is limited to 60 requests per IP per 5 minutes.
 - Session cookie is `HttpOnly` and `SameSite=Strict`, with a custom CSRF header required on every state-changing request. Sessions are database rows holding only a SHA-256 of the cookie secret: logging out or changing the password revokes them for real, and the idle-free 7-day expiry removes expired rows as it goes.
 - Webhook URLs and headers are AES-256-GCM encrypted, never returned by the API, and delivery cannot be aimed at cloud metadata addresses (link-local `169.254.0.0/16` is refused, redirects are not followed).
 - Registry credentials, token endpoints and S3-compatible target requests resolve hostnames and refuse loopback, link-local and metadata answers; registry and S3 requests do not follow redirects.
