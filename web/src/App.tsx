@@ -18,6 +18,7 @@ import { AuditPage } from './audit-ui';
 import { PortsPage } from './ports-ui';
 import { NetworksPage } from './networks-ui';
 import { ConfirmProvider, Icon, ToastProvider } from './ui';
+import { Logo } from './logo';
 
 import type { SessionInfo } from './types';
 function Footer() {
@@ -42,7 +43,7 @@ function Login() {
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={e => { e.preventDefault(); m.mutate(); }}>
-        <div className="brand-mark" style={{ width: 32, height: 32 }}><Icon n="box" s={18} /></div>
+        <div className="brand-mark lg"><Logo /></div>
         <h1>Container Manager</h1>
         <p className="muted" style={{ margin: '0 0 16px' }}>Sign in to continue.</p>
         <div className="field"><label htmlFor="pw">Password</label><input id="pw" className="input" type="password" autoFocus autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} /></div>
@@ -102,7 +103,7 @@ function Shell() {
   return (
     <div className={`app ${collapsed ? 'collapsed' : ''}`}>
       <aside className="side" onScroll={() => setTip(null)}>
-        <div className="brand"><div className="brand-mark"><Icon n="box" s={14} /></div><span>Container Manager</span></div>
+        <div className="brand"><div className="brand-mark"><Logo /></div><span>Container Manager</span></div>
         {link('overview', 'grid', 'Overview')}
         <div className="nav-label">Docker</div>
         {link('hosts', 'server', 'Hosts')}{link('stacks', 'layers', 'Stacks')}{link('containers', 'box', 'Containers')}{link('networks', 'lan', 'Networks')}{link('ports', 'network', 'Ports')}

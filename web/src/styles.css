@@ -45,15 +45,17 @@ a:not(.btn):not(.nav):hover { text-decoration: underline; }
 
 /* shell */
 .app { display: grid; grid-template-columns: 188px 1fr; height: 100vh; }
-.side { background: var(--side-bg); color: var(--side-fg); display: flex; flex-direction: column; padding: 12px 8px; gap: 2px; overflow-y: auto; }
-.brand { color: var(--side-fg-strong); display: flex; align-items: center; gap: 9px; padding: 6px 6px 14px; font-weight: 600; font-size: 13px; letter-spacing: -.01em; white-space: nowrap; }
-.brand-mark { width: 22px; height: 22px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; }
-.nav-label { font-size: 11px; color: var(--side-label); padding: 14px 8px 4px; text-transform: uppercase; letter-spacing: .06em; }
-.nav { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 999px; color: var(--side-fg); text-decoration: none; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
+.side { background: var(--side-bg); color: var(--side-fg); display: flex; flex-direction: column; padding: 9px 8px 7px; gap: 3px; overflow-y: auto; }
+.brand { color: var(--side-fg-strong); display: flex; align-items: center; gap: 9px; padding: 7px 6px 8px; font-weight: 600; font-size: 13px; letter-spacing: -.01em; white-space: nowrap; }
+.brand-mark { width: 26px; height: 26px; border-radius: 7px; overflow: hidden; flex: none; display: grid; place-items: center; background: transparent; }
+.brand-mark svg { width: 100%; height: 100%; display: block; }
+.brand-mark.lg { width: 48px; height: 48px; border-radius: 13px; }
+.nav-label { height: 25px; display: flex; align-items: center; font-size: 10px; line-height: 1.4; color: var(--side-label); padding: 0 8px; text-transform: uppercase; letter-spacing: .06em; }
+.nav { display: flex; align-items: center; gap: 9px; height: 25px; padding: 0 8px; line-height: 1.35; border-radius: 999px; color: var(--side-fg); text-decoration: none; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
 .nav:hover { background: var(--side-hover); color: var(--side-fg-strong); }
 .nav.active { background: var(--side-active); color: var(--side-fg-strong); font-weight: 500; }
 .nav .count { margin-left: auto; font-size: 11px; padding: 0 6px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-weight: 600; }
-.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--side-line); }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 3px; padding-top: 6px; border-top: 1px solid var(--side-line); }
 .main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
 .top { display: flex; align-items: center; gap: 12px; padding: 0 20px; height: 52px; border-bottom: 1px solid var(--border); flex: none; }
 .crumbs { display: flex; gap: 6px; align-items: center; color: var(--muted); }
@@ -263,9 +265,9 @@ table.ctable .bar { width: 48px; }
 .app { transition: grid-template-columns .15s ease; }
 .app.collapsed { grid-template-columns: 56px 1fr; }
 /* Icon-only rail: keep the group structure as dividers and label each icon from the hover/focus tooltip. */
-.app.collapsed .side { padding: 12px 6px; align-items: center; }
+.app.collapsed .side { padding: 9px 6px 7px; align-items: center; }
 .app.collapsed .nav span, .app.collapsed .brand span { display: none; }
-.app.collapsed .nav-label { display: block; width: 24px; height: 1px; min-height: 1px; margin: 10px 0; padding: 0; background: var(--side-line); color: transparent; font-size: 0; line-height: 0; letter-spacing: 0; overflow: hidden; white-space: nowrap; }
+.app.collapsed .nav-label { display: block; width: 24px; height: 1px; min-height: 1px; margin: 7px 0; padding: 0; background: var(--side-line); color: transparent; font-size: 0; line-height: 0; letter-spacing: 0; overflow: hidden; white-space: nowrap; }
 .app.collapsed .nav .count { position: absolute; margin: -14px 0 0 14px; }
 .app.collapsed .nav { width: 40px; justify-content: center; position: relative; }
 .app.collapsed .brand { padding-left: 0; padding-right: 0; }
@@ -275,9 +277,9 @@ td .name { overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: 56px 1fr; }
-  .side { padding: 12px 6px; align-items: center; }
+  .side { padding: 9px 6px 7px; align-items: center; }
   .nav span, .brand span { display: none; }
-  .nav-label { display: block; width: 24px; height: 1px; min-height: 1px; margin: 10px 0; padding: 0; background: var(--side-line); color: transparent; font-size: 0; line-height: 0; letter-spacing: 0; overflow: hidden; white-space: nowrap; }
+  .nav-label { display: block; width: 24px; height: 1px; min-height: 1px; margin: 7px 0; padding: 0; background: var(--side-line); color: transparent; font-size: 0; line-height: 0; letter-spacing: 0; overflow: hidden; white-space: nowrap; }
   .nav .count { position: absolute; margin: -14px 0 0 14px; }
   .nav { width: 40px; justify-content: center; position: relative; }
   .stats, .stats.six { grid-template-columns: repeat(2, 1fr); }

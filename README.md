@@ -1,5 +1,7 @@
 # Container Manager
 
+<img src="site/logo.svg" alt="" width="64" height="64" align="right">
+
 <p>
 <a href="https://github.com/sourish4c/container-manager/actions/workflows/ci.yml"><img src="https://github.com/sourish4c/container-manager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="https://github.com/sourish4c/container-manager/releases"><img src="https://img.shields.io/github/v/release/sourish4c/container-manager?label=release" alt="Latest release"></a>
