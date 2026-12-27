@@ -8,6 +8,6 @@ rm -rf "$out"
 mkdir -p "$out/docs" "$out/demo"
 cp -R site/. "$out/"
 cp docs/*.png docs/*.mp4 "$out/docs/"
-cp demo/index.html "$out/demo/index.html"
+cp -R demo/. "$out/demo/"
 cp openapi.yaml "$out/openapi.yaml"   # linked from /api.html, and what an agent looks for
 echo "built $out ($(find "$out" -type f | wc -l) files, $(du -sh "$out" | cut -f1))"

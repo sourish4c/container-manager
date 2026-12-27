@@ -72,8 +72,7 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberat
 .nav-in { display: flex; align-items: center; gap: 22px; height: 62px; }
 .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 650; font-size: 15px; letter-spacing: -.01em; }
 .brand:hover { text-decoration: none; }
-.brand-mark { width: 22px; height: 22px; fill: var(--accent); }
-.brand-mark .dot { fill: var(--accent-fg); }
+.brand-mark { width: 26px; height: 26px; border-radius: 7px; flex: none; display: block; }
 .nav-links { display: flex; gap: 20px; margin-left: 10px; font-size: 14px; color: var(--muted); }
 .nav-links a:hover { color: var(--text); text-decoration: none; }
 .nav-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.2
+
+- **Brand logo:** added a new inline SVG 7-cube isometric logo using the app colour theme (coral top/left faces and charcoal right faces) for the sidebar, login card, project page and demo. Regenerated the favicon, Apple touch icon and PWA icons from the new SVG, and the logo is inline SVG rather than an image element so it behaves like the previous icon.
+- **Compact sidebar:** tightened navigation rows and group labels to 25 px, item gaps to 3 px, icon/label gap to 9 px and brand header vertical padding to 15 px; the full menu fits without scrolling on a 700 px viewport.
+- No API shape changes; 598 tests in 36 files.
+
 ## 0.34.1
 
 - **Security scanning cleanup:** replaced backtracking trailing-slash and URL-masking regular expressions with linear helpers; added a containment guard before serving downloaded backup files; built generated Compose documents with null-prototype maps and guarded dynamic demo page lookup; fixed the About page's GHCR host check; rate-limited the public onboarding callback to 60 attempts per IP per 5 minutes.
