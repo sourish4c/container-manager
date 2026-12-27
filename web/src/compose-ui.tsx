@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { showJob } from './update-progress';
 import { lineDiff } from './diff';
+import { useAppState } from './hooks';
+import { SelfNotice } from './self-ui';
 import type { OnboardPlan, TestResult } from './types';
 import { copyText, Icon, Modal, useConfirm, useToast } from './ui';
 
@@ -20,6 +22,7 @@ function lineDelta(a: string, b: string): { added: number; removed: number } {
 
 export function ComposeModal({ hostId, stack, onClose }: { hostId: string; stack: string; onClose: () => void }) {
   const qc = useQueryClient(); const toast = useToast(); const confirm = useConfirm();
+  const selfStack = !!(useAppState().data?.stacks.find(s => s.hostId === hostId && s.name === stack)?.self);
   const url = `/api/stacks/${encodeURIComponent(hostId)}/${encodeURIComponent(stack)}/compose`;
   const q = useQuery({ queryKey: ['compose', hostId, stack], queryFn: () => api<ComposeRead>(url), retry: false, refetchOnWindowFocus: false, staleTime: Infinity });
   const [active, setActive] = useState(0);
@@ -64,7 +67,7 @@ export function ComposeModal({ hostId, stack, onClose }: { hostId: string; stack
   const run = useMutation({
     mutationFn: (mode: 'validate' | 'save') => api<ComposeSaveResult>(url, { method: 'PUT', body: { path: f!.path, content: text, hash: f!.hash, mode } }),
     onSuccess: async (r, mode) => {
-      setMsg({ ok: true, text: r.message });
+      setMsg({ ok: true, text: mode === 'save' && selfStack ? `${r.message} (saved only; run docker compose up -d on the host to apply it)` : r.message });
       if (mode === 'save') await afterWrite();
     },
     onError: (e: Error) => setMsg({ ok: false, text: e.message }),
@@ -77,6 +80,7 @@ export function ComposeModal({ hostId, stack, onClose }: { hostId: string; stack
   });
 
   const redeploy = async () => {
+    if (selfStack) return;
     if (!(await confirm({ title: 'Save and redeploy', ok: 'Save and redeploy', body: <>Save <span className="mono">{f!.path}</span> and run <span className="mono">docker compose up -d</span> for <b>{stack}</b>. Services whose configuration changed are recreated, so expect brief downtime. The file is validated first and a backup is kept at <span className="mono">{f!.path}.cm-bak</span>. If the redeploy fails, the previous file is restored.</> }))) return;
     redeployJob.mutate();
   };
@@ -99,10 +103,11 @@ export function ComposeModal({ hostId, stack, onClose }: { hostId: string; stack
       <button className="btn" onClick={close}>Close</button>
       <button className="btn" disabled={busy || !f} onClick={() => run.mutate('validate')}>Validate</button>
       <button className="btn" disabled={busy || !dirty || !f?.writable} onClick={() => run.mutate('save')}>Save</button>
-      <button className="btn primary" disabled={busy || !dirty || !f?.writable || redeployJob.isPending} onClick={redeploy}>Save and redeploy</button>
+      <button className="btn primary" disabled={busy || !dirty || !f?.writable || redeployJob.isPending || selfStack} title={selfStack ? 'Container Manager cannot redeploy its own stack; save and redeploy from the host' : undefined} onClick={redeploy}>Save and redeploy</button>
     </>}>
       {q.isLoading && <div className="loading">Reading the compose file from the host...</div>}
       {q.error && <div className="notice bad">{(q.error as Error).message}</div>}
+      {selfStack && <SelfNotice compact />}
       {f && <>
         <div className="row" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
           {files.length > 1 && <div className="chips">{files.map((x, i) => <button key={x.path} className={`chip ${i === active ? 'on' : ''}`} onClick={() => { setActive(i); setMsg(null); }}>{x.path.split('/').pop()}</button>)}</div>}

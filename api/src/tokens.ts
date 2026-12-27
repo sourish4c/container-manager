@@ -87,6 +87,7 @@ const SESSION_ONLY_RULES: Array<{ method?: string; pattern: RegExp }> = [
   { method: 'POST', pattern: /^\/api\/hosts(\/|$)/ },
   { pattern: /^\/api\/hosts\/onboard(\/|$)/ },
   { method: 'POST', pattern: /^\/api\/kube\/[^/]+\/gc(\/|$)/ },
+  { method: 'POST', pattern: /^\/api\/hosts\/[^/]+\/gc(\/|$)/ },
   { method: 'DELETE', pattern: /^\/api\/kube\/[^/]+\/pods\/[^/]+\/[^/]+(\/|$)/ },
   { method: 'PUT', pattern: /^\/api\/hosts(\/|$)/ },
   { method: 'DELETE', pattern: /^\/api\/hosts(\/|$)/ },

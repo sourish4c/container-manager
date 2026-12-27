@@ -22,6 +22,7 @@ import { registerRoutes } from './routes.js';
 import { SHUTDOWN_DRAIN_MS, drainWithin } from './shutdown.js';
 import { pruneTempRoot } from './temp-dir.js';
 import { bus } from './bus.js';
+import { detectSelfGuard } from './self.js';
 
 assertConfig();
 if (applyPendingRestore(config.dataDir)) console.log('Restored database from the staged backup.');
@@ -29,14 +30,15 @@ const pruned = pruneTempRoot();
 if (pruned) console.log(`Removed ${pruned} stale temporary staging folder${pruned === 1 ? '' : 's'}.`);
 const db = openDb();
 const pool = new SshPool(db);
+const selfGuard = detectSelfGuard();
 let actions: Actions;
 const monitor = new Monitor(db, (h, n, k) => actions.fetchLogs(h, n, k));
 const history = new History(db);
 const poller = new Poller(db, pool, monitor, history);
-actions = new Actions(db, pool, poller, monitor);
-const gc = new Gc(db, pool, poller, monitor);
+actions = new Actions(db, pool, poller, monitor, selfGuard);
+const gc = new Gc(db, pool, poller, monitor, selfGuard);
 const kubeGc = new KubeGc(db, pool, poller, monitor);
-const volumes = new VolumeManager(pool);
+const volumes = new VolumeManager(pool, selfGuard);
 
 const app = fastify({
   logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] },
@@ -51,11 +53,13 @@ app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body,
 });
 // Database restore uploads arrive as raw bytes; the route sets its own size limit.
 app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_JSON_BODY_BYTES }, (_req, body, done) => done(null, body));
+if (selfGuard.warning) app.log.warn(selfGuard.warning);
+app.log.info(selfGuard.active ? `Self-protection guard active (source: ${selfGuard.source})` : 'Self-protection guard inactive: own container not detected');
 await app.register(compress, { threshold: 1024 }); // SSE routes hijack the raw response, so streams stay uncompressed
 await app.register(cookie);
 await app.register(websocket);
 const updates = new Updates(db, pool);
-registerRoutes(app, { db, pool, poller, monitor, actions, updates, history, gc, kubeGc, volumes });
+registerRoutes(app, { db, pool, poller, monitor, actions, updates, history, gc, kubeGc, volumes, selfGuard });
 
 const webRoot = path.resolve(config.webDir);
 if (fs.existsSync(webRoot)) {

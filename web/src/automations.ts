@@ -1,5 +1,6 @@
 /** Pure helpers for the Automations page; tested from api/test with no React tooling. */
 import type { Container, Host, Stack } from './types';
+import { selfTargetReason } from './self';
 
 export const AUTOMATION_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/;
 export const AUTOMATION_MAX_TARGETS = 50;
@@ -56,9 +57,14 @@ export interface TargetOption {
 export function targetOptions(hostId: string, stacks: Stack[], containers: Container[], action: AutomationAction): TargetOption[] {
   const out: TargetOption[] = [];
   for (const s of stacks.filter(x => x.hostId === hostId).sort((a, b) => a.name.localeCompare(b.name))) {
-    out.push({ key: targetKey({ kind: 'stack', name: s.name }), kind: 'stack', name: s.name, eligible: true });
+    const self = !!s.self;
+    out.push({ key: targetKey({ kind: 'stack', name: s.name }), kind: 'stack', name: s.name, eligible: !self, reason: self ? selfTargetReason('stack', s.name) : undefined });
   }
   for (const c of containers.filter(x => x.hostId === hostId).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (c.self) {
+      out.push({ key: targetKey({ kind: 'container', name: c.name }), kind: 'container', name: c.name, eligible: false, reason: selfTargetReason('container', c.name) });
+      continue;
+    }
     const blocked = action === 'update' && !!c.stack;
     out.push({
       key: targetKey({ kind: 'container', name: c.name }), kind: 'container', name: c.name,
@@ -69,6 +75,11 @@ export function targetOptions(hostId: string, stacks: Stack[], containers: Conta
 }
 
 /** Problems with the current selection: missing/ineligible targets and the cap. */
+export function targetTouchesSelf(t: AutomationTarget, hostId: string, stacks: Stack[], containers: Container[]): boolean {
+  if (t.kind === 'stack') return stacks.some(s => s.hostId === hostId && s.name === t.name && s.self);
+  return containers.some(c => c.hostId === hostId && c.name === t.name && c.self);
+}
+
 export function targetSelectionProblems(selected: AutomationTarget[], options: TargetOption[], action: AutomationAction): Record<string, string> {
   const byKey = new Map(options.map(o => [o.key, o]));
   const out: Record<string, string> = {};

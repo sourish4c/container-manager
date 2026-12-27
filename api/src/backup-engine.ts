@@ -12,6 +12,7 @@ import {
 } from './backup-plan.js';
 import { getTargetRow, getDefaultTarget, listTargetRows, serializeTarget, targetCompatibleWithHost, uploadArchive, type TargetRow } from './backup-targets.js';
 import { getKeyRow } from './backup-keys.js';
+import { NOOP_SELF_GUARD, type SelfGuard } from './self.js';
 
 export interface InspectedContainer { name: string; service: string; containerId: string; image: string; digest: string; state: string; mounts: MountRecord[]; envKeys: string[]; labels: Record<string, string>; rawInspect?: any }
 
@@ -171,12 +172,13 @@ async function dumpDatabase(s: SshSession, c: InspectedContainer, engine: DbInfo
 export interface RunSourceResult { snapshotId: string; warnings: string[]; sizeBytes: number }
 
 export interface ExecuteArgs {
-  runId: string; planId: string | null; source: BackupSource; options: BackupOptions; targetId: string | null; keyId?: string | null; p: Progress; actor: string;
+  runId: string; planId: string | null; source: BackupSource; options: BackupOptions; targetId: string | null; keyId?: string | null; p: Progress; actor: string; selfGuard?: SelfGuard;
 }
 
 /** Runs one source backup and records a snapshot. The caller owns the run row's final status. */
 export async function executeSourceBackup(db: DB, pool: SshPool, args: ExecuteArgs): Promise<RunSourceResult> {
   const { source, runId, planId, p } = args;
+  const selfGuard = args.selfGuard ?? NOOP_SELF_GUARD;
   const host = hostOf(db, source.hostId);
   const s = pool.get(host);
   const targetId = args.targetId || getDefaultTarget(db, host.id)?.id || '';
@@ -235,8 +237,16 @@ export async function executeSourceBackup(db: DB, pool: SshPool, args: ExecuteAr
   const paused = new Set<string>();
   const dbDumpFiles: Array<{ service: string; engine: string; file: string; ok: boolean }> = [];
 
+  let selfPauseWarned = false;
   const pause = async (ids: string[], label: string) => {
-    for (const id of ids) {
+    const safeIds = ids.filter(id => !selfGuard.isSelf(id));
+    if (safeIds.length < ids.length && !selfPauseWarned) {
+      selfPauseWarned = true;
+      const msg = "Container Manager's own container was not paused; its data was archived live.";
+      warnings.push(msg);
+      p.log(`Warning: ${msg}`);
+    }
+    for (const id of safeIds) {
       const r = await s.exec(`docker pause ${sq(id)}`, 15000).catch(() => null);
       if (r?.code === 0) paused.add(id);
       else p.log(`Warning: could not pause container for ${label}; continuing live.`);

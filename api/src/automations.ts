@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import type { DB } from './db.js';
 import { nextRunAt, validateSchedule, type BackupSchedule } from './schedule.js';
 import { SAFE_NAME_RE } from './util.js';
+import { NOOP_SELF_GUARD, type SelfGuard } from './self.js';
 
 export type AutomationAction = 'start' | 'stop' | 'restart' | 'update';
 export type AutomationTargetKind = 'stack' | 'container';
@@ -153,7 +154,23 @@ export function targetOverlapProblem(db: DB, hostId: string, targets: Automation
   return null;
 }
 
-function targetExistsProblem(db: DB, hostId: string, action: AutomationAction, targets: AutomationTarget[]): string | null {
+export function selfTargetProblem(db: DB, hostId: string, targets: AutomationTarget[], selfGuard: SelfGuard = NOOP_SELF_GUARD): string | null {
+  if (!selfGuard.active) return null;
+  for (const t of targets) {
+    if (t.kind === 'stack') {
+      const rows = db.prepare('SELECT container_id FROM containers WHERE host_id = ? AND stack = ?').all(hostId, t.name) as { container_id: string }[];
+      if (rows.some(r => selfGuard.isSelf(r.container_id))) return `Stack "${t.name}" contains this Container Manager instance and cannot be automated.`;
+    } else {
+      const rows = db.prepare('SELECT container_id FROM containers WHERE host_id = ? AND name = ?').all(hostId, t.name) as { container_id: string }[];
+      if (rows.some(r => selfGuard.isSelf(r.container_id))) return `Container "${t.name}" is this Container Manager instance and cannot be automated.`;
+    }
+  }
+  return null;
+}
+
+function targetExistsProblem(db: DB, hostId: string, action: AutomationAction, targets: AutomationTarget[], selfGuard: SelfGuard): string | null {
+  const selfProblem = selfTargetProblem(db, hostId, targets, selfGuard);
+  if (selfProblem) return selfProblem;
   for (const t of targets) {
     if (t.kind === 'stack') {
       const row = db.prepare('SELECT 1 FROM containers WHERE host_id = ? AND stack = ? LIMIT 1').get(hostId, t.name);
@@ -168,7 +185,7 @@ function targetExistsProblem(db: DB, hostId: string, action: AutomationAction, t
   return null;
 }
 
-export function parseAutomationInput(db: DB, body: any, existing?: AutomationRow, now = new Date()): AutomationInputResult {
+export function parseAutomationInput(db: DB, body: any, existing?: AutomationRow, now = new Date(), selfGuard: SelfGuard = NOOP_SELF_GUARD): AutomationInputResult {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { problem: 'Invalid request body' };
   const name = String(body.name ?? existing?.name ?? '').trim();
   if (!name || !AUTOMATION_NAME_RE.test(name)) return { problem: 'Automation name: letters, digits, dot, dash or underscore (max 60), no spaces.' };
@@ -211,7 +228,7 @@ export function parseAutomationInput(db: DB, body: any, existing?: AutomationRow
   if (!existing || enabled) {
     const overlap = targetOverlapProblem(db, hostId, targets);
     if (overlap) return { problem: overlap };
-    const targetProblem = targetExistsProblem(db, hostId, action, targets);
+    const targetProblem = targetExistsProblem(db, hostId, action, targets, selfGuard);
     if (targetProblem) return { problem: targetProblem };
   }
 

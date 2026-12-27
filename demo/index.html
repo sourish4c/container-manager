@@ -364,6 +364,7 @@ const state = {
     id: host + '/' + name, host, name, image, stack, state: st, exit: 0, health: null, up: '6 days', ports: [], restarts: 0,
     cpu: 2, mem: 120, memLimit: 512, vols: [], nets: [stack ? stack + '_default' : 'bridge'], tags: []
   }, o));
+  C('nas-01', 'container-manager', 'ghcr.io/sourish4c/container-manager:latest', null, 'running', { self: true, health: 'healthy', ports: ['3100:3100'], mem: 64, memLimit: 256, up: '2 days', tags: ['self'], upd: 'available' });
   C('nas-01', 'pihole', 'pihole/pihole:2025.08', null, 'running', { health: 'healthy', ports: ['53/tcp', '53/udp', '8081:80'], mem: 96, memLimit: 256, vols: ['/opt/pihole:/etc/pihole'], up: '18 days' });
   C('nas-01', 'vaultwarden', 'vaultwarden/server:1.32', null, 'running', { ports: ['8222:80'], mem: 58, vols: ['/opt/vw:/data'], up: '18 days' });
   C('nas-01', 'jellyfin', 'jellyfin/jellyfin:10.10', 'media', 'running', { ports: ['8096:8096'], cpu: 14, mem: 612, memLimit: 1024, vols: ['/mnt/media:/media:ro', '/opt/jf:/config'], up: '4 days', health: 'healthy', tags: ['media', 'prod'] });
@@ -590,7 +591,7 @@ function renderChrome() {
 function containerRows(list, showHost) {
   if (!list.length) return `<tr><td colspan="7" class="empty">No containers match.</td></tr>`;
   return list.map(c => `<tr class="click" data-action="open-c" data-id="${esc(c.id)}">
-    <td><div class="name">${esc(c.name)}</div><div class="sub mono">${wrapAt(c.image)}</div>${(c.tags || []).length ? `<div class="tags" style="margin-top:4px">${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}</td>
+    <td><div class="name">${esc(c.name)}${c.self ? ' <span class="badge plain" title="This is the Container Manager instance you are using">This instance</span>' : ''}</div><div class="sub mono">${wrapAt(c.image)}</div>${(c.tags || []).length ? `<div class="tags" style="margin-top:4px">${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}</td>
     <td>${stBadge(c)}</td>
     ${showHost ? `<td style="white-space:nowrap"><div>${esc(c.host)}</div><div class="sub mono">${esc((state.hosts.find(h => h.name === c.host) || {}).ip || '-')}</div></td>` : ''}
     <td>${c.stack ? `<span class="tag">${esc(c.stack)}</span>` : '<span class="faint">standalone</span>'}</td>
@@ -859,11 +860,11 @@ function pageSettings() {
 
   <section class="sec" id="s-about"><div class="sec-head"><h2>About</h2><p>This build, the instance it runs on, and where the project lives.</p></div>
   <div class="sec-grid"><div class="sec-col"><div class="card"><div class="card-h"><div class="spacer"></div><span class="badge green">on the latest release</span></div><div class="card-b">
-    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.34.2</span></dd>
+    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.34.3</span></dd>
       <dt>Build</dt><dd><span class="mono">demo</span> <span class="sub">2026-12-27</span></dd>
-      <dt>Latest</dt><dd><span class="mono">v0.34.2</span> <span class="sub">checked 3 h ago</span></dd></dl>
+      <dt>Latest</dt><dd><span class="mono">v0.34.3</span> <span class="sub">checked 3 h ago</span></dd></dl>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-action="noop">${ic('restart', 14)}Check now</button>
-      <button class="btn" data-action="noop">What changed in 0.34.2</button><button class="btn" data-action="noop">All releases</button></div>
+      <button class="btn" data-action="noop">What changed in 0.34.3</button><button class="btn" data-action="noop">All releases</button></div>
     <div class="about-sec">Project</div>
     <div class="about-links">${link('Repository', 'GitHub')}${link('Website', 'Project site')}${link('Documentation', 'Guides and runbook')}${link('Container image', 'ghcr.io/sourish4c/container-manager')}${link('Security policy', 'How to report')}</div>
     <div class="about-sec">This instance</div>
@@ -1039,8 +1040,8 @@ function renderPanel() {
   const acts = `${run ? '' : `<button class="btn sm" data-action="act" data-a="start" data-id="${esc(c.id)}">${ic('play', 12)}Start</button>`}
     ${run || c.state === 'restarting' ? `<button class="btn sm" data-action="act" data-a="restart" data-id="${esc(c.id)}">${ic('restart', 13)}Restart</button><button class="btn sm danger" data-action="confirm-stop" data-id="${esc(c.id)}">${ic('stop', 12)}Stop</button>` : ''}
     ${c.stack ? `<button class="btn sm" disabled title="Stack members update through their stack">${ic('down', 13)}Update image</button>` : `<button class="btn sm" data-action="confirm-update" data-id="${esc(c.id)}">${ic('down', 13)}Update image</button>`}`;
-  $('panel').innerHTML = `<div class="panel-h"><div class="row"><div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">${esc(c.name)}</div><div class="sub mono">${wrapAt(c.image)}</div></div>${stBadge(c)}<button class="btn sm icon" data-action="close-panel" aria-label="Close">${ic('x', 14)}</button></div><div class="row" style="flex-wrap:wrap">${acts}</div>
-    ${c.stack ? `<div class="sub">Part of stack <b>${esc(c.stack)}</b>. Use the Stacks page to update it.</div>` : ''}</div>
+  $('panel').innerHTML = `<div class="panel-h"><div class="row"><div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">${esc(c.name)}${c.self ? ' <span class="badge plain">This instance</span>' : ''}</div><div class="sub mono">${wrapAt(c.image)}</div></div>${stBadge(c)}<button class="btn sm icon" data-action="close-panel" aria-label="Close">${ic('x', 14)}</button></div><div class="row" style="flex-wrap:wrap">${c.self ? '<span class="sub" style="color:var(--amber)">Self-update blocked (HTTP 409 · self_update_blocked) — upgrade from the host.</span>' : acts}</div>
+    ${c.stack && !c.self ? `<div class="sub">Part of stack <b>${esc(c.stack)}</b>. Use the Stacks page to update it.</div>` : ''}</div>
   <div class="panel-b"><div class="tabs">${['overview', 'logs', 'events'].map(t => `<button class="tab ${state.ptab === t ? 'active' : ''}" data-action="ptab" data-t="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
   ${state.ptab === 'overview' ? `
     <div class="grid" style="gap:12px;margin-bottom:18px">

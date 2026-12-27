@@ -46,6 +46,7 @@ function NewStackModal({ onClose }: { onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const hostName = hosts.find(h => h.id === hostId)?.name ?? 'the host';
+  const selfName = (st.data?.stacks ?? []).some(s => s.hostId === hostId && s.self && s.name === name) || (st.data?.containers ?? []).some(c => c.hostId === hostId && c.self && c.name === name);
 
   // Cheap check while typing: YAML only, no SSH, so the dialog can call it on every pause.
   useEffect(() => {
@@ -111,7 +112,7 @@ function NewStackModal({ onClose }: { onClose: () => void }) {
     toast(`Port ${p.port} replaced with ${next}`);
   };
 
-  const nameOk = NAME_RE.test(name);
+  const nameOk = NAME_RE.test(name) && !selfName;
   const conflicts = (ports?.ports ?? []).filter(p => p.status !== 'free');
 
   return (
@@ -143,7 +144,8 @@ function NewStackModal({ onClose }: { onClose: () => void }) {
           <input id="ns-dir" className="input mono" value={`~/container-manager-stacks/${name || '<name>'}`} readOnly />
         </div>
       </div>
-      {name && !nameOk && <div className="sub" style={{ marginTop: -4, marginBottom: 8 }}>Lowercase letters, digits, dashes and underscores, up to 63 characters.</div>}
+      {name && selfName && <div className="sub" role="alert" style={{ marginTop: -4, marginBottom: 8, color: 'var(--red)' }}>That name belongs to this Container Manager instance; choose another stack name.</div>}
+      {name && !nameOk && !selfName && <div className="sub" style={{ marginTop: -4, marginBottom: 8 }}>Lowercase letters, digits, dashes and underscores, up to 63 characters.</div>}
 
       <div className="row" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
         <button className="btn sm" onClick={() => fileRef.current?.click()}><Icon n="up" s={13} />Upload file</button>

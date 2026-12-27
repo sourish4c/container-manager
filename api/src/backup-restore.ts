@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import type { DB } from './db.js';
+import { ActionError } from './actions.js';
 import type { HostRow, SshPool, SshSession } from './ssh.js';
 import type { Poller } from './poller.js';
 import type { Monitor } from './monitor.js';
@@ -17,6 +18,7 @@ import { readManifestFromArchive, type SnapshotManifest } from './backup-import.
 import { safeSlug, isProtectedPath, isWithin } from './backup-plan.js';
 import { composeInputRisk, composeNamedVolumeRefs, composeRestoreRisk, normalizeHostPath } from './backup-safety.js';
 import { makeTempDir } from './temp-dir.js';
+import { NOOP_SELF_GUARD, SELF_GUARD_CODE, SELF_RESTORE_MESSAGE, restoreManifestSelfProblem, type SelfGuard } from './self.js';
 
 export interface RestoreOptions { hostId: string; dir?: string; replace?: boolean }
 export interface RestoreResult { message: string; warnings: string[] }
@@ -96,8 +98,9 @@ async function fetchPlain(db: DB, pool: SshPool, row: any, dir: string): Promise
 }
 
 /** Restores a stack/volume snapshot. The caller wraps this in a JobStore job. */
-export async function executeRestore(db: DB, pool: SshPool, poller: Poller, monitor: Monitor, args: { snapshotId: string; hostId: string; dir?: string; replace?: boolean; actor: string; p: Progress }): Promise<RestoreResult> {
+export async function executeRestore(db: DB, pool: SshPool, poller: Poller, monitor: Monitor, args: { snapshotId: string; hostId: string; dir?: string; replace?: boolean; actor: string; p: Progress; selfGuard?: SelfGuard }): Promise<RestoreResult> {
   const { p, snapshotId, hostId, replace, actor } = args;
+  const selfGuard = args.selfGuard ?? NOOP_SELF_GUARD;
   const row = db.prepare('SELECT * FROM backup_snapshots WHERE id = ?').get(snapshotId) as any;
   if (!row) throw new Error('Backup snapshot not found.');
   const host = db.prepare('SELECT * FROM hosts WHERE id = ?').get(hostId) as HostRow | undefined;
@@ -115,6 +118,8 @@ export async function executeRestore(db: DB, pool: SshPool, poller: Poller, moni
     const manifest = await readManifestFromArchive(plain);
     if (manifest.source.kind !== 'stack' && manifest.source.kind !== 'volume') throw new Error('This snapshot cannot be restored automatically.');
     const imported = row.origin === 'import';
+    const requestedDir = args.dir ? await resolveDir(s, args.dir) : undefined;
+    if (restoreManifestSelfProblem(db, selfGuard, manifest, host.id, requestedDir)) throw new ActionError(SELF_RESTORE_MESSAGE, 409, SELF_GUARD_CODE);
 
     p.step('Uploading the snapshot to the destination host');
     const mk = await s.exec(`mkdir -p ${sq(workDir)} && chmod 700 ${sq(workDir)}`, 20000);

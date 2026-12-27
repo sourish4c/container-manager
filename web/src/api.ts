@@ -1,5 +1,6 @@
 export class ApiError extends Error {
-  constructor(message: string, public status: number) { super(message); }
+  constructor(message: string, public status: number, public code?: string) { super(message); }
+  get blockedLabel(): string { return this.code ? `HTTP ${this.status} · ${this.code}` : `HTTP ${this.status}`; }
 }
 
 export async function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -14,7 +15,7 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   try { data = text ? JSON.parse(text) : null; } catch { /* non-json */ }
   if (!res.ok) {
     if (res.status === 401 && !path.endsWith('/login')) window.dispatchEvent(new Event('cm-unauth'));
-    throw new ApiError((data as { error?: string } | null)?.error ?? `Request failed (${res.status})`, res.status);
+    throw new ApiError((data as { error?: string } | null)?.error ?? `Request failed (${res.status})`, res.status, (data as { code?: string } | null)?.code);
   }
   return data as T;
 }
@@ -35,7 +36,7 @@ export async function apiUpload<T>(path: string, body: Blob | BufferSource, cont
   try { data = text ? JSON.parse(text) : null; } catch { /* non-json */ }
   if (!res.ok) {
     if (res.status === 401) window.dispatchEvent(new Event('cm-unauth'));
-    throw new ApiError((data as { error?: string } | null)?.error ?? `Request failed (${res.status})`, res.status);
+    throw new ApiError((data as { error?: string } | null)?.error ?? `Request failed (${res.status})`, res.status, (data as { code?: string } | null)?.code);
   }
   return data as T;
 }

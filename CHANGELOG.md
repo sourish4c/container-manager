@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.34.3
+
+- **Self-protection guardrail:** Container Manager now detects its own container and refuses destructive actions against itself and its Compose stack with `409` and error code `self_update_blocked`, instead of stopping itself and leaving the UI offline. This covers start/stop/restart/update, Compose save-and-redeploy, backup restores of self stacks/volumes, pausing for volume backups, GC removal, stack/container/catalog name collisions and automation targets. Validate/save-only Compose edits and live backups remain allowed.
+- **Backup safety:** backups never pause Container Manager itself even when `pause`/`pauseOthers` is selected; live backups continue with a warning. Restores check the destination host, manifest volumes/binds and resolved stack folder before stopping or writing anything.
+- **UI:** the self container and stack show a **This instance** badge and an inline **Self-update blocked** warning with HTTP 409 / `self_update_blocked`, a copyable host-side upgrade command and a warning modal when Update is attempted. Lifecycle buttons are disabled, Compose **Save and redeploy** is disabled while Save/Validate stay usable, automation/backup/restore/GC/name-collision surfaces show self warnings, and the update-available badge remains visible.
+- **API/config:** additive `self: boolean` on containers and stacks in `GET /api/state`; optional `CM_SELF_CONTAINER_ID` override (12-64 hex chars) for custom hostnames/runtimes, also passed through both compose files; host GC POST is session-only as documented. No new API endpoints (139 operations / 117 paths).
+- No API shape changes beyond additive fields; 613 tests in 37 files.
+
 ## 0.34.2
 
 - **Brand logo:** added a new inline SVG 7-cube isometric logo using the app colour theme (coral top/left faces and charcoal right faces) for the sidebar, login card, project page and demo. Regenerated the favicon, Apple touch icon and PWA icons from the new SVG, and the logo is inline SVG rather than an image element so it behaves like the previous icon.

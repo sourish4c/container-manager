@@ -206,6 +206,14 @@ export function HelpApiPage() {
 
                 <div>
                   <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="shield" s={15} /> Self-protection
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Container Manager detects its own container and refuses to stop, restart, update, pause or recreate itself and its Compose stack with <code>409</code> and error code <code>self_update_blocked</code>. Container and stack show a <b>This instance</b> badge and a <b>Self-update blocked</b> warning with a copyable host-side upgrade command; update-available badges stay visible. Backup restores, GC, name collisions and automation targets are guarded too.
+                  </p>
+                </div>
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Icon n="bell" s={15} /> Webhooks &amp; Notification Channels
                   </b>
                   <p className="sub" style={{ margin: '4px 0 0' }}>
@@ -464,7 +472,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge green">GET</span></td>
                     <td className="mono">/api/state</td>
-                    <td>Full fleet state: hosts, containers, Compose stacks, incident counts</td>
+                    <td>Full fleet state: hosts, containers, Compose stacks, incident counts (containers and stacks include an additive <code>self</code> boolean)</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
@@ -614,7 +622,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/containers/:id/action</td>
-                    <td>Container control: <code>{`{"action": "start"|"stop"|"restart"|"update"}`}</code></td>
+                    <td>Container control: <code>{`{"action": "start"|"stop"|"restart"|"update"}`}</code>; self returns <code>409 self_update_blocked</code></td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -729,7 +737,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/backups/snapshots/:id/verify, /api/backups/snapshots/:id/restore</td>
-                    <td>Verify a snapshot checksum, or restore a stack/volume snapshot to a Docker host (session only)</td>
+                    <td>Verify a snapshot checksum, or restore a stack/volume snapshot to a Docker host; restoring self stack/volume/folder overlap returns <code>409 self_update_blocked</code> (session only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge blue">POST</span></td>
@@ -814,7 +822,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/containers/:id/volumes/backup</td>
-                    <td>Back up one of the container's own mounts: <code>{`{"volume": "...", "pause": true}`}</code> (allowed for write tokens)</td>
+                    <td>Back up one of the container's own mounts: <code>{`{"volume": "...", "pause": true}`}</code>; <code>pause: true</code> on self returns <code>409 self_update_blocked</code>, live backup allowed (allowed for write tokens)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -854,7 +862,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/stacks/:hostId/:name/action</td>
-                    <td>Stack action: <code>{`{"action": "start"|"stop"|"restart"|"update", "async": true, "recreate": true}`}</code>. <code>recreate</code> force-recreates only the services whose image changed and skips nothing else</td>
+                    <td>Stack action: <code>{`{"action": "start"|"stop"|"restart"|"update", "async": true, "recreate": true}`}</code>. <code>recreate</code> force-recreates only the services whose image changed; stacks containing this instance return <code>409 self_update_blocked</code></td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -919,12 +927,12 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge amber">PUT</span></td>
                     <td className="mono">/api/stacks/:hostId/:name/compose</td>
-                    <td>Save or redeploy Compose file: <code>{`{"mode": "validate"|"save"|"redeploy"}`}</code> (session-only)</td>
+                    <td>Save or redeploy Compose file: <code>{`{"mode": "validate"|"save"|"redeploy"}`}</code>; validate/save stay allowed on self stack, redeploy returns <code>409 self_update_blocked</code> (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span> / <span className="badge blue">POST</span></td>
                     <td className="mono">/api/hosts/:id/gc</td>
-                    <td>Scan for junk, or remove picked items as a job (POST is session-only)</td>
+                    <td>Scan for junk (self excluded), or remove picked items as a job (POST is session-only; explicit self ID returns <code>409 self_update_blocked</code>)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>
@@ -984,7 +992,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/automations/:id/run</td>
-                    <td>Run an automation now as a job; returns <code>202 {`{ok, jobId, runId}`}</code> (session-only)</td>
+                    <td>Run an automation now as a job; returns <code>202 {`{ok, jobId, runId}`}</code> or <code>409 self_update_blocked</code> for an existing self-target rule (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge red">DELETE</span></td>
@@ -1004,7 +1012,7 @@ export function HelpApiPage() {
                   <tr>
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/automations</td>
-                    <td>Create a schedule automation rule for stacks and/or containers on one Docker host (session-only)</td>
+                    <td>Create a schedule automation rule for stacks and/or containers on one Docker host; self targets return <code>400</code> validation error (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>

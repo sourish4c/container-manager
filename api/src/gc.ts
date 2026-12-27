@@ -8,6 +8,7 @@ import type { Poller } from './poller.js';
 import { getHost } from './poller.js';
 import type { HostRow, SshPool, SshSession } from './ssh.js';
 import { parseBytes, sq, viaOf } from './util.js';
+import { NOOP_SELF_GUARD, SELF_ACTION_MESSAGE, SELF_GUARD_CODE, type SelfGuard } from './self.js';
 
 /**
  * Docker host garbage collector: finds images, containers, volumes and build cache that nothing uses, and removes
@@ -100,7 +101,7 @@ const toMs = (s: string | undefined): number | null => {
 const ANON_VOLUME = /^[a-f0-9]{64}$/;
 
 /* ---------- what is junk ---------- */
-export function classify(raw: RawScan, now = Date.now(), minAgeDays = MIN_CONTAINER_AGE_DAYS): GcItem[] {
+export function classify(raw: RawScan, now = Date.now(), minAgeDays = MIN_CONTAINER_AGE_DAYS, selfGuard: SelfGuard = NOOP_SELF_GUARD): GcItem[] {
   const items: GcItem[] = [];
   const usedImages = new Set(raw.containers.map(c => c.image));
   const usedVolumes = new Set(raw.containers.flatMap(c => c.mounts.filter(m => m.Type === 'volume' && m.Name).map(m => m.Name as string)));
@@ -123,6 +124,7 @@ export function classify(raw: RawScan, now = Date.now(), minAgeDays = MIN_CONTAI
 
   // Stopped containers.
   for (const c of raw.containers) {
+    if (selfGuard.isSelf(c.id)) continue;
     if (!['exited', 'created', 'dead'].includes(c.state)) continue;
     const since = toMs(c.finished) ?? toMs(c.created);
     const ageDays = since ? (now - since) / DAY : null;
@@ -194,7 +196,15 @@ export interface GcResult { key: string; name: string; ok: boolean; error?: stri
 export class Gc {
   private cache = new Map<string, GcScan>();
   private busy = new Set<string>();
-  constructor(private db: DB, private pool: SshPool, private poller: Poller, private monitor: Monitor) {}
+  constructor(private db: DB, private pool: SshPool, private poller: Poller, private monitor: Monitor, private selfGuard: SelfGuard = NOOP_SELF_GUARD) {}
+
+  /** Route preflight: refuse explicit self container ids before a job is created. */
+  assertItemsAllowed(hostId: string, items: { kind: GcKind; id: string }[], actor: string): void {
+    if (items.some(i => i.kind === 'container' && this.selfGuard.isSelf(i.id))) {
+      this.monitor.logEvent(hostId, 'action-failed', 'cleanup', `cleanup by ${actor} (${viaOf(actor)}) blocked: ${SELF_ACTION_MESSAGE}`.slice(0, 300), { actor, category: 'cleanup' });
+      throw new GcError(SELF_ACTION_MESSAGE, 409, SELF_GUARD_CODE);
+    }
+  }
 
   private session(hostId: string): { h: HostRow; s: SshSession } {
     const h = getHost(this.db, hostId);
@@ -207,7 +217,7 @@ export class Gc {
   private async build(hostId: string): Promise<GcScan> {
     const { h, s } = this.session(hostId);
     const raw = await collectRaw(s);
-    const items = classify(raw);
+    const items = classify(raw, Date.now(), MIN_CONTAINER_AGE_DAYS, this.selfGuard);
     const disk = await dk.hostDisk(s, h.docker_root).catch(() => null);
     return { hostId, scannedAt: Date.now(), items, minContainerAgeDays: MIN_CONTAINER_AGE_DAYS, totals: totalsOf(items), disk, notes: raw.notes };
   }
@@ -224,6 +234,7 @@ export class Gc {
   async run(hostId: string, picked: { kind: GcKind; id: string }[], actor: string, p: Progress = NO_PROGRESS): Promise<string> {
     if (!picked.length) throw new GcError('Nothing selected');
     if (picked.length > 500) throw new GcError('Too many items selected at once (500 max)');
+    if (picked.some(i => i.kind === 'container' && this.selfGuard.isSelf(i.id))) this.assertItemsAllowed(hostId, picked, actor);
     if (this.busy.has(hostId)) throw new GcError('A clean-up is already running on this host', 409);
     this.busy.add(hostId);
     try {
