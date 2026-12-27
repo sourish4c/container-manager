@@ -14,13 +14,13 @@ describe('digest scheduling', () => {
     return db;
   };
 
-  it('does nothing when disabled or outside the hour', async () => {
+  it('does nothing when disabled or before the hour', async () => {
     const db = setup();
     const send = vi.fn(async () => ({ sent: true, count: 3 }));
     saveDigest(db, { ...loadDigest(db), enabled: false });
     expect(await digestTick(db, at(9), send)).toBe('skipped');
     saveDigest(db, { ...loadDigest(db), enabled: true });
-    expect(await digestTick(db, at(10), send)).toBe('skipped');
+    expect(await digestTick(db, at(8, 59), send)).toBe('skipped');
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -62,6 +62,17 @@ describe('digest scheduling', () => {
     const send = vi.fn(async () => { throw new Error('socket hang up'); });
     expect(await digestTick(db, at(9), send)).toBe('failed');
     expect(getSetting<string>(db, 'digestLastDay', '')).toBe('');
+  });
+
+  it('retries after the configured hour instead of losing the day', async () => {
+    const db = setup();
+    const send = vi.fn(async () => ({ sent: false, count: 2, error: 'webhook 401' }));
+    expect(await digestTick(db, at(9, 58), send)).toBe('failed');
+    expect(getSetting<string>(db, 'digestLastDay', '')).toBe('');
+    send.mockResolvedValueOnce({ sent: true, count: 2 });
+    expect(await digestTick(db, at(10, 5), send)).toBe('sent');
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(getSetting<string>(db, 'digestLastDay', '')).toBe(at(10, 5).toDateString());
   });
 
   it('does not mark a previous day as done', async () => {

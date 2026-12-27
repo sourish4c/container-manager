@@ -161,6 +161,12 @@ describe('token db operations and throttle', () => {
     expect(touchLastUsed(db, created.id, t0 + 10000)).toBe(false);
     expect(touchLastUsed(db, created.id, t0 + 60001)).toBe(true);
 
+    // Expired tokens do not count against the 25 active-token cap.
+    const expDb = openDb(':memory:');
+    const seeded = Array.from({ length: 25 }, (_, i) => createToken(expDb, { name: `exp-${i}`, scope: 'read', expiresInDays: 1 }));
+    expDb.prepare('UPDATE api_tokens SET expires_at = ? WHERE id IN (' + seeded.map(() => '?').join(',') + ')').run(Date.now() - 1000, ...seeded.map(t => t.id));
+    expect(createToken(expDb, { name: 'replacement', scope: 'read' }).status).toBe('active');
+
     // Revoke
     expect(revokeToken(db, created.id)).toBe(true);
     expect(findActiveByToken(db, created.token)).toBeNull();

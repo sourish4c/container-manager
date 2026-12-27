@@ -50,12 +50,13 @@ function NewStackModal({ onClose }: { onClose: () => void }) {
   // Cheap check while typing: YAML only, no SSH, so the dialog can call it on every pause.
   useEffect(() => {
     if (!hostId) return;
+    let dead = false;
     const t = setTimeout(() => {
       api<StackPorts>(`/api/hosts/${encodeURIComponent(hostId)}/stacks/ports`, { method: 'POST', body: { compose } })
-        .then(r => { setPorts(r); setYamlError(r.error); })
-        .catch(e => { setPorts(null); setYamlError((e as Error).message); });
+        .then(r => { if (!dead) { setPorts(r); setYamlError(r.error); } })
+        .catch(e => { if (!dead) { setPorts(null); setYamlError((e as Error).message); } });
     }, 400);
-    return () => clearTimeout(t);
+    return () => { dead = true; clearTimeout(t); };
   }, [hostId, compose]);
 
   const readFile = (f: File | undefined) => {
@@ -97,10 +98,14 @@ function NewStackModal({ onClose }: { onClose: () => void }) {
     void copyText(String(port)).then(ok => toast(ok ? `Port ${port} copied` : `Copy failed, port is ${port}`));
   };
 
+  const nextFreeFor = (p: StackPorts['ports'][number]) => {
+    const taken = new Set((ports?.ports ?? []).flatMap(x => [x.port, x.endPort]));
+    return (ports?.freePorts ?? []).find(f => !taken.has(f));
+  };
+
   /** Replaces the published port digits with a free one; everything else in the file is left as it is. */
   const useFree = (p: StackPorts['ports'][number]) => {
-    const taken = new Set((ports?.ports ?? []).flatMap(x => [x.port, x.endPort]));
-    const next = (ports?.freePorts ?? []).find(f => !taken.has(f));
+    const next = nextFreeFor(p);
     if (!next) { toast('No free port is suggested; check the Ports page'); return; }
     setCompose(c => c.slice(0, p.start) + String(next) + c.slice(p.end));
     toast(`Port ${p.port} replaced with ${next}`);
@@ -169,7 +174,7 @@ function NewStackModal({ onClose }: { onClose: () => void }) {
                 >
                   {p.port}{p.endPort !== p.port ? `-${p.endPort}` : ''}{p.proto === 'tcp' ? '' : `/${p.proto}`} {p.status === 'free' ? 'free' : p.status === 'latent' ? `reserved by ${p.heldBy}` : `in use by ${p.heldBy}`}
                 </span>
-                {p.status !== 'free' && p.replaceable && <button className="btn sm" onClick={() => useFree(p)}>Use {ports?.freePorts.find(f => !(ports.ports).some(x => x.port === f)) ?? 'a free port'}</button>}
+                {p.status !== 'free' && p.replaceable && <button className="btn sm" onClick={() => useFree(p)}>Use {nextFreeFor(p) ?? 'a free port'}</button>}
               </span>
             ))}
             <span className="spacer" />

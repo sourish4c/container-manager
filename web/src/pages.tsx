@@ -208,7 +208,7 @@ export function HostDetail() {
   );
 }
 function FragmentRows({ label, count, to, children }: { label: string; count: number; to?: string; children: React.ReactNode }) {
-  return <><tr className="group-row"><td colSpan={8}>{to ? <Link className="group-link" to={to}>{label}</Link> : label} <span className="faint">({count})</span></td></tr>{children}</>;
+  return <><tr className="group-row"><td colSpan={9}>{to ? <Link className="group-link" to={to}>{label}</Link> : label} <span className="faint">({count})</span></td></tr>{children}</>;
 }
 
 export function Stacks() {

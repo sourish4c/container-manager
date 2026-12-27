@@ -77,12 +77,13 @@ function NewContainerModal({ onClose }: { onClose: () => void }) {
   // Ports and name are checked while typing (no SSH); the rest on Check.
   useEffect(() => {
     if (mode !== 'image' || !hostId || !name) return;
+    let dead = false;
     const t = setTimeout(() => {
       api<ContainerCheckWithFolders>(`/api/hosts/${encodeURIComponent(hostId)}/containers/check`, { method: 'POST', body: { name, image, ports } })
-        .then(r => setCheck(prev => ({ ...r, imagePresent: checked ? prev?.imagePresent ?? null : null, folders: checked ? (prev?.folders ?? []) : [] })))
+        .then(r => { if (!dead) setCheck(prev => ({ ...r, imagePresent: checked ? prev?.imagePresent ?? null : null, folders: checked ? (prev?.folders ?? []) : [] })); })
         .catch(() => undefined);
     }, 500);
-    return () => clearTimeout(t);
+    return () => { dead = true; clearTimeout(t); };
   }, [mode, hostId, name, image, ports, checked]);
 
   const runCheck = async () => {

@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import { HostFilter, useHostFilter } from './filters';
@@ -265,7 +266,13 @@ function HostPortsCard({
 export function PortsPage() {
   const hf = useHostFilter('docker');
   const panel = usePanel();
-  const [filterText, setFilterText] = useState('');
+  const [sp, setSp] = useSearchParams();
+  const filterText = sp.get('q') ?? '';
+  const setFilterText = (value: string) => {
+    const n = new URLSearchParams(sp);
+    if (value) n.set('q', value); else n.delete('q');
+    setSp(n, { replace: true });
+  };
   const [size, setSize] = useListSize();
 
   const q = useQuery<PortsResponse>({

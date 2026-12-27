@@ -43,7 +43,7 @@ Choose **A** (the published image, no build) or **B** (build from source, for co
 mkdir container-manager && cd container-manager
 curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/docker-compose.ghcr.yml
 curl -fsSLO https://raw.githubusercontent.com/sourish4c/container-manager/main/scripts/init-secrets.sh
-bash init-secrets.sh                      # creates secrets/: encryption key, session secret, admin password, SSH keypair
+bash init-secrets.sh                      # creates secrets/: encryption key, admin password, SSH keypair
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
@@ -62,7 +62,7 @@ CM_COMMIT=$(git rev-parse --short HEAD) CM_BUILD_DATE=$(git log -1 --format=%cs)
 ```
 
 `scripts/init-secrets.sh` is safe to re-run: it keeps existing files. It writes `secrets/encryption_key`,
-`secrets/session_secret`, `secrets/admin_password` and `secrets/id_ed25519` (`0600`), with `secrets/` mode `700`.
+`secrets/admin_password` and `secrets/id_ed25519` (`0600`), with `secrets/` mode `700`.
 Both compose files run the container as `${CM_UID:-1000}:${CM_GID:-1000}`; the script chowns `data/` and
 `secrets/` to 1000:1000 when run as root, and writes `CM_UID`/`CM_GID` to `.env` for a non-1000 user.
 
@@ -231,8 +231,8 @@ in step 7 before starting the older image.
 
 Whatever runs this guide - a person or an agent - must respect these:
 
-1. **Never print a secret.** `secrets/admin_password`, `secrets/encryption_key`, `secrets/session_secret`,
-   `secrets/id_ed25519`, API tokens and webhook URLs stay out of logs, transcripts, issue reports and
+1. **Never print a secret.** `secrets/admin_password`, `secrets/encryption_key`, `secrets/id_ed25519`,
+   API tokens and webhook URLs stay out of logs, transcripts, issue reports and
    screenshots. Read them into variables.
 2. **Never run `docker compose down -v`**, and never delete `data/` or `secrets/`: that is the database and
    the keys to it.
@@ -271,11 +271,11 @@ login:          POST /api/login                 {"password": "<secrets/admin_pas
 csrf:           every non-GET needs the header   x-cm-csrf: 1
 state:          GET /api/state                  hosts, containers, stacks, incidents
 version:        GET /api/version                build.version, build.commit, build.date
-secrets:        secrets/{encryption_key,session_secret,admin_password,id_ed25519,id_ed25519.pub}
+secrets:        secrets/{encryption_key,admin_password,id_ed25519,id_ed25519.pub}
 data:           ./data  (SQLite, backups)   - back up together with ./secrets
 compose:        docker-compose.yml at the repository root
 commands:       scripts/init-secrets.sh  then  docker compose up -d --build
 ```
 
-Definition of done for an agent: the five verification rows in section 5 pass, the version is reported, and
+Definition of done for an agent: the six verification rows in section 5 pass, the version is reported, and
 the report names the host that was added and anything left unverified.

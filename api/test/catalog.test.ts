@@ -227,7 +227,7 @@ const app = async () => {
     },
     pool: { get: () => ({ exec: async () => ({ code: 0, stdout: '/home/tester\n', stderr: '' }) }) },
   } as never);
-  db.prepare("INSERT INTO hosts(id, name, address, ssh_user, orchestrator, conn_type, created_at) VALUES('h1','casaos','10.0.0.5','ubuntu','docker','ssh',1)").run();
+  db.prepare("INSERT INTO hosts(id, name, address, ssh_user, orchestrator, conn_type, created_at) VALUES('h1','nas-01','10.0.0.5','ubuntu','docker','ssh',1)").run();
   return { server, db, cookies: { cm_session: createSession(db).token }, calls };
 };
 

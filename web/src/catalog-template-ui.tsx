@@ -139,7 +139,8 @@ export function TemplateDialog({ initial, duplicate, categories, onClose, onSave
   };
 
   const makePortVar = () => {
-    const m = /^(\d+):(.+)$/.exec(ports.trim());
+    const raw = ports.trim();
+    const m = /^(\d+):([^\r\n]+)$/.exec(raw);
     if (!m) return;
     setPorts(`${'${PORT}'}:${m[2]}`);
     toast('The host port is now ${PORT}. Set its default in the variables below.');
@@ -266,7 +267,7 @@ export function TemplateDialog({ initial, duplicate, categories, onClose, onSave
           <div className="field">
             <label htmlFor="tpl-ports">Published ports <span className="faint">(host:container per line)</span></label>
             <textarea id="tpl-ports" className="editor" style={{ minHeight: 62 }} spellCheck={false} placeholder="8080:80" value={ports} onChange={e => setPorts(e.target.value)} />
-            {!/\$\{PORT\}/.test(ports) && /^\d+:.+$/m.test(ports) && (
+            {!/\$\{PORT\}/.test(ports) && /^\d+:[^\r\n]+$/.test(ports.trim()) && (
               <div className="row" style={{ marginTop: 4 }}><button className="btn sm" onClick={makePortVar}>Ask for the port when installing</button><span className="sub">Turns the host port into a PORT variable.</span></div>
             )}
           </div>

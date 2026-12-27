@@ -53,10 +53,11 @@ describe('project page', () => {
     expect(html).not.toMatch(/casaos|alexi|claw-vm|bedatos|192\.168\.1\.|188\.40\./i);
   });
 
-  it('lists exactly the published pages in the sitemap, under the Pages URL', () => {
+  it('lists the published pages in the sitemap, including contact, under the Pages URL', () => {
     const locs = [...staticFile('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-    expect(locs.length).toBe(3);          // the 404 page is deliberately absent
+    expect(locs.length).toBe(4);          // the 404 page is deliberately absent
     expect(locs.filter(l => l.includes('404'))).toEqual([]);
+    expect(locs.some(l => l === `${SITE_URL}/contact.html`)).toBe(true);
     expect(locs.filter(l => !l.startsWith(`${SITE_URL}/`))).toEqual([]);
     for (const loc of locs) {
       const path = loc.slice(SITE_URL.length + 1);
@@ -188,5 +189,22 @@ describe('release and runtime documentation', () => {
       expect(text, name).toMatch(/write/);
       expect(text, name).toMatch(/session-only|session only/i);
     }
+  });
+});
+
+
+describe('polish documentation wording', () => {
+  it('keeps install headings, API page wording and version-neutral status accurate', () => {
+    const siteIndex = readFileSync(join(root, 'site/index.html'), 'utf8');
+    expect(siteIndex).toContain('Download the compose file and create secrets');
+    expect(siteIndex).toContain('Start the published image');
+    expect(readFileSync(join(root, 'site/api.html'), 'utf8')).toContain('kept in sync with the repository');
+    const readme = readFileSync(join(root, 'README.md'), 'utf8');
+    expect(readme).not.toContain('Compose 5.x');
+    expect(readme).toContain('Compose v2.x');
+    expect(readme).not.toContain('v1 works end to end');
+    const deploy = readFileSync(join(root, 'DEPLOY.md'), 'utf8');
+    expect(deploy).toContain('the six verification rows in section 5');
+    expect(deploy).not.toContain('the five verification rows');
   });
 });

@@ -84,7 +84,7 @@ export function GlobalSearch() {
   return (
     <div className="search" ref={box}>
       <Icon n="search" s={14} />
-      <input id="q" role="combobox" aria-expanded={open && !!q} aria-controls="q-list" autoComplete="off" placeholder="Search containers, workloads, pods" aria-label="Search containers, workloads and pods"
+      <input id="q" role="combobox" aria-haspopup="listbox" aria-expanded={open && !!q} aria-controls={open && q ? 'q-list' : undefined} aria-activedescendant={open && q && hits[sel] ? `q-opt-${sel}` : undefined} aria-autocomplete="list" autoComplete="off" placeholder="Search containers, workloads, pods" aria-label="Search containers, workloads and pods"
         value={text} onChange={e => { setText(e.target.value); setOpen(true); live(e.target.value); }} onFocus={() => setOpen(true)} onKeyDown={onKey} />
       <span className="kbd">/</span>
       {open && q && (
@@ -95,11 +95,14 @@ export function GlobalSearch() {
             return (
               <div key={g}>
                 <div className="search-h">{g === 'Pod' ? 'Pods' : `${g}s`}{more[g] > items.length ? <span className="faint"> · showing {items.length} of {more[g]}</span> : null}</div>
-                {items.map(h => (
-                  <div key={h.key} role="option" aria-selected={hits[sel] === h} className={`search-row ${hits[sel] === h ? 'on' : ''}`} onMouseEnter={() => setSel(hits.indexOf(h))} onMouseDown={e => { e.preventDefault(); pick(h); }}>
-                    <div className="name">{h.title}</div><div className="sub">{h.sub}</div>
-                  </div>
-                ))}
+                {items.map(h => {
+                  const idx = hits.indexOf(h);
+                  return (
+                    <div key={h.key} id={`q-opt-${idx}`} role="option" aria-selected={hits[sel] === h} className={`search-row ${hits[sel] === h ? 'on' : ''}`} onMouseEnter={() => setSel(idx)} onMouseDown={e => { e.preventDefault(); pick(h); }}>
+                      <div className="name">{h.title}</div><div className="sub">{h.sub}</div>
+                    </div>
+                  );
+                })}
               </div>
             );
           })}

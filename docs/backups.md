@@ -153,7 +153,7 @@ Temporary staging for chunked imports, snapshot downloads/restores and host arch
   be restored like any other stack/volume snapshot.
 - **Verify** (shield button on a snapshot row) downloads the archive, decrypts it if needed, compares its SHA-256
   with the recorded checksum and marks it **Verified** (or **Verify failed** with the reason). Downloads also verify
-  the checksum and mark the snapshot verified.
+  the checksum before streaming, but only Verify records the result.
 - **Retention badges** (`L`, `D`, `W`, `M`) show which plan retention bucket a snapshot occupies: latest, daily,
   weekly or monthly.
 

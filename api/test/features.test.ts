@@ -279,7 +279,7 @@ describe('JobStore', () => {
     const { JobStore } = await import('../src/jobs.js');
     const store = new JobStore();
     const job = store.start('t', ['a', 'b', 'c'], async p => { p.step('a'); p.log('\u001b[32mpulling\u001b[0m\rlayer 1\n\nlayer 2'); p.step('b'); return 'ok'; });
-    await new Promise(r => setTimeout(r, 20));
+    await store.drain();
     expect(job.status).toBe('done');
     expect(job.message).toBe('ok');
     expect(job.steps.map(s => s.state)).toEqual(['done', 'done', 'skipped']);
@@ -288,8 +288,9 @@ describe('JobStore', () => {
   });
   it('marks the running step failed and keeps the error', async () => {
     const { JobStore } = await import('../src/jobs.js');
-    const job = new JobStore().start('t', ['a', 'b'], async p => { p.step('a'); p.step('x'); throw new Error('boom'); });
-    await new Promise(r => setTimeout(r, 20));
+    const store = new JobStore();
+    const job = store.start('t', ['a', 'b'], async p => { p.step('a'); p.step('x'); throw new Error('boom'); });
+    await store.drain();
     expect(job.status).toBe('failed');
     expect(job.error).toBe('boom');
     expect(job.steps.map(s => `${s.label}:${s.state}`)).toEqual(['a:done', 'b:pending', 'x:failed']);

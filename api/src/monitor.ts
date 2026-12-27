@@ -198,6 +198,7 @@ export class Monitor {
   }
 
   private async reconcile(): Promise<void> {
+    for (const [key, expires] of this.expected) if (expires <= Date.now()) this.expected.delete(key);
     const a = loadAlerts(this.db);
     const hosts = this.db.prepare('SELECT id, name, status, orchestrator, last_error, disk_pct, disk_mount FROM hosts').all() as HostLite[];
     const containers = this.db.prepare('SELECT host_id, name, state, exit_code, oom_killed, restart_policy, health, stack, last_running_at, manual_stop FROM containers').all() as ContainerLite[];

@@ -15,7 +15,7 @@ import {
   SESSION_TTL_MS,
 } from '../src/sessions.js';
 import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, parseStoredPassword, passwordProblems, verifyPasswordHash } from '../src/password.js';
-import { changePassword, passwordInfo, PASSWORD_SETTING, storedPassword, verifyPassword } from '../src/auth.js';
+import { changePassword, loginBlocked, loginFailed, loginOk, passwordInfo, PASSWORD_SETTING, pruneLoginAttempts, storedPassword, verifyPassword } from '../src/auth.js';
 
 describe('password policy', () => {
   it('rejects empty and short passwords, accepts the minimum length', () => {
@@ -268,5 +268,19 @@ describe('password HTTP endpoints', () => {
     const issued = /cm_session=([^;]+)/.exec(setCookie)?.[1] ?? '';
     expect(readSession(db, issued)).not.toBeNull();
     expect((await app.inject({ method: 'GET', url: '/api/session', headers: { cookie: `cm_session=${issued}` } })).json()).toEqual({ authenticated: true });
+  });
+});
+
+
+describe('login attempt map', () => {
+  it('prunes expired IP windows and stops blocking once the window has passed', () => {
+    const ip = '203.0.113.77';
+    const t0 = 1_000_000;
+    try {
+      for (let i = 0; i < 5; i++) loginFailed(ip, t0 + i);
+      expect(loginBlocked(ip, t0 + 10)).toBe(true);
+      expect(pruneLoginAttempts(t0 + 16 * 60_000)).toBeGreaterThanOrEqual(1);
+      expect(loginBlocked(ip, t0 + 16 * 60_000)).toBe(false);
+    } finally { loginOk(ip); }
   });
 });

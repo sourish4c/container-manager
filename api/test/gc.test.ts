@@ -148,10 +148,12 @@ describe('Gc.run', () => {
     const slow = fakeHost(base());
     const orig = slow.s.exec;
     let release: () => void = () => {};
-    slow.s.exec = (cmd: string) => (cmd.startsWith('docker rm ') ? new Promise(r => { release = () => r(orig(cmd)); }) : orig(cmd));
+    let started!: () => void;
+    const reachedRm = new Promise<void>(resolve => { started = resolve; });
+    slow.s.exec = (cmd: string) => (cmd.startsWith('docker rm ') ? new Promise(r => { started(); release = () => r(orig(cmd)); }) : orig(cmd));
     const { gc: gc2 } = mkGc(slow);
     const first = gc2.run('h1', [{ kind: 'container', id: 'a'.repeat(64) }], 'admin');
-    await new Promise(r => setTimeout(r, 20));
+    await reachedRm;
     await expect(gc2.run('h1', [{ kind: 'image', id: DANG }], 'admin')).rejects.toThrow(/already running/);
     release(); await first;
   });

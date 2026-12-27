@@ -419,6 +419,19 @@ describe('circuit breaker', () => {
     } finally { await app.close(); }
   });
 
+  it('counts concurrent failures without losing increments', async () => {
+    const { sendWebhooks, createWebhook, loadWebhooks } = await import('../src/webhooks.js');
+    const db = openDb(':memory:');
+    const app = fastify();
+    app.post('/hook', async (_req, reply) => reply.code(500).send({ ok: false }));
+    const url = await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      createWebhook(db, { name: 'racy', url: `${url}/hook`, format: 'custom', template: '{"t": "{{title}}"}', rules: ['stopped'], digest: false, enabled: true });
+      await Promise.all([sendWebhooks(db, event({ rule: 'stopped' })), sendWebhooks(db, event({ rule: 'stopped' }))]);
+      expect(loadWebhooks(db)[0]!.fail_count).toBe(2);
+    } finally { await app.close(); }
+  });
+
   it('exposes the failure count and pause in the serialized view', async () => {
     const { createWebhook, serializeWebhook } = await import('../src/webhooks.js');
     const db = openDb(':memory:');
