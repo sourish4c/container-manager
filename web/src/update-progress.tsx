@@ -37,11 +37,11 @@ function ProgressModal({ jobId, onClose }: { jobId: string; onClose: () => void 
   }, [job, qc, toast]);
 
   return (
-    <Modal title={job?.title ?? 'Update'} onClose={onClose} wide footer={<button className={`btn ${done || q.isError ? 'primary' : ''}`} onClick={onClose}>{done || q.isError ? 'Close' : 'Hide (keeps running)'}</button>}>
-      {q.isError && <div className="notice" style={{ background: 'var(--red-soft)', color: 'var(--red)' }}>Lost track of this update ({(q.error as Error).message}). Check Events for the outcome.</div>}
+    <Modal title={job?.title ?? 'Job'} onClose={onClose} wide footer={<button className={`btn ${done || q.isError ? 'primary' : ''}`} onClick={onClose}>{done || q.isError ? 'Close' : 'Hide (keeps running)'}</button>}>
+      {q.isError && <div className="notice" style={{ background: 'var(--red-soft)', color: 'var(--red)' }}>Lost track of this job ({(q.error as Error).message}). Check Events or run history for the outcome.</div>}
       {!job && !q.isError && <div className="muted">Starting...</div>}
       {job && <>
-        <ol className="steps">{job.steps.map(s => <li key={s.label} className={s.state}>{mark(s.state)}<span>{s.label}</span></li>)}</ol>
+        <ol className="steps">{job.steps.map((s, i) => <li key={`${i}:${s.label}`} className={s.state}>{mark(s.state)}<span>{s.label}</span></li>)}</ol>
         <div className="sub" style={{ margin: '10px 0 6px' }}>{done ? `${job.status === 'done' ? 'Finished' : 'Stopped'} after ${secs((job.finishedAt ?? now) - job.startedAt)}` : `Running for ${secs(now - job.startedAt)}`}</div>
         {job.lines.length > 0 && <pre ref={log} className="log mono" style={{ maxHeight: 220, fontSize: 11.5, margin: 0 }}>{job.lines.slice(-200).join('\n')}</pre>}
         {job.status === 'done' && <div className="notice" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}>{job.message}</div>}

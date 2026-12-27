@@ -23,6 +23,7 @@ password; API tokens (read or write) serve scripts.
 - [Tags](https://github.com/sourish4c/container-manager/blob/main/docs/tags.md): tagging hosts, stacks, containers, workloads and backups
 - [Stacks and containers](https://github.com/sourish4c/container-manager/blob/main/docs/containers-and-stacks.md): compose editor, deployments, single containers and notes
 - [Backup centre](https://github.com/sourish4c/container-manager/blob/main/docs/backups.md): portable snapshots, database dumps, plans, cron, encryption, S3 targets, import and restore
+- [Automations](https://github.com/sourish4c/container-manager/blob/main/docs/automations.md): scheduled start, stop, restart and update actions for stacks and containers
 - [App catalog](https://github.com/sourish4c/container-manager/blob/main/docs/app-catalog.md): curated apps, custom templates and Dockerfile builds
 - [Image updates](https://github.com/sourish4c/container-manager/blob/main/docs/updates.md): registry checks, badges and applying updates
 - [Kubernetes](https://github.com/sourish4c/container-manager/blob/main/docs/kubernetes.md): clusters, workloads, pod logs, updates and clean-up

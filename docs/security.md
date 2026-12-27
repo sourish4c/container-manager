@@ -20,6 +20,7 @@ What is in place:
 - Responses carry a Content-Security-Policy (self-only scripts, same-origin connections with websockets, inline styles allowed for the UI), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, and `Strict-Transport-Security`.
 - Shell arguments built from container data are single-quote escaped, and container IDs are validated before use.
 - Creating a stack writes files and starts containers, and fetching a compose URL makes the server an HTTP client. Both are session-cookie only, and the fetch refuses `file:`/`ftp:`, credentials in the URL, link-local and metadata addresses, re-checks every redirect and caps the answer at 256 KB.
+- Schedule automations only run whitelisted `start`, `stop`, `restart` or `update` actions through the same stack/container action code and SSH validation. Rules are session-cookie only (no API tokens), targets are resolved from the database and re-checked at preflight, actions on a stack and its member containers share locks, and run history never stores secrets or compose/environment contents. Event and webhook triggers are not part of this release.
 - The host shell and the container terminal are session-cookie only (`SameSite=Strict`) and cannot be reached with an API token; opening and closing them is audited, and keystrokes or output are never logged. A host shell runs as the SSH user, which is root-equivalent through the `docker` group: give the app the smallest SSH account that can still do its job.
 
 What is not, and what you should do:

@@ -197,6 +197,15 @@ export function HelpApiPage() {
 
                 <div>
                   <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n="clock" s={15} /> Schedule Automations
+                  </b>
+                  <p className="sub" style={{ margin: '4px 0 0' }}>
+                    Schedule start, stop, restart or update actions for one or many stacks and containers on one Docker host. Rules support hourly, daily, weekly and five-field cron schedules in the server timezone, with per-target results, run history and audit entries.
+                  </p>
+                </div>
+
+                <div>
+                  <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Icon n="bell" s={15} /> Webhooks &amp; Notification Channels
                   </b>
                   <p className="sub" style={{ margin: '4px 0 0' }}>
@@ -307,6 +316,12 @@ export function HelpApiPage() {
                 </p>
               </div>
               <div>
+                <b>Schedule automations</b>
+                <p className="sub" style={{ margin: '4px 0 0' }}>
+                  Automations runs predefined start, stop, restart or update actions for one or more stacks and containers on a Docker host. Schedules support hourly, daily, weekly and five-field cron in the server timezone; runs preflight every target, execute sequentially, keep per-target results and run history, and audit both configuration and actions. Event and webhook triggers are planned for a later release. <a href="https://github.com/sourish4c/container-manager/blob/main/docs/automations.md" target="_blank" rel="noreferrer">Read the automations guide</a>.
+                </p>
+              </div>
+              <div>
                 <b>Webhooks and notification routing</b>
                 <p className="sub" style={{ margin: '4px 0 0' }}>
                   Settings &gt; Webhooks adds up to two endpoints with their own alert-type filter, optional daily digest and payload template. Choose a Slack-compatible, Discord, ntfy or Gotify format or write a custom JSON template with placeholders; URLs and extra headers are stored encrypted and never shown again. Failures retry briefly and pause the endpoint after repeated errors, and any successful channel marks the incident notified. <a href="https://github.com/sourish4c/container-manager/blob/main/docs/alerts.md#additional-webhooks" target="_blank" rel="noreferrer">Read the webhooks guide</a>.
@@ -364,7 +379,7 @@ export function HelpApiPage() {
                 <b>Recommended:</b> Authenticate automation, scripts, and webhooks using a Bearer token with the header <code>Authorization: Bearer cmt_&lt;secret&gt;</code>. Bearer tokens do not need the CSRF header. Create and manage tokens in <b>Settings &rarr; API tokens</b>.
               </p>
               <div className="notice" style={{ margin: 0 }}>
-                <b>Token scopes and session-only endpoints:</b> <code>read</code> tokens can only use GET/HEAD. <code>write</code> tokens can run normal actions (container, stack and Kubernetes workload actions/updates, notes, mutes, incident resolves, update checks and volume-backup creation <code>POST /api/containers/:id/volumes/backup</code>), but both scopes are refused on session-only routes: token and auth management, webhooks, hosts/clusters/onboarding/deploys, catalog template writes/installs, image builds and checks, compose fetch/read/edit/history, cleanup removals and pod deletion, registry/settings/tag writes, the backup centre <code>/api/backups/...</code>, database backup/restore, volume-archive download/delete, and terminals.
+                <b>Token scopes and session-only endpoints:</b> <code>read</code> tokens can only use GET/HEAD. <code>write</code> tokens can run normal actions (container, stack and Kubernetes workload actions/updates, notes, mutes, incident resolves, update checks and volume-backup creation <code>POST /api/containers/:id/volumes/backup</code>), but both scopes are refused on session-only routes: token and auth management, webhooks, hosts/clusters/onboarding/deploys, catalog template writes/installs, image builds and checks, compose fetch/read/edit/history, cleanup removals and pod deletion, registry/settings/tag writes, the backup centre <code>/api/backups/...</code>, automations <code>/api/automations/...</code>, database backup/restore, volume-archive download/delete, and terminals.
               </div>
               <p style={{ margin: 0 }}>
                 Alternatively, authenticate interactive tools by calling <code>POST /api/login</code> with the admin password to receive an HttpOnly session cookie <code>cm_session</code>. Cookie requests for state-mutating methods (<code>POST</code>, <code>PUT</code>, <code>DELETE</code>) require the <code>x-cm-csrf: 1</code> header.
@@ -960,6 +975,41 @@ export function HelpApiPage() {
                     <td><span className="badge blue">POST</span></td>
                     <td className="mono">/api/restore</td>
                     <td>Stage an uploaded database restore (session-only, raw bytes)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/automations/runs</td>
+                    <td>Automation run history, newest first (<code>?automationId=&amp;status=&amp;limit=&amp;before=</code>) (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/automations/:id/run</td>
+                    <td>Run an automation now as a job; returns <code>202 {`{ok, jobId, runId}`}</code> (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge red">DELETE</span></td>
+                    <td className="mono">/api/automations/:id</td>
+                    <td>Delete a schedule automation; run history is kept (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge amber">PUT</span></td>
+                    <td className="mono">/api/automations/:id</td>
+                    <td>Edit a schedule automation rule; omitted fields keep their saved values (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/automations/preview</td>
+                    <td>Validate a schedule and return its next run and server timezone without saving (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge blue">POST</span></td>
+                    <td className="mono">/api/automations</td>
+                    <td>Create a schedule automation rule for stacks and/or containers on one Docker host (session-only)</td>
+                  </tr>
+                  <tr>
+                    <td><span className="badge green">GET</span></td>
+                    <td className="mono">/api/automations</td>
+                    <td>List schedule automation rules with targets, schedule, next run and last result (session-only)</td>
                   </tr>
                   <tr>
                     <td><span className="badge green">GET</span></td>

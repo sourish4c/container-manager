@@ -374,6 +374,49 @@ CREATE TABLE IF NOT EXISTS backup_snapshots (
 );
 CREATE INDEX IF NOT EXISTS idx_backup_snapshots_created ON backup_snapshots(created_at);
 CREATE INDEX IF NOT EXISTS idx_backup_snapshots_source ON backup_snapshots(host_id, source_kind, source_name);
+CREATE TABLE IF NOT EXISTS automations (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  trigger_kind TEXT NOT NULL DEFAULT 'schedule',
+  host_id TEXT NOT NULL,
+  targets TEXT NOT NULL DEFAULT '[]',
+  action TEXT NOT NULL,
+  update_recreate INTEGER NOT NULL DEFAULT 0,
+  schedule_kind TEXT NOT NULL DEFAULT 'daily',
+  schedule_cron TEXT,
+  interval_hours INTEGER NOT NULL DEFAULT 6,
+  schedule_hour INTEGER NOT NULL DEFAULT 2,
+  schedule_minute INTEGER NOT NULL DEFAULT 0,
+  schedule_weekday INTEGER NOT NULL DEFAULT 0,
+  next_run_at INTEGER,
+  last_run_at INTEGER,
+  last_run_status TEXT,
+  created_by TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_automations_due ON automations(enabled, next_run_at);
+CREATE TABLE IF NOT EXISTS automation_runs (
+  id TEXT PRIMARY KEY,
+  automation_id TEXT,
+  automation_name TEXT NOT NULL,
+  trigger TEXT NOT NULL,
+  host_id TEXT NOT NULL,
+  host_name TEXT NOT NULL DEFAULT '',
+  targets TEXT NOT NULL DEFAULT '[]',
+  action TEXT NOT NULL,
+  update_recreate INTEGER NOT NULL DEFAULT 0,
+  results TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  duration_ms INTEGER,
+  error TEXT,
+  actor TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_automation_runs_started ON automation_runs(started_at, id);
+CREATE INDEX IF NOT EXISTS idx_automation_runs_automation ON automation_runs(automation_id, started_at);
 `;
 
 export function openDb(file?: string): DB {

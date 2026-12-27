@@ -13,6 +13,7 @@ import { GlobalNotesPage } from './notes-ui';
 import { HelpApiPage } from './help-ui';
 import { CatalogPage } from './catalog-ui';
 import { BackupPage, BackupProvider } from './backup-ui';
+import { AutomationsPage } from './automations-ui';
 import { AuditPage } from './audit-ui';
 import { PortsPage } from './ports-ui';
 import { NetworksPage } from './networks-ui';
@@ -52,7 +53,7 @@ function Login() {
   );
 }
 
-const TITLES: Record<string, string> = { overview: 'Overview', alerts: 'Alerts', events: 'Events', audit: 'Audit Log', hosts: 'Hosts', stacks: 'Stacks', containers: 'Containers', networks: 'Networks', ports: 'Ports', clusters: 'Clusters', workloads: 'Workloads', catalog: 'Catalog', notes: 'Notes', help: 'API & Help', backups: 'Backups', settings: 'Settings' };
+const TITLES: Record<string, string> = { overview: 'Overview', alerts: 'Alerts', events: 'Events', audit: 'Audit Log', hosts: 'Hosts', stacks: 'Stacks', containers: 'Containers', networks: 'Networks', ports: 'Ports', clusters: 'Clusters', workloads: 'Workloads', catalog: 'Catalog', notes: 'Notes', help: 'API & Help', backups: 'Backups', automations: 'Automations', settings: 'Settings' };
 
 function Shell() {
   useLiveUpdates();
@@ -114,7 +115,7 @@ function Shell() {
         {link('alerts', 'bell', 'Alerts', n)}{link('events', 'list', 'Events')}{link('audit', 'shield', 'Audit')}
         {/* The catalog, the notes and the API page are things an operator consults while working, not host lists. */}
         <div className="nav-label">Operations</div>
-        {link('catalog', 'store', 'Catalog')}{link('backups', 'archive', 'Backups')}{link('notes', 'note', 'Notes')}{link('help', 'help', 'API & Help')}
+        {link('catalog', 'store', 'Catalog')}{link('backups', 'archive', 'Backups')}{link('automations', 'clock', 'Automations')}{link('notes', 'note', 'Notes')}{link('help', 'help', 'API & Help')}
         <div className="side-foot">
           {link('settings', 'gear', 'Settings')}
           <button className="nav" onClick={toggleSide} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}><Icon n="chevrons" /><span>Collapse menu</span></button>
@@ -148,6 +149,7 @@ function Shell() {
             <Route path="/ports" element={<PortsPage />} />
             <Route path="/catalog" element={<CatalogPage />} />
             <Route path="/backups" element={<BackupPage />} />
+            <Route path="/automations" element={<AutomationsPage />} />
             <Route path="/notes" element={<GlobalNotesPage />} />
             <Route path="/help" element={<HelpApiPage />} />
             <Route path="/settings" element={<SettingsPage />} />

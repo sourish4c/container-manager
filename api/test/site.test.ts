@@ -135,7 +135,7 @@ describe('project page', () => {
       const op = line.match(/^ {4}(get|post|put|delete|patch):$/);
       if (op && path) expected.add(`${op[1].toUpperCase()} ${path}`);
     }
-    expect(expected.size).toBe(132);
+    expect(expected.size).toBe(139);
     // Every row is a set of method badges and endpoint paths; WS rows are the GET WebSocket upgrades.
     const found = new Set<string>();
     for (const row of help.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
@@ -208,6 +208,7 @@ describe('release and runtime documentation', () => {
     };
     for (const [name, text] of Object.entries(docs)) {
       expect(text, name).toContain('volumes/backup');
+      expect(text, name).toContain('automations');
       expect(text, name).toMatch(/write/);
       expect(text, name).toMatch(/session-only|session only/i);
     }

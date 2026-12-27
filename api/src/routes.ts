@@ -68,6 +68,12 @@ import { executeRestore } from './backup-restore.js';
 import { makeTempDir } from './temp-dir.js';
 import { SECURITY_HEADERS, applySecurityHeaders } from './http-security.js';
 import { drainWithin } from './shutdown.js';
+import { AutomationEngine } from './automation-engine.js';
+import {
+  createAutomationRow, deleteAutomationRow, getAutomationRow, listAutomationRows, listAutomationRuns, parseAutomationInput,
+  parseRunQuery, previewAutomationSchedule, pruneAutomationRuns, recoverInterruptedAutomationRuns, serializeAutomation,
+  updateAutomationRow,
+} from './automations.js';
 
 interface Deps { db: DB; pool: SshPool; poller: Poller; monitor: Monitor; actions: Actions; updates: Updates; history: History; gc: Gc; kubeGc: KubeGc; volumes: VolumeManager }
 
@@ -117,6 +123,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     updateCheckTimer.unref();
   }
   const jobs = new JobStore();
+  const automationEngine = new AutomationEngine({ db, actions, jobs, monitor, updates });
   const backupImports = new ImportSessions();
   backupImports.sweep();
   const importSweepTimer = setInterval(() => backupImports.sweep(), 5 * 60_000);
@@ -128,6 +135,7 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   const trackLive = (close: () => void) => { liveClosers.add(close); return () => liveClosers.delete(close); };
   app.addHook('preClose', async () => {
     closing = true;
+    automationEngine.stop();
     for (const close of [...liveClosers]) { try { close(); } catch { /* ignore */ } }
     liveClosers.clear();
   });
@@ -469,8 +477,9 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     // Notes and entity tags belong to the host they describe, so they go with it. Global notes are kept.
     deleteNotesForHost(db, id);
     deleteEntityTagsForHost(db, id);
+    const removedAutomations = db.prepare('DELETE FROM automations WHERE host_id = ?').run(id).changes;
     history.forgetHost(id);
-    monitor.logEvent(id, 'action', h!.name, `host removed by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'edit' });
+    monitor.logEvent(id, 'action', h!.name, `host removed by ${req.actor} (${viaOf(req.actor)})${removedAutomations ? `; ${removedAutomations} automation rule${removedAutomations === 1 ? '' : 's'} removed` : ''}`, { actor: req.actor, category: 'edit' });
     bus.changed();
     return { ok: true };
   });
@@ -1800,17 +1809,25 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
   });
 
   recoverInterruptedRuns(db);
+  recoverInterruptedAutomationRuns(db);
+  pruneAutomationRuns(db);
   const backupTimer = setInterval(() => {
     if (closing) return;
     void backupSchedulerTick(db, pool, jobs, monitor).catch(e => app.log.warn(`backup scheduler: ${(e as Error).message}`));
   }, 60_000);
   backupTimer.unref();
+  const automationTimer = setInterval(() => {
+    if (closing) return;
+    try { automationEngine.tick(); } catch (e) { app.log.warn(`automation scheduler: ${(e as Error).message}`); }
+  }, 60_000);
+  automationTimer.unref();
   app.addHook('onClose', async () => {
     if (updateCheckTimer) clearInterval(updateCheckTimer);
     clearInterval(backupTimer);
+    clearInterval(automationTimer);
     clearInterval(importSweepTimer);
     backupImports.clear();
-    await drainWithin(Promise.all([jobs.drain(), onboardJobs.drain()]));
+    await drainWithin(Promise.all([jobs.drain(), onboardJobs.drain(), automationEngine.drain()]));
   });
 
   /* ---- backups (stack/container/volume snapshots, plans, runs, targets) ---- */
@@ -2114,6 +2131,53 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
       bus.changed('backups');
       bad(`Target test failed: ${(e as Error).message.slice(0, 220)}`, 400);
     }
+  });
+
+  /* ---- automations (schedule triggers) ---- */
+  app.get('/api/automations', async () => listAutomationRows(db).map(row => serializeAutomation(db, row)));
+  app.post('/api/automations/preview', async req => {
+    const r = previewAutomationSchedule((req.body as any)?.schedule, new Date());
+    if (!r.ok) bad(r.problem);
+    return r;
+  });
+  app.post('/api/automations', async (req, reply) => {
+    const parsed = parseAutomationInput(db, req.body, undefined, new Date());
+    if (parsed.problem) bad(parsed.problem);
+    const row = createAutomationRow(db, parsed.data!, req.actor);
+    monitor.logEvent(row.host_id, 'action', row.name, `automation "${row.name}" created by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'automation' });
+    bus.changed('automations');
+    return reply.code(201).send(serializeAutomation(db, row));
+  });
+  app.put('/api/automations/:id', async req => {
+    const existing = getAutomationRow(db, (req.params as any).id);
+    if (!existing) bad('Automation not found', 404);
+    const parsed = parseAutomationInput(db, req.body, existing, new Date());
+    if (parsed.problem) bad(parsed.problem);
+    const row = updateAutomationRow(db, existing.id, parsed.data!, Date.now());
+    monitor.logEvent(row.host_id, 'action', row.name, `automation "${row.name}" edited by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'automation' });
+    bus.changed('automations');
+    return serializeAutomation(db, row);
+  });
+  app.delete('/api/automations/:id', async req => {
+    const existing = getAutomationRow(db, (req.params as any).id);
+    if (!existing) bad('Automation not found', 404);
+    deleteAutomationRow(db, existing.id);
+    monitor.logEvent(existing.host_id, 'action', existing.name, `automation "${existing.name}" deleted by ${req.actor} (${viaOf(req.actor)}); run history kept`, { actor: req.actor, category: 'automation' });
+    bus.changed('automations');
+    return { ok: true };
+  });
+  app.post('/api/automations/:id/run', async (req, reply) => {
+    const existing = getAutomationRow(db, (req.params as any).id);
+    if (!existing) bad('Automation not found', 404);
+    const started = automationEngine.startManual(existing.id, req.actor);
+    monitor.logEvent(existing.host_id, 'action', existing.name, `automation "${existing.name}" started by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'automation' });
+    bus.changed('automations');
+    return reply.code(202).send({ ok: true, ...started });
+  });
+  app.get('/api/automations/runs', async req => {
+    const q = parseRunQuery(req.query as any);
+    if (q.problem) bad(q.problem);
+    return listAutomationRuns(db, q);
   });
 
   /* ---- live updates ---- */

@@ -113,7 +113,7 @@ describe('graceful shutdown draining', () => {
       expect(server).toContain(token);
     }
     const routes = fs.readFileSync(join(root, 'api/src/routes.ts'), 'utf8');
-    for (const token of ['clearInterval(updateCheckTimer)', 'clearInterval(backupTimer)', 'clearInterval(importSweepTimer)', 'jobs.drain()', 'onboardJobs.drain()']) {
+    for (const token of ['clearInterval(updateCheckTimer)', 'clearInterval(backupTimer)', 'clearInterval(automationTimer)', 'automationEngine.stop()', 'clearInterval(importSweepTimer)', 'jobs.drain()', 'onboardJobs.drain()', 'automationEngine.drain()']) {
       expect(routes).toContain(token);
     }
   });

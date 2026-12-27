@@ -52,7 +52,8 @@ export function redactLog(line: string): string {
 
 export function sleep(ms: number): Promise<void> { return new Promise(r => setTimeout(r, ms)); }
 
-export function viaOf(actor: string): 'API' | 'UI' {
+export function viaOf(actor: string): 'API' | 'UI' | 'Automation' {
+  if (actor.startsWith('automation:')) return 'Automation';
   return actor.startsWith('token:') ? 'API' : 'UI';
 }
 
