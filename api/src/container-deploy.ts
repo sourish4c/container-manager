@@ -135,13 +135,14 @@ export function toCompose(f: ContainerForm): string {
   if (value(f.command).trim()) svc.command = value(f.command).trim();
   if (network === 'host') svc.network_mode = 'host';
   else if (network) { svc.networks = [network]; }
+  if (!CONTAINER_NAME_RE.test(f.name)) throw new FormError('Container name is not valid.');
   const services = Object.create(null) as Record<string, unknown>;
-  services[f.name] = svc;
+  Object.defineProperty(services, f.name, { value: svc, enumerable: true, configurable: true, writable: true });
   const doc = Object.create(null) as Record<string, unknown>;
   doc.services = services;
   if (network && network !== 'host') {
     const networks = Object.create(null) as Record<string, unknown>;
-    networks[network] = { external: true };
+    Object.defineProperty(networks, network, { value: { external: true }, enumerable: true, configurable: true, writable: true });
     doc.networks = networks;
   }
   return stringify(doc, { lineWidth: 0 });

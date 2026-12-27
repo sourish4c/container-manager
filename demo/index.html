@@ -987,9 +987,25 @@ function pageAutomations() {
 function render() {
   renderChrome();
   const r = route();
-  const pages = { overview: pageOverview, hosts: () => pageHosts(r.arg), stacks: pageStacks, containers: pageContainers, alerts: pageAlerts, events: pageEvents, audit: pageAudit, networks: pageNetworks, ports: pagePorts, clusters: pageClusters, workloads: pageWorkloads, catalog: pageCatalog, backups: () => pageBackups(r.arg), automations: pageAutomations, settings: pageSettings };
-  const page = Object.prototype.hasOwnProperty.call(pages, r.page) ? pages[r.page] : pageOverview;
-  $('content').innerHTML = page();
+  let html;
+  switch (r.page) {
+    case 'hosts': html = pageHosts(r.arg); break;
+    case 'stacks': html = pageStacks(); break;
+    case 'containers': html = pageContainers(); break;
+    case 'alerts': html = pageAlerts(); break;
+    case 'events': html = pageEvents(); break;
+    case 'audit': html = pageAudit(); break;
+    case 'networks': html = pageNetworks(); break;
+    case 'ports': html = pagePorts(); break;
+    case 'clusters': html = pageClusters(); break;
+    case 'workloads': html = pageWorkloads(); break;
+    case 'catalog': html = pageCatalog(); break;
+    case 'backups': html = pageBackups(r.arg); break;
+    case 'automations': html = pageAutomations(); break;
+    case 'settings': html = pageSettings(); break;
+    default: html = pageOverview();
+  }
+  $('content').innerHTML = html;
   if (state.panel) renderPanel();
 }
 
