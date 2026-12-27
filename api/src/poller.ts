@@ -68,7 +68,7 @@ export class Poller {
     this.db.prepare('UPDATE hosts SET next_poll_at = MIN(COALESCE(next_poll_at, ?), ?) WHERE id = ?').run(Date.now() + delayMs, Date.now() + delayMs, hostId);
   }
 
-  forget(hostId: string): void { this.stopWatcher(hostId); this.detectedAt.delete(hostId); this.statsAt.delete(hostId); this.dfAt.delete(hostId); this.pool.drop(hostId); }
+  forget(hostId: string): void { this.stopWatcher(hostId); this.detectedAt.delete(hostId); this.statsAt.delete(hostId); this.dfAt.delete(hostId); this.netAt.delete(hostId); this.apiClients.delete(hostId); this.pool.drop(hostId); }
 
   private tick(): void {
     // Oldest-due first, at most MAX_CONCURRENT_POLLS at a time so a burst of due hosts does not open a burst of SSH handshakes. The rest stay due and start on a later tick.

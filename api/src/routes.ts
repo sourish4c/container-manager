@@ -1892,8 +1892,6 @@ export function registerRoutes(app: FastifyInstance, d: Deps): void {
     const cleanup = () => { try { fs.rmSync(got.dir, { recursive: true, force: true }); } catch { /* ignore */ } };
     reply.raw.on('close', cleanup);
     reply.raw.on('finish', cleanup);
-    db.prepare('UPDATE backup_snapshots SET verified_at = ?, verify_error = NULL WHERE id = ?').run(Date.now(), id);
-    bus.changed('backups');
     monitor.logEvent(got.row.host_id, 'action', got.row.source_name, `backup snapshot ${got.row.source_name} downloaded by ${req.actor} (${viaOf(req.actor)})`, { actor: req.actor, category: 'backup' });
     const name = path.posix.basename(got.row.object_key).replace(/\.cmenc$/, '');
     reply.header('Content-Type', 'application/gzip').header('Content-Length', fs.statSync(got.file).size).header('Content-Disposition', `attachment; filename="${name}"`).header('Cache-Control', 'no-store');

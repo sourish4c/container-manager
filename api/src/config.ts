@@ -20,7 +20,6 @@ export const config = {
   sshKeyFile: process.env.CM_SSH_KEY_FILE ?? '/run/secrets/cm_ssh_key',
   sshPubFile: process.env.CM_SSH_PUB_FILE ?? '/run/secrets/cm_ssh_key.pub',
   encryptionKey: readSecret('CM_ENCRYPTION_KEY_FILE', 'CM_ENCRYPTION_KEY'),
-  sessionSecret: readSecret('CM_SESSION_SECRET_FILE', 'CM_SESSION_SECRET'),
   adminPassword: readSecret('CM_ADMIN_PASSWORD_FILE', 'CM_ADMIN_PASSWORD'),
   slackWebhookDefault: readSecret('CM_SLACK_WEBHOOK_FILE', 'CM_SLACK_WEBHOOK'),
   cookieSecure: process.env.CM_COOKIE_SECURE === 'true',
@@ -34,7 +33,6 @@ export const config = {
 export function assertConfig(): void {
   const missing: string[] = [];
   if (!config.encryptionKey) missing.push('CM_ENCRYPTION_KEY');
-  if (!config.sessionSecret) missing.push('CM_SESSION_SECRET');
   if (!config.adminPassword) missing.push('CM_ADMIN_PASSWORD');
   if (missing.length) throw new Error(`Missing required config: ${missing.join(', ')}`);
 }

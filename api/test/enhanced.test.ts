@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import { openDb } from '../src/db.js';
@@ -203,11 +203,10 @@ describe('compose history', () => {
     expect(calls).toEqual(['redeploy', 'redeploy']);
 
     let job: any = null;
-    for (let i = 0; i < 40; i++) {
+    await vi.waitFor(async () => {
       job = (await app.inject({ url: `/api/jobs/${jobId}`, headers })).json();
-      if (job.status !== 'running') break;
-      await new Promise(r => setTimeout(r, 25));
-    }
+      expect(job.status).toBe('done');
+    });
     expect(job.status).toBe('done');
     expect(job.message).toContain('Saved and redeployed');
     expect(job.lines.join('\n')).toContain('up -d');
@@ -234,11 +233,10 @@ describe('kubernetes workload update route', () => {
     const started = await app.inject({ method: 'POST', url, headers, payload: { action: 'update', async: true } });
     expect(started.statusCode, started.body).toBe(202);
     let job: any = null;
-    for (let i = 0; i < 20; i++) {
+    await vi.waitFor(async () => {
       job = (await app.inject({ url: `/api/jobs/${started.json().jobId}`, headers })).json();
-      if (job.status !== 'running') break;
-      await new Promise(r => setTimeout(r, 10));
-    }
+      expect(job.status).toBe('done');
+    });
     expect(job.status).toBe('done');
     expect(calls).toEqual(['update', 'update']);
   });

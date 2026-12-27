@@ -45,12 +45,12 @@ export function resetDigestState(): void { sending = false; lastFailure = 0; }
 
 /**
  * Called every minute. The day is only marked as done once the digest actually went out (or there was
- * nothing to report), so a Slack or webhook outage at the configured hour is retried every few minutes
- * instead of losing the day.
+ * nothing to report), so a failure near the hour boundary is retried later the same day instead of losing
+ * the day.
  */
 export async function digestTick(db: DB, now = new Date(), send: (db: DB) => Promise<{ sent: boolean; count: number; error?: string }> = sendDigest): Promise<'sent' | 'empty' | 'failed' | 'skipped'> {
   const d = loadDigest(db);
-  if (!d.enabled || now.getHours() !== d.hour) return 'skipped';
+  if (!d.enabled || now.getHours() < d.hour) return 'skipped';
   const day = now.toDateString();
   if (getSetting<string>(db, 'digestLastDay', '') === day) return 'skipped';
   if (sending || now.getTime() - lastFailure < RETRY_MS) return 'skipped';

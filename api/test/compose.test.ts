@@ -34,10 +34,10 @@ describe('compose files', () => {
     }
   });
 
-  it('mounts the same five secrets in both', () => {
+  it('mounts the same four secrets in both', () => {
     const top = (file: string) => Object.keys(compose(file).secrets).sort();
     expect(top('docker-compose.ghcr.yml')).toEqual(top('docker-compose.yml'));
-    expect(top('docker-compose.yml')).toEqual(['cm_admin_password', 'cm_encryption_key', 'cm_session_secret', 'cm_ssh_key', 'cm_ssh_key_pub']);
+    expect(top('docker-compose.yml')).toEqual(['cm_admin_password', 'cm_encryption_key', 'cm_ssh_key', 'cm_ssh_key_pub']);
   });
 
   it('passes runtime, proxy and logging settings through identically', () => {
@@ -63,7 +63,16 @@ describe('compose files', () => {
     expect(deploy).toContain('--exclude .deploy.env');
     expect(deploy).toContain('--exclude PUBLISHING.md');
     expect(deploy).toContain('--exclude gaps.md');
+    expect(deploy).toContain('git status --porcelain');
+    expect(deploy).not.toContain('git diff --quiet HEAD');
+    expect(deploy).toContain("printf '%q'");
+    expect(deploy).not.toContain('session_secret');
+    expect(readFileSync(resolve(root, 'scripts/init-secrets.sh'), 'utf8')).not.toContain('session_secret');
     expect(readFileSync(resolve(root, 'docker-compose.yml'), 'utf8')).not.toContain('deploy.sh');
+    expect(dockerfile).toMatch(/python3=3\.11\.2-1\+b1/);
+    expect(dockerfile).toMatch(/smbclient=2:4\.17\.12\+dfsg-0\+deb12u4/);
+    expect(dockerfile).toContain("process.env.CM_PORT||3100");
+    expect(dockerfile).not.toContain("127.0.0.1:3100/api/health");
   });
 
   it('builds from source in one and pulls ghcr in the other', () => {

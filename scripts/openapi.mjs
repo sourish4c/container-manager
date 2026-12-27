@@ -226,6 +226,9 @@ const ASYNC_POSTS = new Set([
   '/api/backups/plans/:id/run',
 ]);
 
+// Routes auth-gate.ts leaves open: health, login, session status and the onboarding callback.
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/login', '/api/session', '/api/onboard/:hostId']);
+
 const yamlString = (s) => `'${String(s).replace(/'/g, "''")}'`;
 const operationId = (method, path) =>
   method +
@@ -288,7 +291,7 @@ function build() {
     out.push(`  ${template(path)}:`);
     const ops = byPath.get(path).sort((a, b) => 'get post put delete'.indexOf(a[0]) - 'get post put delete'.indexOf(b[0]));
     for (const [method, tag, summary] of ops) {
-      const publicRoute = path === '/api/health' || path === '/api/login';
+      const publicRoute = PUBLIC_ROUTES.has(path);
       const asyncPost = method === 'post' && ASYNC_POSTS.has(path);
       out.push(`    ${method}:`);
       out.push(`      tags: [${tag}]`);

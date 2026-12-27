@@ -12,6 +12,7 @@ import { config, MAX_JSON_BODY_BYTES } from '../src/config.js';
 import { JobStore } from '../src/jobs.js';
 import { SHUTDOWN_DRAIN_MS, drainWithin } from '../src/shutdown.js';
 import { makeTempDir, pruneTempRoot } from '../src/temp-dir.js';
+import { Poller } from '../src/poller.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -107,12 +108,31 @@ describe('graceful shutdown draining', () => {
 
   it('server shutdown stops timers and drains jobs, polls, updates and notifications before closing SSH', () => {
     const server = fs.readFileSync(join(root, 'api/src/server.ts'), 'utf8');
-    for (const token of ['poller.stop()', 'updates.stop()', 'monitor.stop()', 'poller.drain()', 'updates.drain()', 'monitor.drain()', 'SHUTDOWN_DRAIN_MS', 'clearInterval(monitorTick)', 'pool.closeAll()', 'bus.stop()']) {
+    for (const token of ['poller.stop()', 'updates.stop()', 'monitor.stop()', 'poller.drain()', 'updates.drain()', 'monitor.drain()', 'SHUTDOWN_DRAIN_MS', 'clearInterval(monitorTick)', 'clearInterval(loginPruneTick)', 'pool.closeAll()', 'bus.stop()']) {
       expect(server).toContain(token);
     }
     const routes = fs.readFileSync(join(root, 'api/src/routes.ts'), 'utf8');
     for (const token of ['clearInterval(updateCheckTimer)', 'clearInterval(backupTimer)', 'clearInterval(importSweepTimer)', 'jobs.drain()', 'onboardJobs.drain()']) {
       expect(routes).toContain(token);
     }
+  });
+});
+
+
+describe('poller per-host maps', () => {
+  it('forget clears every per-host cache and transport client', () => {
+    const db = openDb(':memory:');
+    const dropped: string[] = [];
+    const poller = new Poller(db, { drop: (id: string) => dropped.push(id) } as never, { logEvent() {}, schedule() {} } as never);
+    const maps = poller as unknown as {
+      detectedAt: Map<string, number>; statsAt: Map<string, number>; dfAt: Map<string, number>;
+      netAt: Map<string, number>; apiClients: Map<string, unknown>;
+    };
+    for (const m of [maps.detectedAt, maps.statsAt, maps.dfAt, maps.netAt]) m.set('h1', 1);
+    maps.apiClients.set('h1', { client: {} });
+    poller.forget('h1');
+    for (const m of [maps.detectedAt, maps.statsAt, maps.dfAt, maps.netAt, maps.apiClients]) expect(m.has('h1')).toBe(false);
+    expect(dropped).toEqual(['h1']);
+    db.close();
   });
 });

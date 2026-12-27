@@ -16,11 +16,10 @@ mkdir -p "$dir" data
 case "$dir" in /*) secret_dir=$dir;; *) secret_dir="$base/$dir";; esac
 cd "$secret_dir"
 [ -f encryption_key ] || openssl rand -base64 32 | tr -d '\n' > encryption_key
-[ -f session_secret ] || openssl rand -base64 48 | tr -d '\n' > session_secret
 [ -f admin_password ] || openssl rand -base64 18 | tr -d '/+=\n' > admin_password
 [ -f id_ed25519 ]     || ssh-keygen -q -t ed25519 -N '' -C container-manager -f id_ed25519
 chmod 700 "$secret_dir"
-chmod 600 encryption_key session_secret admin_password id_ed25519
+chmod 600 encryption_key admin_password id_ed25519
 chmod 644 id_ed25519.pub
 if [ "$(id -u)" = "0" ]; then
   chown -R "$CM_UID:$CM_GID" "$secret_dir" "$base/data"

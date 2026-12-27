@@ -54,7 +54,9 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Build the assets
-        run: scripts/release-checksums.sh '${{ steps.tag.outputs.tag }}' dist/release
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: scripts/release-checksums.sh "$TAG" dist/release
 
       - name: Sign the checksums
         working-directory: dist/release

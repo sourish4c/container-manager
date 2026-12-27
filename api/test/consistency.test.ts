@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CATEGORIES } from '../src/audit.js';
@@ -67,5 +68,19 @@ describe('server and web lists agree', () => {
     expect(release).toContain("github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))");
     expect(security).not.toContain('certificate-identity-regexp');
     expect(security).toContain('release.yml@refs/tags/vX.Y.Z');
+  });
+});
+
+
+describe('workflows and scripts', () => {
+  const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  it('validates shell scripts and keeps release dispatch input out of shell interpolation', () => {
+    for (const script of ['scripts/deploy-remote.sh', 'scripts/init-secrets.sh', 'scripts/release-checksums.sh']) {
+      expect(() => execFileSync('bash', ['-n', join(rootDir, script)], { stdio: 'pipe' })).not.toThrow();
+    }
+    const release = readFileSync(join(rootDir, '.github/workflows/release.yml'), 'utf8');
+    expect(release).toContain('TAG: ${{ steps.tag.outputs.tag }}');
+    expect(release).toContain('scripts/release-checksums.sh "$TAG" dist/release');
+    expect(release).not.toMatch(/scripts\/release-checksums\.sh '\$\{\{/);
   });
 });

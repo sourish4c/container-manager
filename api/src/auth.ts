@@ -43,15 +43,21 @@ const attempts = new Map<string, { n: number; first: number }>();
 const WINDOW_MS = 15 * 60000, MAX_FAILS = 5;
 /** One wording for every rate-limited response, so the window and the text cannot drift apart. */
 export const RATE_LIMIT_MSG = 'Too many attempts. Try again in 15 minutes.';
-export function loginBlocked(ip: string): boolean {
+export function loginBlocked(ip: string, now = Date.now()): boolean {
   const a = attempts.get(ip);
   if (!a) return false;
-  if (Date.now() - a.first > WINDOW_MS) { attempts.delete(ip); return false; }
+  if (now - a.first > WINDOW_MS) { attempts.delete(ip); return false; }
   return a.n >= MAX_FAILS;
 }
-export function loginFailed(ip: string): void {
+export function loginFailed(ip: string, now = Date.now()): void {
   const a = attempts.get(ip);
-  if (!a || Date.now() - a.first > WINDOW_MS) attempts.set(ip, { n: 1, first: Date.now() });
+  if (!a || now - a.first > WINDOW_MS) attempts.set(ip, { n: 1, first: now });
   else a.n++;
 }
 export function loginOk(ip: string): void { attempts.delete(ip); }
+/** Drop expired login-attempt windows; called periodically so rotating source IPs cannot grow the map forever. */
+export function pruneLoginAttempts(now = Date.now()): number {
+  let removed = 0;
+  for (const [ip, a] of attempts) if (now - a.first > WINDOW_MS) { attempts.delete(ip); removed++; }
+  return removed;
+}

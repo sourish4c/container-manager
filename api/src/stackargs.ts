@@ -6,7 +6,7 @@ import { SAFE_NAME_RE, sq } from './util.js';
  * The stack update has to cope with two host realities:
  *  - a service with `build:` and a local image cannot be pulled from a registry, which makes a plain
  *    `compose pull` exit non-zero for the whole stack;
- *  - `compose up -d` does not recreate a container whose image tag moved (verified on Compose 5.x),
+ *  - `compose up -d` does not recreate a container whose image tag moved (verified on Docker Compose v2),
  *    so a "recreate needed" stack needs `--force-recreate` for the stale services only.
  */
 

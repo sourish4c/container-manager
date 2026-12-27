@@ -12,7 +12,8 @@ RUN npm run build
 
 FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS api
 WORKDIR /a
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3=3.11.2-1+b1 make=4.3-4.1 g++=4:12.2.0-3 \
  && rm -rf /var/lib/apt/lists/*
 COPY api/package.json api/package-lock.json ./
 RUN npm ci
@@ -26,7 +27,8 @@ ARG CM_BUILD_DATE=
 ENV CM_COMMIT=$CM_COMMIT CM_BUILD_DATE=$CM_BUILD_DATE NODE_ENV=production CM_DATA_DIR=/data CM_WEB_DIR=/app/web CM_PORT=3100
 WORKDIR /app
 # smbclient lets a backup target be an SMB/NAS share without installing anything on managed hosts.
-RUN apt-get update && apt-get install -y --no-install-recommends smbclient tar \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      smbclient=2:4.17.12+dfsg-0+deb12u4 tar=1.34+dfsg-1.2+deb12u1 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=api /a/node_modules ./node_modules
 COPY --from=api /a/dist ./dist
@@ -37,5 +39,5 @@ RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 3100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3100/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.CM_PORT||3100)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/server.js"]

@@ -168,13 +168,13 @@ export function listTokens(db: DB): SerializedToken[] {
 }
 
 export function createToken(db: DB, input: { name: string; scope: TokenScope; expiresInDays?: number | null }): { token: string } & SerializedToken {
-  const nonRevoked = db.prepare('SELECT name FROM api_tokens WHERE revoked_at IS NULL').all() as { name: string }[];
-  const err = validateTokenInput(input, nonRevoked);
+  const now = Date.now();
+  const active = db.prepare('SELECT name FROM api_tokens WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)').all(now) as { name: string }[];
+  const err = validateTokenInput(input, active);
   if (err) throw new Error(err);
 
   const { token, prefix, hash } = newToken();
   const id = crypto.randomUUID();
-  const now = Date.now();
   const days = input.expiresInDays ? Number(input.expiresInDays) : null;
   const expiresAt = days ? now + days * 24 * 3600 * 1000 : null;
 
@@ -227,6 +227,7 @@ export function findActiveByToken(db: DB, plainToken: string): TokenRow | null {
 const lastTouched = new Map<string, number>();
 
 export function touchLastUsed(db: DB, tokenId: string, now = Date.now()): boolean {
+  for (const [id, ts] of lastTouched) if (id !== tokenId && now - ts > 60_000) lastTouched.delete(id);
   const last = lastTouched.get(tokenId) ?? 0;
   if (now - last < 60_000) return false;
   lastTouched.set(tokenId, now);

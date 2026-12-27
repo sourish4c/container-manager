@@ -51,6 +51,14 @@ describe('the OpenAPI description', () => {
     expect(spec).toContain(`  version: ${version}\n`);
   });
 
+  it('marks exactly the public routes as needing no authentication', () => {
+    for (const [method, path] of [['get', '/api/health'], ['post', '/api/login'], ['get', '/api/session'], ['post', '/api/onboard/{hostId}']] as const) {
+      expect(operation(method, path), `${method} ${path}`).toContain('security: []');
+    }
+    expect(operation('get', '/api/state')).not.toContain('security: []');
+    expect(operation('get', '/api/version')).not.toContain('security: []');
+  });
+
   it('says how to authenticate, and which routes need a session rather than a token', () => {
     expect(spec).toContain('cookieAuth');
     expect(spec).toContain('bearerAuth');

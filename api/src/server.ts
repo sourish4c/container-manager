@@ -6,6 +6,7 @@ import websocket from '@fastify/websocket';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertConfig, config, MAX_JSON_BODY_BYTES } from './config.js';
+import { pruneLoginAttempts } from './auth.js';
 import { applyPendingRestore, dailyBackup } from './backup.js';
 import { openDb } from './db.js';
 import { History } from './history.js';
@@ -76,6 +77,8 @@ poller.start();
 updates.start();
 const monitorTick = setInterval(() => monitor.schedule(1000), 30000);
 monitorTick.unref();
+const loginPruneTick = setInterval(() => pruneLoginAttempts(), 10 * 60_000);
+loginPruneTick.unref();
 const backupTick = () => dailyBackup(db, config.dataDir).then(n => { if (n) app.log.info(`daily backup written: ${n}`); }).catch(e => app.log.warn(`daily backup failed: ${e.message}`));
 const backupFirst = setTimeout(backupTick, 60_000);
 backupFirst.unref();
@@ -91,6 +94,7 @@ const shutdown = async () => {
   updates.stop();
   monitor.stop();
   clearInterval(monitorTick);
+  clearInterval(loginPruneTick);
   clearTimeout(backupFirst);
   clearInterval(backupEvery);
   // Restore waits for this exit; never let a stuck socket or job keep the old database alive.

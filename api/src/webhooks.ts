@@ -346,10 +346,15 @@ function finish(db: DB, row: WebhookRow, res: SendResult, now = Date.now()): Sen
       .run(now, res.status ?? null, row.id);
     return res;
   }
-  const fails = (row.fail_count ?? 0) + 1;
-  const pauseUntil = fails >= FAILURE_THRESHOLD ? now + PAUSE_MS : null;
-  db.prepare('UPDATE webhooks SET last_status = ?, last_error = ?, fail_count = ?, paused_until = COALESCE(?, paused_until) WHERE id = ?')
-    .run(res.status ?? null, res.error ?? 'send failed', fails, pauseUntil, row.id);
+  // Read the current count inside the write transaction so two concurrent failures cannot both write the same count.
+  db.transaction(() => {
+    const cur = db.prepare('SELECT fail_count FROM webhooks WHERE id = ?').get(row.id) as { fail_count: number } | undefined;
+    if (!cur) return;
+    const fails = (cur.fail_count ?? 0) + 1;
+    const pauseUntil = fails >= FAILURE_THRESHOLD ? now + PAUSE_MS : null;
+    db.prepare('UPDATE webhooks SET last_status = ?, last_error = ?, fail_count = ?, paused_until = COALESCE(?, paused_until) WHERE id = ?')
+      .run(res.status ?? null, res.error ?? 'send failed', fails, pauseUntil, row.id);
+  })();
   return res;
 }
 

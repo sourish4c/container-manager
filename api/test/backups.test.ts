@@ -662,3 +662,38 @@ describe('backup import sessions', () => {
     expect(fs.existsSync(second.dir)).toBe(false);
   });
 });
+
+
+describe('snapshot download', () => {
+  it('streams the archive after verifying its checksum without recording verification', async () => {
+    const cryptoMod = await import('node:crypto');
+    const payload = Buffer.from('snapshot-bytes');
+    const checksum = cryptoMod.createHash('sha256').update(payload).digest('hex');
+    const pool = {
+      get: () => ({
+        exec: async (cmd: string) => {
+          if (cmd.includes('stat -c %s')) return { code: 0, stdout: String(payload.length), stderr: '' };
+          return { code: 0, stdout: '', stderr: '' };
+        },
+        streamBinary: async (_cmd: string, onData: (b: Buffer) => void, onClose: (code: number) => void) => {
+          onData(payload);
+          onClose(0);
+          return { close() {} };
+        },
+      }),
+    };
+    const { server, db, cookies } = await seedApp({ pool });
+    try {
+      const t = await server.inject({ method: 'POST', url: '/api/backups/targets', cookies, headers: H, payload: { name: 'Local', kind: 'local', hostId: 'h1', path: '/backups' } });
+      expect(t.statusCode, t.body).toBe(201);
+      db.prepare(`INSERT INTO backup_snapshots(id, target_id, run_id, source_kind, host_id, host_name, source_name, object_key, created_at, finished_at, status, size_bytes, checksum, manifest)
+        VALUES('dl1', ?, 'r1', 'stack', 'h1', 'nas-one', 'media', 'nas-one/snap-stack-media-2026-01-05T12-00-00-000Z-abcdef12.tar.gz', ?, ?, 'succeeded', ?, ?, '{}')`)
+        .run(t.json().id, Date.now() - 1000, Date.now() - 500, payload.length, checksum);
+      const res = await server.inject({ method: 'GET', url: '/api/backups/snapshots/dl1/download', cookies });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.rawPayload.equals(payload)).toBe(true);
+      const row = db.prepare('SELECT verified_at, verify_error FROM backup_snapshots WHERE id = ?').get('dl1') as { verified_at: number | null; verify_error: string | null };
+      expect(row).toEqual({ verified_at: null, verify_error: null });
+    } finally { await server.close(); }
+  });
+});
