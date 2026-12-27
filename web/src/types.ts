@@ -140,6 +140,28 @@ export interface BackupOverview {
   overview: BackupOverviewItem[];
   counts: { snapshots: number; plans: number; runs: number; targets: number; all: number; withBackups: number; unprotected: number; failing: number; stale: number };
 }
+export type AutomationAction = 'start' | 'stop' | 'restart' | 'update';
+export type AutomationTargetKind = 'stack' | 'container';
+export interface AutomationTarget { kind: AutomationTargetKind; name: string }
+export type AutomationScheduleKind = 'hourly' | 'daily' | 'weekly' | 'cron';
+export interface AutomationScheduleView { kind: AutomationScheduleKind; intervalHours?: number; hour?: number; minute?: number; weekday?: number; cron?: string }
+export interface AutomationView {
+  id: string; name: string; enabled: boolean; triggerKind: 'schedule';
+  hostId: string; hostName: string | null; hostStatus: string | null; hostMissing: boolean;
+  targets: AutomationTarget[]; action: AutomationAction; updateRecreate: boolean;
+  schedule: AutomationScheduleView; nextRunAt: number | null; lastRunAt: number | null; lastRunStatus: string | null;
+  createdBy: string | null; createdAt: number; updatedAt: number;
+}
+export interface AutomationTargetResult { kind: AutomationTargetKind; name: string; status: 'succeeded' | 'failed' | 'skipped'; message: string }
+export interface AutomationRunView {
+  id: string; automationId: string | null; automationName: string; trigger: 'schedule' | 'manual';
+  hostId: string; hostName: string; targets: AutomationTarget[]; action: AutomationAction; updateRecreate: boolean;
+  results: AutomationTargetResult[]; status: 'running' | 'succeeded' | 'partial' | 'failed' | 'skipped';
+  startedAt: number; finishedAt: number | null; durationMs: number | null; error: string | null; actor: string | null;
+}
+export interface AutomationRunsResponse { runs: AutomationRunView[]; hasMore: boolean; nextBefore: string | null }
+export interface AutomationPreview { ok: boolean; schedule?: AutomationScheduleView; nextRunAt?: number; timezone?: string }
+
 export interface ApiTokenItem {
   id: string; name: string; prefix: string; scope: 'read' | 'write'; createdAt: number; lastUsedAt: number | null;
   expiresAt: number | null; revokedAt: number | null; status: 'active' | 'expired' | 'revoked';

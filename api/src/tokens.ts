@@ -79,6 +79,7 @@ const SESSION_ONLY_RULES: Array<{ method?: string; pattern: RegExp }> = [
   { method: 'DELETE', pattern: /^\/api\/containers\/[^/]+\/volumes\/backups\/[^/]+(\/|$)/ },
   { pattern: /^\/api\/auth(\/|$)/ },
   { pattern: /^\/api\/webhooks(\/|$)/ },
+  { pattern: /^\/api\/automations(\/|$)/ },
   { method: 'PUT', pattern: /^\/api\/settings(\/|$)/ },
   { method: 'PUT', pattern: /^\/api\/tags(\/|$)/ },
   { method: 'POST', pattern: /^\/api\/settings\/slack-test(\/|$)/ },

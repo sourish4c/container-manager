@@ -564,7 +564,7 @@ function renderChrome() {
     <div class="nav-label">Monitor</div>
     ${item('alerts', 'bell', 'Alerts', n)}${item('events', 'list', 'Events')}${item('audit', 'check', 'Audit')}
     <div class="nav-label">Operations</div>
-    ${item('catalog', 'store', 'Catalog')}${item('backups', 'archive', 'Backups')}${item('notes', 'list', 'Notes')}${item('help', 'file', 'API & Help')}
+    ${item('catalog', 'store', 'Catalog')}${item('backups', 'archive', 'Backups')}${item('automations', 'clock', 'Automations')}${item('notes', 'list', 'Notes')}${item('help', 'file', 'API & Help')}
     <div class="side-foot">${item('settings', 'gear', 'Settings')}</div>`;
   /* The page names itself in its own heading; the bar only carries a way back from a detail page. */
   const crumb = r.page === 'hosts' && r.arg ? `<a class="crumb-back" href="#/hosts">${ic('chev', 13)}Hosts</a>` : '';
@@ -848,11 +848,11 @@ function pageSettings() {
 
   <section class="sec" id="s-about"><div class="sec-head"><h2>About</h2><p>This build, the instance it runs on, and where the project lives.</p></div>
   <div class="sec-grid"><div class="sec-col"><div class="card"><div class="card-h"><div class="spacer"></div><span class="badge green">on the latest release</span></div><div class="card-b">
-    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.33.7</span></dd>
+    <dl class="kv" style="margin:0"><dt>Version</dt><dd><span class="mono">v0.34.0</span></dd>
       <dt>Build</dt><dd><span class="mono">demo</span> <span class="sub">2026-12-27</span></dd>
-      <dt>Latest</dt><dd><span class="mono">v0.33.7</span> <span class="sub">checked 3 h ago</span></dd></dl>
+      <dt>Latest</dt><dd><span class="mono">v0.34.0</span> <span class="sub">checked 3 h ago</span></dd></dl>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-action="noop">${ic('restart', 14)}Check now</button>
-      <button class="btn" data-action="noop">What changed in 0.33.7</button><button class="btn" data-action="noop">All releases</button></div>
+      <button class="btn" data-action="noop">What changed in 0.34.0</button><button class="btn" data-action="noop">All releases</button></div>
     <div class="about-sec">Project</div>
     <div class="about-links">${link('Repository', 'GitHub')}${link('Website', 'Project site')}${link('Documentation', 'Guides and runbook')}${link('Container image', 'ghcr.io/sourish4c/container-manager')}${link('Security policy', 'How to report')}</div>
     <div class="about-sec">This instance</div>
@@ -972,10 +972,22 @@ function pageAudit() {
   </tbody></table></div>
   <div class="pager-bottom"><span class="sub">${rows.length} events loaded</span><button class="btn" disabled>Load more</button></div>`;
 }
+function pageAutomations() {
+  return `<div class="page-head"><div><h1>Automations</h1><p>Schedule start, stop, restart or update actions for one or more stacks and containers on a Docker host.</p></div><div class="spacer"></div><button class="btn primary" data-action="noop">${ic('plus', 14)}New automation</button></div>
+  <div class="card tbl-wrap"><table class="backup-table"><thead><tr><th>Name</th><th>Targets / action</th><th>Schedule</th><th>Last run</th><th>Enabled</th><th></th></tr></thead><tbody>
+    <tr><td><div class="name">${ic('clock', 14)} Nightly-restart</div><div class="sub">nas-01 <span class="badge green">online</span></div></td><td>Restart<div class="sub">media, worker <span class="badge plain">2</span></div></td><td>daily 02:30<div class="sub">next Jan 5, 02:30 (UTC)</div></td><td><span class="badge green">Succeeded</span><div class="sub">Jan 4, 02:30</div></td><td><span class="badge green">enabled</span></td><td><div class="row-actions"><button class="btn sm primary" data-action="noop">${ic('play', 12)}Run now</button><button class="btn sm">Edit</button></div></td></tr>
+    <tr><td><div class="name">${ic('clock', 14)} Weekly-update</div><div class="sub">media-01 <span class="badge green">online</span></div></td><td>Update (recreate)<div class="sub">media <span class="badge plain">1</span></div></td><td>weekly Monday 03:00<div class="sub">next Jan 5, 03:00 (UTC)</div></td><td><span class="badge amber">Partial</span><div class="sub">Jan 1, 03:00</div></td><td><span class="badge green">enabled</span></td><td><div class="row-actions"><button class="btn sm primary" data-action="noop">${ic('play', 12)}Run now</button><button class="btn sm">Edit</button></div></td></tr>
+  </tbody></table></div>
+  <div class="card" style="margin-top:16px"><div class="card-h"><h2>Run history</h2><div class="spacer"></div><span class="sub">Newest first</span></div>
+  <div class="card-b"><table class="backup-table"><thead><tr><th>Status</th><th>Automation / trigger</th><th>Action / targets</th><th>Host</th><th>Started</th><th></th></tr></thead><tbody>
+    <tr><td><span class="badge green">Succeeded</span></td><td>Nightly-restart<div class="sub">schedule · automation:Nightly-restart</div></td><td>Restart<div class="sub">media, worker</div></td><td>nas-01</td><td>Jan 4, 02:30<div class="sub">18 s</div></td><td></td></tr>
+    <tr><td><span class="badge amber">Partial</span></td><td>Weekly-update<div class="sub">schedule · automation:Weekly-update</div></td><td>Update (recreate)<div class="sub">media</div></td><td>media-01</td><td>Jan 1, 03:00<div class="sub">2 min 4 s</div></td><td></td></tr>
+  </tbody></table></div></div>`;
+}
 function render() {
   renderChrome();
   const r = route();
-  const pages = { overview: pageOverview, hosts: () => pageHosts(r.arg), stacks: pageStacks, containers: pageContainers, alerts: pageAlerts, events: pageEvents, audit: pageAudit, networks: pageNetworks, ports: pagePorts, clusters: pageClusters, workloads: pageWorkloads, catalog: pageCatalog, backups: () => pageBackups(r.arg), settings: pageSettings };
+  const pages = { overview: pageOverview, hosts: () => pageHosts(r.arg), stacks: pageStacks, containers: pageContainers, alerts: pageAlerts, events: pageEvents, audit: pageAudit, networks: pageNetworks, ports: pagePorts, clusters: pageClusters, workloads: pageWorkloads, catalog: pageCatalog, backups: () => pageBackups(r.arg), automations: pageAutomations, settings: pageSettings };
   $('content').innerHTML = (pages[r.page] || pageOverview)();
   if (state.panel) renderPanel();
 }

@@ -13,5 +13,6 @@ export const AUDIT_CATEGORIES = [
   'token',
   'auth',
   'webhook',
+  'automation',
 ] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];

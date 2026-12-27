@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.0
+
+- **Schedule automations (V1):** new Automations page under Operations and session-only API for scheduling `start`, `stop`, `restart` or `update` actions for one or more stacks and containers on one Docker host. Rules support hourly, daily, weekly and five-field cron schedules in the server timezone, a single shared action per rule (stack update with optional recreate), a server-backed next-run preview and a manual Run now action.
+- **Safe multi-target execution:** preflight checks the host, every target, action eligibility, duplicates and stack/member overlap before changing anything; targets run sequentially through the existing Actions code with shared stack/member locks, per-target results and `succeeded`/`partial`/`failed`/`skipped` run statuses. Run history is paginated, retained for 90 days or 1000 runs, kept when a rule or host is deleted, and recovered as failed after interruption.
+- **Concurrency and audit:** one active automation run per host with a global cap of four runs, atomic next-run advancement, skipped overlap records, update-status refresh after update runs, host deletion cleanup, and a new `automation` audit category with `automation:<rule name>` action actors.
+- **Docs and contracts:** new `docs/automations.md` guide, API/Help/OpenAPI/site/demo updates and full session-only token policy updates. Additive API endpoints only; 594 tests in 36 files.
+
 ## 0.33.7
 
 - **Restore safety:** imported stack restores now refuse `secrets`/`configs` files and `env_file` references outside the restored stack folder, symlinks that resolve out of it, external secrets/configs, and external, fixed-name or already-existing named volumes that are not in the snapshot manifest. Replaced volumes and bind mounts keep their old copies until the whole stack restore commits, and roll back together if a later step or Compose start fails.

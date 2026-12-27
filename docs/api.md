@@ -8,7 +8,7 @@ Every endpoint, what it takes and what it returns. The UI is a client of this AP
 
 The UI is a client of a JSON API under `/api`. Authenticate with `POST /api/login` (`{"password": "..."}`), then send the session cookie and an `x-cm-csrf: 1` header on non-GET requests.
 
-Scoped API tokens use `Authorization: Bearer cmt_...`: a `read` token can only use GET and HEAD; a `write` token can use normal mutating routes such as container, stack and Kubernetes workload actions/updates, notes, mutes, incident resolves, update checks and **volume-backup creation** (`POST /api/containers/:id/volumes/backup`). Both scopes are refused on the session-only routes marked below — in particular every backup-centre route under `/api/backups/...`, database backup download/restore, volume-archive download/delete, terminals, and the host/cluster/deploy/catalog/compose/registry/settings/tag/webhook/token/auth writes. See [API tokens](access.md#api-tokens) for the full list.
+Scoped API tokens use `Authorization: Bearer cmt_...`: a `read` token can only use GET and HEAD; a `write` token can use normal mutating routes such as container, stack and Kubernetes workload actions/updates, notes, mutes, incident resolves, update checks and **volume-backup creation** (`POST /api/containers/:id/volumes/backup`). Both scopes are refused on the session-only routes marked below — in particular every backup-centre route under `/api/backups/...`, every automation route under `/api/automations/...`, database backup download/restore, volume-archive download/delete, terminals, and the host/cluster/deploy/catalog/compose/registry/settings/tag/webhook/token/auth writes. See [API tokens](access.md#api-tokens) for the full list.
 
 | Endpoint | Purpose |
 |---|---|
@@ -56,6 +56,13 @@ Scoped API tokens use `Authorization: Bearer cmt_...`: a `read` token can only u
 | `PUT /api/backups/targets/:id` | Edit a backup target (session-only; a blank password keeps the saved one; optional `tags`) |
 | `DELETE /api/backups/targets/:id` | Delete a backup target (session-only; refused while plans or snapshots use it) |
 | `POST /api/backups/targets/:id/test` | Test a target connection and update its last-test state (session-only) |
+| `GET /api/automations` | List schedule automation rules with host, targets, action, schedule, next run and last result (session-only) |
+| `POST /api/automations` | Create a schedule automation rule (`{name, enabled, hostId, targets, action, updateRecreate, schedule}`; session-only) |
+| `POST /api/automations/preview` | Validate a schedule and return its next run and server timezone without saving (session-only) |
+| `PUT /api/automations/:id` | Edit a schedule automation rule; omitted fields keep their saved values (session-only) |
+| `DELETE /api/automations/:id` | Delete a schedule automation rule; run history is kept (session-only) |
+| `POST /api/automations/:id/run` | Run an automation rule now as a job (`202 {ok, jobId, runId}`; session-only) |
+| `GET /api/automations/runs` | Automation run history, newest first (`?automationId=&status=&limit=&before=`; returns `{runs, hasMore, nextBefore}`) |
 | `GET /api/containers/:id/terminal` | WebSocket shell (`?cols=&rows=&shell=`; session-only) |
 | `GET /api/hosts/:id/terminal` | WebSocket shell on the host itself (`?cols=&rows=`; SSH hosts only, session-only) |
 | `POST /api/hosts/:hostId/stacks`, `/stacks/validate`, `/stacks/ports` | Create a new compose stack as a job, dry-run its file over SSH, or check its ports without SSH (the dialog calls this while you type; session-only) |

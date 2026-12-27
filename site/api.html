@@ -88,7 +88,7 @@ curl -s -b jar -H 'content-type: application/json' -H 'x-cm-csrf: 1' \
         mutations such as container, stack and workload actions, notes, mutes, update checks and volume-backup
         creation, but neither scope can reach session-only routes (token/auth changes, webhooks, host/cluster/
         deploy/catalog/compose/registry/settings/tag writes, cleanup removals and pod deletion, the backup centre
-        <code>/api/backups/...</code>, database backup/restore, volume-archive download/delete, and terminals).</p>
+        <code>/api/backups/...</code>, automations <code>/api/automations/...</code>, database backup/restore, volume-archive download/delete, and terminals).</p>
 <pre><code>curl -s -H "Authorization: Bearer $CM_TOKEN" \
   http://localhost:3100/api/state</code></pre>
       </div>
@@ -174,6 +174,7 @@ curl -s -b jar -H 'content-type: application/json' -H 'x-cm-csrf: 1' \
       <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/backup</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/backups</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/backups/:name</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/restore</code></span></td><td>Download a backup, list and download the daily copies, restore an uploaded database (raw bytes, `application/octet-stream`; all session-only)</td></tr>
       <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/version</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/version/check</code></span></td><td>Build info and update status</td></tr>
       <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/about</code></span></td><td>The About card: build, the project links derived from the update feed, and facts about this instance (Node, uptime, data directory, database size, poll interval)</td></tr>
+      <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/automations</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/automations</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/automations/preview</code></span> <span class="ep"><span class="verb v-put">PUT</span><code>/api/automations/:id</code></span> <span class="ep"><span class="verb v-del">DELETE</span><code>/api/automations/:id</code></span> <span class="ep"><span class="verb v-post">POST</span><code>/api/automations/:id/run</code></span> <span class="ep"><span class="verb v-get">GET</span><code>/api/automations/runs</code></span></td><td>Schedule start, stop, restart or update actions for one or more stacks and containers on one Docker host; rules, schedule preview, manual Run now and run history (session-only)</td></tr>
       <tr><td class="eps"><span class="ep"><span class="verb v-get">GET</span><code>/api/stream</code></span></td><td>Server-Sent Events that tell the UI to refresh</td></tr>
         </tbody>
       </table>

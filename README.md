@@ -152,7 +152,7 @@ audit trail. The full detail for each of these is one click away in [Documentati
   ([terminals](docs/access.md#the-container-terminal)).
 - Scoped **API tokens** (`read` or `write`, optional expiry) for scripts and CI: `write` can run container,
   stack and workload actions, notes, mutes, update checks and volume-backup creation (`POST /api/containers/:id/volumes/backup`), while session-only routes
-  (tokens/auth, webhooks, hosts/clusters and deploys, catalog/compose edits, registry settings, backup centre and
+  (tokens/auth, webhooks, automations, hosts/clusters and deploys, catalog/compose edits, registry settings, backup centre and
   database/archive downloads, terminals and cleanup removals) require a browser login ([API tokens](docs/access.md#api-tokens)).
 - **Audit log** with actor, category, host, date range, free-text search and CSV export
   ([audit view](docs/access.md#audit-view)).
@@ -167,6 +167,9 @@ audit trail. The full detail for each of these is one click away in [Documentati
 
 **Data and views**
 
+- **Schedule automations**: start, stop, restart or update one or more stacks and containers on a Docker
+  host on hourly, daily, weekly or cron schedules, with per-target results, run history and audit
+  ([automations](docs/automations.md)).
 - **Backup centre**: portable snapshots of stacks, containers and named volumes (compose folder, volumes,
   container config, database dumps) with a manual restore outline, scheduled plans (`Daily`, `Weekly`,
   `Every N hours` or cron) and retention (`3L 7D 4W 6M` for plans, 5 manual per source), run history,
@@ -189,13 +192,14 @@ audit trail. The full detail for each of these is one click away in [Documentati
 | [Tags](docs/tags.md) | Tagging hosts, stacks, containers, workloads and backups, role suggestions, and filtering by tag |
 | [Stacks and containers](docs/containers-and-stacks.md) | Compose editor and history, new stacks, single containers, notes |
 | [Backup centre](docs/backups.md) | Portable stack, container and volume snapshots, database dumps, plans and cron schedules, retention, runs, local/SFTP/SMB/S3 targets, encryption, import, verification and automatic restore |
+| [Automations](docs/automations.md) | Scheduled start, stop, restart and update actions for stacks and containers, run history and audit |
 | [Image updates](docs/updates.md) | How update checks work, what the badges mean, what the update buttons do |
 | [Kubernetes](docs/kubernetes.md) | Clusters, workloads, pod logs, cluster clean-up, workload image updates |
 | [Alerts](docs/alerts.md) | What fires an alert, mutes, maintenance windows, Slack and webhooks |
 | [Access and audit](docs/access.md) | Terminals, API tokens, password and sessions, the audit log |
 | [Volume and database backups](docs/data.md) | Volume archives on the host, the app database backup and restore, and daily copies |
 | [Ports, networks and lists](docs/map.md) | Port map and conflicts, Docker networks, paging and table columns |
-| [HTTP API](docs/api.md) | Every endpoint, with its parameters; the machine-readable [openapi.yaml](openapi.yaml) has all 132 operations |
+| [HTTP API](docs/api.md) | Every endpoint, with its parameters; the machine-readable [openapi.yaml](openapi.yaml) has all 139 operations |
 | [Security model](docs/security.md) | What the app can reach, what is stored where, how to expose it safely |
 | [Reverse proxy](docs/reverse-proxy.md) | Caddy, nginx and Traefik examples, and the settings a proxy needs |
 

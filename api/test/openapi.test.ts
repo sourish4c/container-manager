@@ -98,6 +98,9 @@ describe('the OpenAPI description', () => {
     expect(operation('post', '/api/backups/run')).toContain('x-async');
     expect(operation('post', '/api/backups/plans/{id}/run')).toContain('x-async');
     expect(operation('post', '/api/backups/snapshots/{id}/restore')).toContain('x-async');
+    expect(operation('post', '/api/automations/{id}/run')).toContain('x-async');
+    expect(operation('post', '/api/automations')).not.toContain('x-async');
+    expect(operation('post', '/api/automations/preview')).not.toContain('x-async');
     for (const path of ['/api/backups/plans', '/api/backups/targets', '/api/backups/keys', '/api/backups/targets/{id}/test']) {
       expect(operation('post', path)).not.toContain('x-async');
       expect(operation('post', path)).not.toContain('202');

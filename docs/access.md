@@ -32,7 +32,7 @@ For headless automation, CI/CD, curl scripts, or webhooks, create personal acces
   - `write`: Mutating requests except the session-only routes below — for example container, stack and Kubernetes workload actions and updates, notes, mutes, incident resolves, update checks and **volume-backup creation** (`POST /api/containers/:id/volumes/backup`).
 - Sensitive administration routes are strictly **session-only** (require full UI login) and reject all API tokens:
   - Creating, listing, or revoking tokens (`/api/tokens`), changing the admin password (`/api/auth/password`) and signing out other sessions (`/api/auth/sessions`)
-  - Every backup-centre route under `/api/backups/...`, database backup downloads (`GET /api/backup`) and database restore (`/api/restore`)
+  - Every backup-centre route under `/api/backups/...`, every automation route under `/api/automations/...` (rules, schedule preview, manual Run now and run history), database backup downloads (`GET /api/backup`) and database restore (`/api/restore`)
   - Downloading or deleting a volume archive (`GET`/`DELETE /api/containers/:id/volumes/backups/:file`); creating one with `POST /api/containers/:id/volumes/backup` **is allowed for `write` tokens**
   - Container Web Terminal (`/api/containers/:id/terminal`) and the host shell (`/api/hosts/:id/terminal`)
   - Hosts and clusters: testing, adding, editing, removing, refreshing or resetting a host key, onboarding and its job log, host cleanup removal (`POST /api/hosts/:id/gc`), Kubernetes cleanup removal (`POST /api/kube/:hostId/gc`) and pod deletion (`DELETE /api/kube/:hostId/pods/:ns/:pod`)
@@ -65,7 +65,7 @@ ssh <HOST> 'docker exec -it container-manager node --input-type=module -e \
 
 The **Audit** page (`#/audit`) provides a dedicated log of administrative operations:
 
-- **Actors**: `admin` for the browser session, `token:<name>` for an API token, and `anonymous` for failed logins.
+- **Actors**: `admin` for the browser session, `token:<name>` for an API token, `automation:<rule name>` for scheduled automation actions, and `anonymous` for failed logins.
 - **Categories**: Filter by operational category chips:
   - `terminal`: Shell sessions opened and closed.
   - `backup`: Volume backups started, downloaded or deleted.
@@ -77,6 +77,7 @@ The **Audit** page (`#/audit`) provides a dedicated log of administrative operat
   - `token`: API token creation and revocation.
   - `auth`: Successful and failed logins (a client that is already blocked is not logged again).
   - `webhook`: Notification webhooks added, changed or removed.
+  - `automation`: Schedule automation rules created, edited, deleted, skipped, failed in preflight or completed.
 - **Filtering and search**: category chips, actor, host and tag, a time range (all time, 24 hours, 7 days, 30 days, 90 days, 180 days) and free-text search over target, message and actor. Filters are kept in the URL. **Load more** pages through older entries.
 - **Retention**: audit events (those with an actor) are kept for **180 days**; routine events for 30 days. Removing a host keeps its audit rows (only its Docker events and alerts go), and events from before v0.11.0 that name no actor are shown as `admin`.
 - **CSV export**: **Export CSV** downloads up to 50,000 events matching the filters, with the columns `id,time_utc,host,category,actor,type,target,message`. Cells that start with `=`, `+`, `-` or `@` are prefixed with a quote so spreadsheets do not run them as formulas.

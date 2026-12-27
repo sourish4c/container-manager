@@ -47,9 +47,20 @@ export class Actions {
   }
 
   private async exclusive<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    if (this.busy.has(key)) throw new ActionError('Another action is already running for this target', 409);
-    this.busy.add(key);
-    try { return await fn(); } finally { this.busy.delete(key); }
+    return this.exclusiveMany([key], fn);
+  }
+
+  /** Reserve every lock a target touches before the first await, in a stable order so stack/member actions cannot deadlock or overlap. */
+  private async exclusiveMany<T>(keys: string[], fn: () => Promise<T>): Promise<T> {
+    const unique = [...new Set(keys)].sort();
+    if (unique.some(k => this.busy.has(k))) throw new ActionError('Another action is already running for this target', 409);
+    unique.forEach(k => this.busy.add(k));
+    try { return await fn(); } finally { for (const k of unique) this.busy.delete(k); }
+  }
+
+  /** A container action and a stack action on a member share both keys, so a stack action cannot race its own member. */
+  private containerLocks(c: Pick<CRow, 'id' | 'host_id' | 'stack'>): string[] {
+    return c.stack ? [`c:${c.id}`, `s:${c.host_id}:${c.stack}`] : [`c:${c.id}`];
   }
 
   private setManual(hostId: string, name: string, v: 0 | 1): void {
@@ -59,7 +70,7 @@ export class Actions {
   async container(id: string, action: 'start' | 'stop' | 'restart' | 'update', actor: string, p: Progress = NO_PROGRESS): Promise<string> {
     const c = this.row(id);
     const { h, s } = this.session(c.host_id);
-    return this.exclusive(`c:${id}`, async () => {
+    return this.exclusiveMany(this.containerLocks(c), async () => {
       this.monitor.expect(c.host_id, c.name, action === 'update' ? 300000 : 120000);
       let msg: string;
       try {
@@ -151,7 +162,7 @@ export class Actions {
     const members = this.db.prepare('SELECT * FROM containers WHERE host_id = ? AND stack = ?').all(hostId, stack) as CRow[];
     if (!members.length) throw new ActionError('Stack not found', 404);
     const { h, s } = this.session(hostId);
-    return this.exclusive(`s:${hostId}:${stack}`, async () => {
+    return this.exclusiveMany([`s:${hostId}:${stack}`, ...members.map(m => `c:${m.id}`)], async () => {
       members.forEach(m => this.monitor.expect(hostId, m.name, action === 'update' ? 600000 : 180000));
       let msg = '';
       try {

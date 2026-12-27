@@ -10,7 +10,8 @@ export type Category =
   | 'mute'
   | 'token'
   | 'auth'
-  | 'webhook';
+  | 'webhook'
+  | 'automation';
 
 export const CATEGORIES: Category[] = [
   'terminal',
@@ -23,12 +24,13 @@ export const CATEGORIES: Category[] = [
   'token',
   'auth',
   'webhook',
+  'automation',
 ];
 
 export function actorFromMessage(message: string): string | null {
   if (!message) return null;
-  // Match "by (\S+) \((?:UI|API|web|token)\)" or "by (\S+) failed" or "by (\S+):" or "by (\S+),"
-  const m1 = /by\s+(\S+)\s+\((?:UI|API|web|token)\)/i.exec(message);
+  // Match "by (\S+) \((?:UI|API|web|token|Automation)\)" or "by (\S+) failed" or "by (\S+):" or "by (\S+),"
+  const m1 = /by\s+(\S+)\s+\((?:UI|API|web|token|Automation)\)/i.exec(message);
   if (m1) return m1[1];
   const m2 = /by\s+(\S+)\s+failed/i.exec(message);
   if (m2) return m2[1];
@@ -49,6 +51,7 @@ export function classify(message: string, type?: string): Category | null {
     return 'token';
   }
   if (/^webhook /i.test(message)) return 'webhook';
+  if (/^automation /i.test(message)) return 'automation';
 
   // terminal
   if (/^terminal (.*)opened by /i.test(message) || /^terminal closed/i.test(message) || /^terminal /i.test(message)) {
