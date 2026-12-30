@@ -21,6 +21,7 @@ Behavior worth knowing:
 - A container that exits with code 0 and has no restart policy is treated as a finished one-shot job and ignored.
 - Stack members are reported at stack level, not once per container.
 - The disk alert stays open until usage falls 3 points below the threshold (82% for the default), so a host sitting at the line does not flap. Reclaim space from the host page's **Clean up** dialog ([host clean-up](hosts.md#cleaning-up-docker-hosts)), which scans first and asks you to pick what is removed; the monitor itself never deletes anything.
+- Incident rows on Overview and Alerts link to the affected stack, container, host, cluster or workload.
 - Resolving an incident by hand silences it until the condition clears and comes back.
 - Events and resolved incidents are kept for 30 days; audit events (those with an actor) for 180 days.
 

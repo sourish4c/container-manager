@@ -9,7 +9,7 @@ import { KEEP_VERSIONS, recordBaseline, recordVersion } from '../src/compose-his
 import { clampSize, hostShellCommand, parseResize, pickShell, sessionAudit, terminalCommand } from '../src/terminal.js';
 import { archiveSpec, BACKUP_FILE_RE, mountBasename, mountTarget, parseMounts, resolveMount, safeContainerName, VolumeManager } from '../src/volumes.js';
 import { lineDiff } from '../../web/src/diff.ts';
-import { updatesFooter, updatePath } from '../../web/src/links.ts';
+import { incidentPath, stackPath, updatesFooter, updatePath } from '../../web/src/links.ts';
 import { parseMounts as parseCatalogMounts, toMountText } from '../../web/src/catalog-mounts.ts';
 
 const freshDb = () => {
@@ -396,5 +396,30 @@ describe('update links on the overview', () => {
     expect(updatesFooter([{ hostId: 'h1', stack: 'x' }]).label(3)).toBe('Open in Stacks');
     expect(updatesFooter([{ hostId: 'h1', stack: 'x' }, { hostId: 'h1', stack: null }]).label(3)).toBe('Open in Containers');
     expect(updatesFooter([{ hostId: 'h1', stack: 'x' }]).label(9)).toBe('All 9 updates');
+  });
+});
+
+describe('incident links', () => {
+  const incident = (over: Partial<Parameters<typeof incidentPath>[0]> = {}) => ({ type: 'Stack degraded', target: 'woo-com-1', hostId: 'h1', stack: 'woo-com-1', ...over });
+
+  it('opens a degraded stack focused on its host and stack', () => {
+    expect(incidentPath(incident())).toBe('/stacks?host=h1&stack=woo-com-1');
+    expect(incidentPath(incident({ target: 'a/b c', stack: null }))).toBe(stackPath('h1', 'a/b c'));
+    expect(incidentPath(incident({ stack: null, target: '' }))).toBe('/stacks?host=h1&status=attention');
+  });
+
+  it('sends host, container and Kubernetes incidents to the matching page', () => {
+    expect(incidentPath(incident({ type: 'Host unreachable', target: 'h1', stack: null }))).toBe('/hosts/h1');
+    expect(incidentPath(incident({ type: 'Disk almost full', target: 'h1', stack: null }))).toBe('/hosts/h1');
+    expect(incidentPath(incident({ type: 'Node not ready', target: 'n1', stack: null }))).toBe('/clusters/h1');
+    expect(incidentPath(incident({ type: 'Workload degraded', target: 'default/web', stack: 'default' }))).toBe('/workloads?host=h1&problems=1&ns=default&q=web');
+    expect(incidentPath(incident({ type: 'Pod failing', target: 'apps/api-1', stack: 'apps' }))).toBe('/workloads?host=h1&ns=apps&q=api-1');
+    expect(incidentPath(incident({ type: 'Container stopped', target: 'caddy' }))).toBe('/containers?host=h1&q=caddy');
+    expect(incidentPath(incident({ type: 'Unhealthy', target: 'a b' }))).toBe('/containers?host=h1&q=a+b');
+  });
+
+  it('leaves rows without a known target unlinked', () => {
+    expect(incidentPath(incident({ hostId: null }))).toBeNull();
+    expect(incidentPath(incident({ type: 'Unknown rule' }))).toBeNull();
   });
 });

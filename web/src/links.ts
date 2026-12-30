@@ -1,3 +1,6 @@
+/** Open the Stacks page focused on one stack on one host. Names repeat across hosts. */
+export const stackPath = (hostId: string, name: string): string => `/stacks?${new URLSearchParams({ host: hostId, stack: name }).toString()}`;
+
 /**
  * Where the "update available" rows send the user.
  *
@@ -22,4 +25,35 @@ export function updatePath(c: UpdateTarget): string {
 export function updatesFooter(list: UpdateTarget[]): { to: string; label: (total: number) => string } {
   if (list.some(c => !c.stack)) return { to: '/containers?state=updates', label: t => (t > 8 ? `All ${t} updates` : 'Open in Containers') };
   return { to: '/stacks', label: t => (t > 8 ? `All ${t} updates` : 'Open in Stacks') };
+}
+
+export interface IncidentLinkTarget {
+  type: string;
+  target: string;
+  hostId: string | null;
+  stack: string | null;
+}
+
+/** Where an incident row leads: the affected stack, container, host or Kubernetes view. */
+export function incidentPath(i: IncidentLinkTarget): string | null {
+  if (!i.hostId) return null;
+  const host = encodeURIComponent(i.hostId);
+  if (i.type === 'Stack down' || i.type === 'Stack degraded') {
+    const stack = i.stack || i.target;
+    return stack ? stackPath(i.hostId, stack) : `/stacks?${new URLSearchParams({ host: i.hostId, status: 'attention' }).toString()}`;
+  }
+  if (i.type === 'Host unreachable' || i.type === 'Disk almost full') return `/hosts/${host}`;
+  if (i.type === 'Node not ready' || i.type === 'Node under pressure') return `/clusters/${host}`;
+  if (i.type === 'Workload down' || i.type === 'Workload degraded' || i.type === 'Pod failing') {
+    const params = new URLSearchParams({ host: i.hostId });
+    if (i.type === 'Workload down' || i.type === 'Workload degraded') params.set('problems', '1');
+    if (i.stack) params.set('ns', i.stack);
+    const name = i.target.includes('/') ? i.target.slice(i.target.indexOf('/') + 1) : i.target;
+    if (name) params.set('q', name);
+    return `/workloads?${params.toString()}`;
+  }
+  if (i.type === 'Container stopped' || i.type === 'Restart loop' || i.type === 'Unhealthy') {
+    return `/containers?${new URLSearchParams({ host: i.hostId, q: i.target }).toString()}`;
+  }
+  return null;
 }

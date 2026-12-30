@@ -16,11 +16,9 @@ import { summarizeVolumes } from './volumes';
 import { useBackup } from './backup-ui';
 import { SelfBadge, SelfBlockedModal, SelfNotice } from './self-ui';
 import { SELF_NOTICE_ID } from './self';
+import { stackPath } from './links';
 
 /* ---------- container table ---------- */
-/** Stacks page URL for one stack: the page filters to it and opens its card. Carries the host, because two hosts can run a stack with the same name. */
-export const stackPath = (hostId: string, name: string): string => `/stacks?${new URLSearchParams({ host: hostId, stack: name }).toString()}`;
-
 /** A stack tag that opens the stack on the Stacks page. Stops the click from also opening the container panel. */
 export function StackTag({ hostId, name }: { hostId: string; name: string }) {
   return <Link className="badge plain vpill tag-link" to={stackPath(hostId, name)} onClick={e => e.stopPropagation()} title={`Show the ${name} stack`}>{name}</Link>;

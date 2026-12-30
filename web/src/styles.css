@@ -369,6 +369,8 @@ textarea.input { height: auto; min-height: 64px; padding: 8px 10px; line-height:
 a.list-item.attn { text-decoration: none; color: inherit; }
 .list-item.attn { align-items: center; gap: 10px; }
 .list-item.attn:hover { background: var(--sunken); }
+.incident-link { display: flex; flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+.incident-link:hover .name { text-decoration: underline; }
 
 /* global search results */
 .search-pop { position: absolute; top: 36px; left: 0; width: 460px; max-width: 80vw; max-height: 70vh; overflow-y: auto; z-index: 60; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--pop-shadow); padding: 6px; }

@@ -2,11 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from './api';
-import { AddHostModal, CheckUpdatesButton, ContainerRows, ContainerTable, EventItem, StackActions, stackPath } from './components';
+import { AddHostModal, CheckUpdatesButton, ContainerRows, ContainerTable, EventItem, StackActions } from './components';
 import { ScopedNotesSection } from './notes-ui';
 import { HostFilter, ItemTagFilter, TagChips, useHostFilter, useItemTag } from './filters';
 import { KubeView } from './kube-ui';
-import { updatesFooter } from './links';
+import { incidentPath, stackPath, updatesFooter } from './links';
 import { AttentionCard, buildAttention, CrashesCard, MutesStrip, QuickActions, TopUsersCard, TrendCard, UpdatesCard } from './overview-ui';
 import { DiskCard, HostHistory, HostKeyRow, MuteModal, MutesCard, RegistryCard } from './features';
 import { AboutCard, ApiTokensCard, BackupCard, PasswordCard } from './maintenance-ui';
@@ -27,22 +27,31 @@ import { ago, CopyValue, ErrorNotice, fmtBytes, hostPath, HostBadge, Icon, OrchB
 const Loading = () => <div className="loading">Loading...</div>;
 
 function IncidentItem({ i, onResolve }: { i: Incident; onResolve?: (id: number) => void }) {
+  const to = incidentPath(i);
+  const sev = <div className={`sev ${i.severity}`} />;
+  const main = (
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <span className="mono muted">INC-{i.id}</span><span className="name">{i.type}</span><span className="mono">{i.target}</span>
+        {i.hostName && <span className="badge plain">{i.hostName}</span>}
+        {i.state === 'open' ? <span className="badge red">open</span> : <span className="badge green">resolved</span>}{i.muted && <span className="badge amber">muted</span>}
+      </div>
+      <div className="sub">{i.summary}</div>
+    </div>
+  );
+  const meta = (
+    <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+      <div className="sub">{ago(i.openedAt)}</div>
+      {i.state === 'open' && onResolve ? <button className="btn sm" style={{ marginTop: 4 }} onClick={() => onResolve(i.id)}>Resolve</button>
+        : <div className="sub">{i.notified ? 'notification sent' : 'no notification sent'}{i.resolvedBy ? ` · ${i.resolvedBy}` : ''}</div>}
+    </div>
+  );
+  if (!onResolve && to) return <Link to={to} className="list-item attn">{sev}{main}{meta}</Link>;
   return (
     <div className="list-item">
-      <div className={`sev ${i.severity}`} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <span className="mono muted">INC-{i.id}</span><span className="name">{i.type}</span><span className="mono">{i.target}</span>
-          {i.hostName && <span className="badge plain">{i.hostName}</span>}
-          {i.state === 'open' ? <span className="badge red">open</span> : <span className="badge green">resolved</span>}{i.muted && <span className="badge amber">muted</span>}
-        </div>
-        <div className="sub">{i.summary}</div>
-      </div>
-      <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-        <div className="sub">{ago(i.openedAt)}</div>
-        {i.state === 'open' && onResolve ? <button className="btn sm" style={{ marginTop: 4 }} onClick={() => onResolve(i.id)}>Resolve</button>
-          : <div className="sub">{i.notified ? 'notification sent' : 'no notification sent'}{i.resolvedBy ? ` · ${i.resolvedBy}` : ''}</div>}
-      </div>
+      {sev}
+      {to ? <Link to={to} className="incident-link">{main}</Link> : main}
+      {meta}
     </div>
   );
 }

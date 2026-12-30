@@ -99,6 +99,8 @@ audit trail. The full detail for each of these is one click away in [Documentati
   (Add host, Add cluster, Poll all).
 - Update rows lead to the page that applies the update: a container in a Compose project opens Stacks with
   that stack focused and the host filtered, a container outside Compose opens Containers filtered to its host.
+- Open incidents link to the affected stack, container, host, cluster or workload, so a degraded stack opens
+  on Stacks with that host and stack focused.
 
 **Managing containers and stacks**
 
