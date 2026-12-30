@@ -3,14 +3,14 @@
 # image below: both are dependencies, and OpenSSF Scorecard counts anything pulled by tag as unpinned.
 # The base image is pinned by digest so a rebuild cannot silently pick up a new tag. Dependabot updates the
 # digest in all three stages together (see the docker entry in .github/dependabot.yml).
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS web
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS web
 WORKDIR /w
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS api
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS api
 WORKDIR /a
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3=3.11.2-1+b1 make=4.3-4.1 g++=4:12.2.0-3 \
@@ -21,7 +21,7 @@ COPY api/tsconfig.json ./
 COPY api/src ./src
 RUN npx tsc -p tsconfig.json && npm prune --omit=dev
 
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 ARG CM_COMMIT=dev
 ARG CM_BUILD_DATE=
 ENV CM_COMMIT=$CM_COMMIT CM_BUILD_DATE=$CM_BUILD_DATE NODE_ENV=production CM_DATA_DIR=/data CM_WEB_DIR=/app/web CM_PORT=3100
