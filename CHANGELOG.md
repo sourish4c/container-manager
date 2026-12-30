@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.34.5
+## 0.34.6
 
 - **Clickable incidents:** incident rows on the Overview and Alerts pages now open the affected stack, container, host, cluster or workload. A degraded or down stack opens Stacks focused on that host and stack; Kubernetes incidents open the cluster or Workloads with namespace and search filters; host and disk incidents open the host; container incidents open Containers filtered to that host and container. Resolve still works from Alerts.
+- **Image build fix:** updated the pinned `smbclient` package to the current Debian bookworm security version (`2:4.17.12+dfsg-0+deb12u5`) so the amd64/arm64 image build resolves its dependencies again.
 - No API changes; 616 tests in 37 files.
 
 ## 0.34.4

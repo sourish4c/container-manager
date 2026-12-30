@@ -73,7 +73,7 @@ describe('compose files', () => {
     expect(readFileSync(resolve(root, 'scripts/init-secrets.sh'), 'utf8')).not.toContain('session_secret');
     expect(readFileSync(resolve(root, 'docker-compose.yml'), 'utf8')).not.toContain('deploy.sh');
     expect(dockerfile).toMatch(/python3=3\.11\.2-1\+b1/);
-    expect(dockerfile).toMatch(/smbclient=2:4\.17\.12\+dfsg-0\+deb12u4/);
+    expect(dockerfile).toMatch(/smbclient=2:4\.17\.12\+dfsg-0\+deb12u5/);
     expect(dockerfile).toContain("process.env.CM_PORT||3100");
     expect(dockerfile).not.toContain("127.0.0.1:3100/api/health");
   });

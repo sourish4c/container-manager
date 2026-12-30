@@ -28,7 +28,7 @@ ENV CM_COMMIT=$CM_COMMIT CM_BUILD_DATE=$CM_BUILD_DATE NODE_ENV=production CM_DAT
 WORKDIR /app
 # smbclient lets a backup target be an SMB/NAS share without installing anything on managed hosts.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      smbclient=2:4.17.12+dfsg-0+deb12u4 tar=1.34+dfsg-1.2+deb12u1 \
+      smbclient=2:4.17.12+dfsg-0+deb12u5 tar=1.34+dfsg-1.2+deb12u1 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=api /a/node_modules ./node_modules
 COPY --from=api /a/dist ./dist
