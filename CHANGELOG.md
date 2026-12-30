@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.5
+
+- **Clickable incidents:** incident rows on the Overview and Alerts pages now open the affected stack, container, host, cluster or workload. A degraded or down stack opens Stacks focused on that host and stack; Kubernetes incidents open the cluster or Workloads with namespace and search filters; host and disk incidents open the host; container incidents open Containers filtered to that host and container. Resolve still works from Alerts.
+- No API changes; 616 tests in 37 files.
+
 ## 0.34.4
 
 - **Stack self-warning polish:** removed the always-visible **Self-update blocked** notice from the Container Manager stack card; the warning now appears only when the stack's **Update** button is pressed (blocked-update modal). The **Contains this instance** badge and disabled lifecycle buttons remain visible, matching the container panel behaviour.
